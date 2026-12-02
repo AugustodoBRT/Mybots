@@ -2510,3 +2510,10 @@ Pedido: segurar APK/release e corrigir telas vazias ao enviar ao Chefe, saltos n
 
 - Pedido: os textos devem dizer só "celular". Saíram Xiaomi/Redmi/POCO/HyperOS do passo a passo, de Ajustes → Celular e das novidades; os botões específicos seguem aparecendo pela detecção do aparelho. 590 testes passam; mudança só de texto, não conferida em tela.
 - Entrega 0.94.35 (v227): APK com o mesmo certificado, Release (baixado igual ao local), push, CI do PC (run 45590626290) e web app do iPhone.
+
+## 02/12/2026 — 0.94.36 (versionCode 228): ciclo de jobs e login do GitHub
+
+- Caso: um bot tentou `gh auth login` num job, parava o job, o aviso de fim o acordava e ele recomeçava (12 inícios e 12 paradas numa sessão).
+- Job parado pelo próprio bot não acorda mais o bot. No computador, `job_start` recusa `gh auth login/refresh`, as instruções dizem se o GitHub está liberado e o sandbox usa `GH_PROMPT_DISABLED=1` (o gh não fica esperando resposta de terminal).
+- Não coberto: Parar não limpa avisos de job já na fila. Não testado em celular real.
+- Entrega 0.94.36 (v228): APK ARM64 com o mesmo certificado, Release (baixado igual ao local), push, CI do PC (run 46945922233) e web app do iPhone. Suíte: 591 passam, 1 pulado.

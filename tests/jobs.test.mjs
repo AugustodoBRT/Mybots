@@ -57,3 +57,19 @@ test('Jobs wakes the bot with the report when a job on the phone ends; arguments
   assert.throws(() => toolArguments('job.log', { id: '../etc' }), /id de um job/);
   assert.deepEqual(toolArguments('job.list', {}), {});
 });
+
+test('a job the bot stopped itself does not start another turn; one stopped by closing still reports', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'mybots-jobs-')); t.after(() => rm(directory, { recursive: true, force: true }));
+  const woken = [], recorded = []; const db = { directory, requireBot: id => ({ id }), record: (kind, detail) => recorded.push(detail) };
+  const jobs = new Jobs({ db, directory, wake: (botId, text) => woken.push(text), pc: async () => { throw new Error('sem pc'); } }); t.after(() => jobs.close());
+  const run = { botId: 'bot1', lane: 'phone' };
+  const own = await jobs.start(run, { command: 'sleep 30', label: 'Login' });
+  await jobs.stop(run, { id: own.id });
+  await until(() => recorded.length === 1);
+  assert.equal(woken.length, 0); assert.match(recorded[0], /foi parado/);
+  assert.equal(jobs.procs.unreported().length, 0);
+  await jobs.start(run, { command: 'sleep 30', label: 'Servidor' });
+  jobs.close();
+  await until(() => recorded.length === 2);
+  assert.equal(woken.length, 1); assert.match(woken[0], /Servidor/);
+});

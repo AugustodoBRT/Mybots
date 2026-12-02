@@ -25,6 +25,7 @@ test('GitHub is the person\'s choice per bot: without it the token and gh stay h
   const on = sandboxFor('codex', home, '/usr/bin/bwrap', join(home, '.mybots-pc'), { github: true }).join(' ');
   assert.match(off, new RegExp(`--tmpfs ${join(home, '.config', 'gh')}`)); assert.match(off, new RegExp(`--ro-bind /dev/null ${join(home, '.git-credentials')}`));
   assert.doesNotMatch(on, new RegExp(`--tmpfs ${join(home, '.config', 'gh')}`)); assert.doesNotMatch(on, new RegExp(`/dev/null ${join(home, '.git-credentials')}`));
+  for (const args of [off, on]) assert.match(args, /--setenv GH_PROMPT_DISABLED 1/);
   // Other files with passwords are hidden from every bot; a plain .npmrc (settings only) stays, so npm install keeps working.
   for (const args of [off, on]) { assert.match(args, new RegExp(`/dev/null ${join(home, '.netrc')}`)); assert.doesNotMatch(args, new RegExp(`/dev/null ${join(home, '.npmrc')}`)); }
 });

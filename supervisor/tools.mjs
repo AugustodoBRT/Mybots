@@ -312,6 +312,10 @@ export class Tools {
       } else if (tool.startsWith('job.')) {
         if (!this.jobs) throw new Error('Os jobs em fundo não estão disponíveis.');
         if (tool === 'job.start') {
+          // On the computer a login made by the bot never works: no terminal to answer gh, and its gh folder is thrown away.
+          if (run.lane === 'pc' && /\bgh\s+auth\s+(login|refresh)\b/.test(args.command)) throw new Error(this.policy(run.botId, 'github') === 'allow'
+            ? 'O bot não faz login no GitHub: o gh e o git já usam a conta deste computador. Confira com gh auth status; se não houver conta, peça para a pessoa entrar no terminal dela.'
+            : 'A conta do GitHub não está liberada para este bot. Não tente fazer login: peça para a pessoa ligar Perfil → Acesso → Usar o seu GitHub.');
           // The same rules as a command typed in the bot's terminal: keys refused, risky commands ask the person.
           const verdict = await this.computerPermission(run, 'Bash', { command: args.command, ...(args.label ? { description: args.label } : {}) });
           if (verdict.behavior !== 'allow') throw new Error(verdict.message || 'Comando não autorizado. Nada foi iniciado.');

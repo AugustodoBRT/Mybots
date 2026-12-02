@@ -21,7 +21,9 @@ test('a job started in a turn on the computer outlives it, and its end wakes the
     const call = async (body, session) => { const response = await fetch(tools.endpoint + '/mcp', { method: 'POST', headers: { Authorization: 'Bearer ' + tools.token, 'Content-Type': 'application/json', ...(session ? { 'Mcp-Session-Id': session } : {}) }, body: JSON.stringify(body) }); return { session: response.headers.get('mcp-session-id'), body: await response.json() }; };
     const init = await call({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} });
     if (prompt.includes('inicie')) {
-      for (const [name, args] of [['job_start', { command: 'sleep 0.5; echo resultado-do-job; exit 0', label: 'Build de teste' }], ['job_list', {}]]) results.push(JSON.stringify((await call({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name, arguments: args } }, init.session)).body));
+      for (const [name, args] of [['job_start', { command: 'sleep 0.5; echo resultado-do-job; exit 0', label: 'Build de teste' }], ['job_list', {}], ['job_start', { command: 'gh auth login --web', label: 'Login' }], ['job_start', { command: 'sleep 30', label: 'Parado pelo bot' }]]) results.push(JSON.stringify((await call({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name, arguments: args } }, init.session)).body));
+      const id = /[0-9a-f]{8}-[0-9a-f-]{27}/.exec(results[3])[0];
+      await call({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'job_stop', arguments: { id } } }, init.session);
     }
     const id = randomUUID(); await onSession(id);
     return { text: prompt.includes('inicie') ? 'Iniciei, aviso quando acabar.' : 'Vi o resultado.', ...selection, codexSessionId: id };
@@ -36,10 +38,14 @@ test('a job started in a turn on the computer outlives it, and its end wakes the
   await until(() => ['done', 'failed'].includes(app.db.task(sent.taskId).state));
   assert.equal(app.db.task(sent.taskId).state, 'done', app.db.task(sent.taskId).error);
   assert.match(results[0], /"where\\":\\"computador\\"|where.*computador/); assert.match(results[0], /running/); assert.match(results[1], /Build de teste/);
+  // A login on the computer is refused before anything runs, and the job the bot stopped itself does not wake it.
+  assert.match(results[2], /não está liberada para este bot/);
+  await until(() => app.db.get("SELECT 1 FROM activity WHERE kind='job_ended' AND detail LIKE '%Parado pelo bot%'"));
   // The turn is over; the job ends later and the bot is woken with its report.
   await until(() => prompts.some(text => text.includes('[Tarefa em fundo]')));
   const report = prompts.find(text => text.includes('[Tarefa em fundo]'));
   assert.match(report, /terminou bem \(código de saída 0\)/); assert.match(report, /resultado-do-job/);
   await until(() => app.db.messages(bot.id).some(message => message.origin === 'job'));
   assert.match(app.db.messages(bot.id).find(message => message.origin === 'job').routineTitle, /Build de teste/);
+  assert.ok(!prompts.some(text => text.includes('Parado pelo bot')) && !app.db.messages(bot.id).some(message => message.routineTitle?.includes('Parado pelo bot')));
 });

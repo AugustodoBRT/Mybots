@@ -10,7 +10,7 @@ export const jobReport = (job, tail) => `[Tarefa em fundo] O job "${job.label}" 
 /**
  * Background jobs of the bots: a command that keeps running after the turn that started it (a build, a long download, a test suite).
  * On the phone's own Linux they run here; for a bot answering on the computer they run there, inside the bot's sandbox (pc/server.mjs).
- * When one ends, the bot gets a message and carries on from it, like the person's answer to a decision.
+ * When one ends, the bot gets a message and carries on from it, like the person's answer to a decision (except one the bot stopped).
  */
 export class Jobs {
   constructor({ db, directory, wake, pc, pcOnline = () => false }) {
@@ -22,6 +22,8 @@ export class Jobs {
   finished(botId, job, tail) {
     try { this.db.requireBot(botId); } catch { return; }
     this.db.record('job_ended', `Job "${job.label}" ${LABEL[job.state] || job.state}.`, botId);
+    // A job the bot stopped itself: waking it for that made it start the job again, stop it and be woken again, without end.
+    if (job.byBot && job.state === 'stopped') return;
     this.wake(botId, jobReport(job, tail), { origin: 'job', routineTitle: `Tarefa em fundo: ${job.label}`.slice(0, 120), jobId: job.id });
   }
   workspace(botId) { const path = join(this.db.directory, 'workspaces', botId); mkdirSync(path, { recursive: true }); return realpathSync(path); }

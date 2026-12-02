@@ -2,6 +2,10 @@
 // ainda não viu. A primeira entrada precisa ser a versão do app (versionName): um teste confere a cada entrega.
 // kind: 'novo' (algo que não existia), 'melhoria' (algo que ficou melhor) ou 'correcao' (algo que estava errado).
 export const CHANGELOG = [
+  { version: '0.94.36', date: '2026-12-02', items: [
+    ['correcao', 'Um bot não fica mais em ciclo quando para uma tarefa em fundo: o aviso de fim só chega para o que ele não parou.'],
+    ['correcao', 'No computador, o bot não tenta mais entrar no GitHub sozinho. Sem a permissão "Usar o seu GitHub", ele pede para você ligar.']
+  ] },
   { version: '0.94.35', date: '2026-11-25', items: [
     ['melhoria', 'As instruções de bateria e de início automático falam só em celular, sem citar marcas.']
   ] },

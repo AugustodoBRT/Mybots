@@ -154,7 +154,8 @@ export function sandboxFor(provider, home = homedir(), bwrap = ['/usr/bin/bwrap'
   const folders = [...(existsSync(nodeLauncher) && hidden.includes(directory) ? ['--ro-bind', nodeLauncher, nodeLauncher] : []), ...skills.filter(skill => skill?.path && existsSync(skill.path)).flatMap(skill => [skill.write ? '--bind' : '--ro-bind', skill.path, skill.path]), ...(accountDir && existsSync(accountDir) ? ['--bind', accountDir, accountDir] : [])];
   // The graphics card only when the person turned it on for this bot: the private /dev has no render devices.
   const devices = gpu ? gpuDevices(dev).flatMap(path => ['--dev-bind', path, path]) : [];
-  return [bwrap, '--dev-bind', '/', '/', '--die-with-parent', '--unshare-pid', '--proc', '/proc', '--dev', '/dev',
+  // gh never stops to ask: no one answers a bot's terminal, and its prompts wait forever for a cursor position (ESC[6n).
+  return [bwrap, '--dev-bind', '/', '/', '--die-with-parent', '--setenv', 'GH_PROMPT_DISABLED', '1', '--unshare-pid', '--proc', '/proc', '--dev', '/dev',
     ...[...new Set([...hidden, ...desktop])].flatMap(path => ['--tmpfs', path]), ...[...new Set([...sockets, ...secretFiles])].flatMap(path => ['--ro-bind', '/dev/null', path]), ...folders, ...devices];
 }
 
@@ -531,6 +532,7 @@ export async function createNode({ directory = dataDirectory(), port = DEFAULT_P
         run.wrap = wrap; run.workspace = workspace;
         log(`Respondendo como ${bot.name}.`);
         const computer = message.tools ? computerFor(message.tools.computer, workspace, undefined, enabledSkills) : undefined; run.computer = computer || null;
+        if (computer && wrap) computer.github = Boolean(message.tools.github);
         const reply = await execute(bot, message.prompt, {
           signal: controller.signal, workspace,
           wrap,

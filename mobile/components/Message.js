@@ -68,7 +68,8 @@ export function MessageView({ message, bot, models, onRetry, busy, onFile, fileB
   const model = message.model ? `${message.fallback ? 'Reserva · ' : ''}${claudeName(message.modelId) || findModel(models, message)?.displayName || message.model}${message.reasoningEffort ? ` · ${EFFORT_NAMES[message.reasoningEffort] || message.reasoningEffort}` : ''}` : '';
   const error = message.status === 'error' && <View style={styles.messageError}>
     <Icon name="alert" size={16} color={C.red} /><Text style={styles.messageErrorText}>{message.error || 'A resposta não foi concluída.'}</Text>
-    <Pressable accessibilityRole="button" disabled={busy} onPress={() => onRetry(message.text, message)} style={styles.retryButton}><Icon name="refresh" size={14} color={C.text} /><Text style={styles.retryText}>Tentar de novo</Text></Pressable>
+    {/* On the phone, an IA whose limit ran out is answered by the card under the conversation (use another IA or wait). */}
+    {message.limit && !desktop ? null : <Pressable accessibilityRole="button" disabled={busy} onPress={() => onRetry(message.text, message)} style={styles.retryButton}><Icon name="refresh" size={14} color={C.text} /><Text style={styles.retryText}>Tentar de novo</Text></Pressable>}
   </View>;
   const files = message.attachments?.length ? <View style={styles.messageFiles}>{message.attachments.map(file => isPicture(file) ? <ImageBubble key={file.id} file={file} onPress={onFile} /> : user ? <FileChip key={file.id} file={file} busy={fileBusy === file.id} onPress={onFile} /> : <FileCard key={file.id} file={file} busy={fileBusy === file.id} onPress={onFile} />)}</View> : null;
   if (user) return <View dataSet={desktop ? { desktopMessage: "user" } : undefined} style={[styles.messageRow, styles.userMessageRow, ...(message.reaction ? [{ marginBottom: 14 }] : [])]}>

@@ -2,6 +2,13 @@
 // ainda não viu. A primeira entrada precisa ser a versão do app (versionName): um teste confere a cada entrega.
 // kind: 'novo' (algo que não existia), 'melhoria' (algo que ficou melhor) ou 'correcao' (algo que estava errado).
 export const CHANGELOG = [
+  { version: '0.94.41', date: '2026-12-05', items: [
+    ['novo', 'Enquanto o bot trabalha, a conversa mostra os passos: o que ele já fez, com um visto, e o que está fazendo agora. Dá para ver os detalhes ou parar.'],
+    ['novo', 'Quando o bot pede sua aprovação, ele pergunta "Posso enviar este e-mail?" com o texto inteiro. Toque em Enviar, em Não enviar ou em Editar para dizer o que mudar. Escrever na conversa também vale como mudança.'],
+    ['novo', 'O + da conversa abre "Adicionar": um arquivo do celular, um arquivo do PC, criar uma rotina, comandos e chamar outro bot.'],
+    ['novo', 'Quando o limite de uma IA acaba, a conversa avisa a hora em que ele volta e oferece continuar com outra IA conectada ou esperar.'],
+    ['melhoria', 'No menu, cada bot diz se está esperando você, trabalhando, parado ou se terminou algo.']
+  ] },
   { version: '0.94.40', date: '2026-12-05', items: [
     ['novo', 'O Chefe aprende o seu jeito de falar (mensagens curtas, gírias, emojis) e todos os bots passam a acompanhar o seu tom. Veja e apague o que ele anotou em Meu bot → O seu jeito.'],
     ['novo', 'Os bots reagem às suas mensagens com um emoji quando combina, como numa conversa com gente.'],

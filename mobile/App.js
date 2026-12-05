@@ -39,7 +39,7 @@ import { HomeScreen, TeamScreen } from './screens/Home';
 import { TodayScreen } from './screens/Today';
 import { ComputerScreen } from './screens/Computer';
 import { MyBotScreen } from './screens/MyBot';
-import { Drawer } from './components/Drawer';
+import { Drawer, botStatus } from './components/Drawer';
 import { RoutinesSheet } from './components/Lists';
 import { PhoneTabs } from './components/PhoneTabs';
 import { ScreenFade } from './components/ScreenFade';
@@ -570,6 +570,12 @@ function AppMain() {
     try { await supervisor.current.call('task.cancel', { taskId }); await loadSupervisorState(); }
     catch (error) { setLoadError(error.message); }
   };
+  // "Usar outra IA" when the limit ran out: that IA becomes the bot's reserve (Perfil > Se o limite acabar), which answers while the limit lasts.
+  const reserveFor = async fallback => {
+    const bot = data?.bots.find(item => item.id === selected); if (!bot) return;
+    await supervisor.current.call('bot.update', { botId: bot.id, fallback });
+    await loadSupervisorState();
+  };
   const saveSettings = async (model, reasoningEffort, provider, account) => {
     const bot = data?.bots.find(item => item.id === selected);
     if (!bot || maintenanceBusy || savingSettings || data.active?.includes(bot.id)) return;
@@ -766,7 +772,7 @@ function AppMain() {
   const chatView = data && bot && !room ? <ChatScreen connectionBusy={connectionBusy} onResume={async sessionId => { try { await supervisor.current.call('bot.resumeSession', { botId: bot.id, sessionId }); visitStarted.current = true; await loadSupervisorState(); } catch (error) { setLoadError(nativeMessage(error)); } }} savedFiles={botFiles} onPin={pinMessage} onQueuePause={async (botId, paused) => { await supervisor.current.call('queue.pause', { botId, paused }); await loadSupervisorState(); }} onSteer={async (botId, text) => { await supervisor.current.call('task.steer', { botId, requestId: createId(), text }); await loadSupervisorState(); }} onCancelTask={cancelTask} bot={mode === 'phone' ? { ...bot, messages: chatsRef.current[bot.id]?.messages || [] } : bot} data={data}
           more={mode === 'phone' && Boolean(chatsRef.current[bot.id]?.more)} onEarlier={() => loadChat({ botId: bot.id }, true).catch(error => setLoadError(nativeMessage(error)))} error={loadError} onLogs={openLogs} draft={draft} setDraft={setDraft} sending={sending} saving={savingSettings || maintenanceBusy} mode={mode}
           onBack={desktop || bot.isChief ? null : () => (lastTab.current !== 'home' ? goTab(lastTab.current) : openTeam())}
-          nav={desktop ? null : { menu: () => setMenuOpen(true) }} onMemory={mode === 'phone' && !desktop ? () => setDeskPage('memory') : null} onTeam={openTeam} onTeamRoom={id => { setDeskPage(null); openDesktopRoom(id); }} onSend={send} onRetry={send} onSettings={saveSettings} onConnection={checkConnection} onProfile={() => { setProfileTab(null); setProfileId(bot.id); }} onRespond={respondApproval} approvalBusy={approvalBusy} onDelete={() => deleteBot(bot)}
+          nav={desktop ? null : { menu: () => setMenuOpen(true) }} onMemory={mode === 'phone' && !desktop ? () => setDeskPage('memory') : null} onTeam={openTeam} onTeamRoom={id => { setDeskPage(null); openDesktopRoom(id); }} onSend={send} onRetry={send} onSettings={saveSettings} onConnection={checkConnection} onProfile={() => { setProfileTab(null); setProfileId(bot.id); }} onRespond={respondApproval} approvalBusy={approvalBusy} onActivity={() => setActivityVisible(true)} onReserve={reserveFor} onDelete={() => deleteBot(bot)}
           onFile={openConversationFile} fileBusy={fileBusy} incoming={incoming?.botId === bot.id ? incoming : null} onIncoming={() => setIncoming(null)}
           passwordAsk={passwordAsk} onPasswordAnswer={async scope => { await passwordOfferAnswer(scope).catch(error => setLoadError(nativeMessage(error))); setPasswordAsk(null); }}
           onBrowserControl={async who => { await supervisor.current.call('browser.control', { botId: bot.id, who }); await loadSupervisorState(); }} browserCall={(method, params) => supervisor.current.call(method, params)} onCancel={() => { const task = data.tasks?.find(item => item.bot_id === bot.id && ['queued','running','waiting_approval'].includes(item.state)); if (task) cancelTask(task.id); }}
@@ -829,9 +835,9 @@ function AppMain() {
     { key: 'activity', label: 'Atividade', icon: 'activity', dot: waitingAny, onPress: () => setActivityVisible(true) },
     ...(nativeAvailable && backend !== 'pc' ? [{ key: 'wallet', label: 'Carteira', icon: 'wallet', onPress: () => setWalletVisible(true) }] : []),
     { key: 'settings', label: 'Ajustes', icon: 'settings', onPress: () => setMaintenanceVisible(true) },
-    ...((data.bots || []).some(item => !item.deletedAt && !item.isChief) ? [{ key: 'bots', section: 'Conversas' }] : []),
+    ...((data.bots || []).some(item => !item.deletedAt && !item.isChief) ? [{ key: 'bots', section: desktop ? 'Conversas' : 'Seus bots' }] : []),
     ...(data.bots || []).filter(item => !item.deletedAt && !item.isChief).sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt))).slice(0, 8)
-      .map(item => ({ key: item.id, label: item.name, bot: item, count: item.unread || null, dot: data.approvals?.some(approval => approval.botId === item.id), onPress: () => openDesktopBot(item.id) })),
+      .map(item => ({ key: item.id, label: item.name, bot: item, count: item.unread || null, dot: data.approvals?.some(approval => approval.botId === item.id), onPress: () => openDesktopBot(item.id), ...(desktop ? {} : botStatus(item, data)) })),
     ...(data.rooms || []).filter(item => !item.deletedAt).slice(0, 4).map(item => ({ key: item.id, label: item.name, icon: 'users', count: item.unread || null, onPress: () => openDesktopRoom(item.id) })),
     { key: 'new', label: 'Novo bot', icon: 'plus', onPress: () => setCreateVisible(true) }
   ] : [];

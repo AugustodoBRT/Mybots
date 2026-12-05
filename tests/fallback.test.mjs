@@ -17,11 +17,12 @@ async function until(check, ms = 5000) { const end = Date.now() + ms; while (Dat
 
 // Claude's subscription limit is over; Codex answers. Every call is remembered with who made it and what it could use.
 async function setup(t, { codexFails = false } = {}) {
-  const calls = [];
+  const calls = []; let codexLimit = false;
   const execute = async (bot, prompt, options) => {
     calls.push({ provider: bot.provider || 'codex', prompt, session: bot.codexSessionId, tools: Boolean(options.tools), phoneShell: options.tools?.phoneShell, computer: options.tools?.computer });
     await options.onSession?.(SESSION);
     if (bot.provider === 'claude') throw Object.assign(new Error('O limite de uso da sua conta Claude foi atingido ou o serviço está ocupado. Tente novamente mais tarde.'), { codexSessionId: SESSION });
+    if (codexLimit) throw new Error('You have hit your usage limit.');
     if (codexFails) throw new Error('O Codex não conseguiu concluir a resposta.');
     return { text: 'Respondi pelo Codex', model: bot.model, reasoningEffort: bot.reasoningEffort, codexSessionId: SESSION, usage: { input: 10, cached: 0, output: 5 } };
   };
@@ -29,14 +30,27 @@ async function setup(t, { codexFails = false } = {}) {
   const app = await createSupervisor({ directory, port: 0, codex, claude, execute });
   t.after(async () => { await app.close(); await rm(directory, { recursive: true, force: true }); });
   const bot = await app.rpc('bot.create', { name: 'A', provider: 'claude', model: 'opus', access: 'ask' });
-  return { app, bot, calls, send: text => app.rpc('chat.send', { botId: bot.id, requestId: randomUUID(), text }) };
+  return { app, bot, calls, codexLimit: value => { codexLimit = value; }, send: text => app.rpc('chat.send', { botId: bot.id, requestId: randomUUID(), text }) };
 }
 
-test('without a reserve model, a limit error is shown as before', async t => {
+test('without a reserve model, the message says which IA ran out, so the app can offer another one or waiting', async t => {
   const f = await setup(t); const sent = await f.send('oi');
   await until(() => f.app.db.task(sent.taskId).state === 'failed');
   assert.deepEqual(f.calls.map(call => call.provider), ['claude']);
-  assert.match(f.app.db.message(sent.messageId).error, /limite de uso/);
+  const message = f.app.db.message(sent.messageId);
+  assert.equal(message.error, 'O limite do Claude acabou.'); assert.equal(message.limit, 'claude');
+});
+
+test('when the reserve runs out too, the message names the reserve; any other error carries no limit', async t => {
+  const f = await setup(t);
+  await f.app.rpc('bot.update', { botId: f.bot.id, fallback: { provider: 'codex', model: 'test', reasoningEffort: 'low' } });
+  const answered = await f.send('oi');
+  await until(() => f.app.db.task(answered.taskId).state === 'done');
+  assert.equal(f.app.db.message(answered.messageId).limit, undefined, 'uma resposta não guarda limite');
+  f.codexLimit(true); const sent = await f.send('de novo');
+  await until(() => f.app.db.task(sent.taskId).state === 'failed');
+  const message = f.app.db.message(sent.messageId);
+  assert.equal(message.error, 'O limite do Codex acabou.'); assert.equal(message.limit, 'codex');
 });
 
 test('with a reserve model, the same turn is answered by the other IA, keeping the conversation and the bot\'s access', async t => {
@@ -68,6 +82,7 @@ test('the reserve cannot widen what the bot may do: same full access and phone-c
   assert.equal(f.app.db.bot(f.bot.id).access, 'full');
   assert.ok(f.calls.every(call => call.phoneShell && !call.computer), 'nenhum acesso extra ao celular ou computador');
   assert.match(f.app.db.message(sent.messageId).error, /Codex/);
+  assert.equal(f.app.db.message(sent.messageId).limit, undefined, 'um erro que não é de limite não oferece outra IA');
   assert.equal(f.calls[1].session, undefined, 'a reserva nunca retoma nem grava a sessão do Claude');
 });
 

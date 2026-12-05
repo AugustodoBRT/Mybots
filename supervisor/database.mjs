@@ -1,6 +1,6 @@
 import { uuid } from './validation.mjs';
 import { checkNote, saveNote, PERSON_NOTE, PERSON_TITLE, writePersonNote } from './notes.mjs';
-import { PROVIDER_NAMES } from '../lib/models.mjs';
+import { PROVIDER_NAMES, PROVIDERS as PROVIDER_IDS } from '../lib/models.mjs';
 import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync, chmodSync, readFileSync, writeFileSync, renameSync } from 'node:fs';
 import { join } from 'node:path';
@@ -1123,7 +1123,7 @@ export class Database {
         const from = this.get('SELECT rowid AS seq FROM messages WHERE id=?', task.message_id).seq;
         this.run("DELETE FROM messages WHERE bot_id=? AND (id=? OR (rowid>? AND json_extract(body,'$.progress')=1))", bot.id, task.message_id, from);
         this.notify('chat.reset', { botId: bot.id });
-      } else if (!turn) this.updateMessage(task.message_id, { status: state === 'done' ? 'complete' : 'error', error: error || undefined });
+      } else if (!turn) this.updateMessage(task.message_id, { status: state === 'done' ? 'complete' : 'error', error: error || undefined, limit: state === 'failed' && PROVIDER_IDS.includes(reply?.limit) ? reply.limit : undefined });
       if (!turn && state === 'done' && !silent) this.appendMessage(bot.id, { id: randomUUID(), role: 'assistant', text: reply.text, status: 'complete', model: reply.model, ...(reply.fallback ? { fallback: true } : {}), ...(typeof reply.modelId === 'string' ? { modelId: reply.modelId.slice(0, 80) } : {}), reasoningEffort: reply.reasoningEffort, ...files, ...(usage ? { usage: { input: usage.input, output: usage.output } } : {}), ...(this.message(task.message_id)?.via === 'chief' ? { replyTo: task.message_id } : {}), createdAt: now() });
       else if (!turn && files.attachments) this.appendMessage(bot.id, { id: randomUUID(), role: 'assistant', text: 'Estes arquivos ficaram prontos antes da interrupção.', status: 'complete', ...files, createdAt: now() });
       if (!turn) this.putBot({ ...bot, ...(reply?.codexSessionId ? { codexSessionId: reply.codexSessionId } : {}), updatedAt: now() });

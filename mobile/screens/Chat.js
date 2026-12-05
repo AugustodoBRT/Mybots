@@ -19,6 +19,7 @@ import { Message } from '../components/Message';
 import { FileChip } from '../RichMessage';
 import { QueuePanel } from '../components/QueuePanel';
 import { ChatTop } from '../components/ChatTop';
+import { WorkCard, ApprovalPrompt, AttachSheet, LimitCard, useStepTrail, limitReset, otherModel } from '../components/Conversation';
 import { Actionable, MessageActionSheet, quoteOf } from '../components/MessageActions';
 // Files in one message (the supervisor's attachments LIMITS.files says the same).
 const MAX_FILES = 20;
@@ -30,7 +31,7 @@ const readWebFile = file => ({ id: `${Date.now()}-${Math.random().toString(36).s
 const launchPast = new Map();
 // When this visit began: the team's replies from before it are not news on the empty start.
 const visitStart = new Date().toISOString();
-function ChatView({ nav, connectionBusy, onResume, onMemory, onTeam, onTeamRoom, interactive = true, savedFiles, drafts, draftKeys, onQueuePause, onSteer, onCancelTask, onPin, bot, data, error, onLogs, draft, setDraft, sending, saving, mode, onBack, onSend, onRetry, onSettings, onConnection, onDelete, onCancel, onProfile, onRespond, approvalBusy, onBrowserControl, browserCall, onPhoneStop, onPhoneControl, onFile, fileBusy, incoming, onIncoming, passwordAsk, onPasswordAnswer, more, onEarlier }) {
+function ChatView({ nav, connectionBusy, onResume, onMemory, onTeam, onTeamRoom, interactive = true, savedFiles, drafts, draftKeys, onQueuePause, onSteer, onCancelTask, onPin, bot, data, error, onLogs, draft, setDraft, sending, saving, mode, onBack, onSend, onRetry, onSettings, onConnection, onDelete, onCancel, onProfile, onRespond, approvalBusy, onActivity, onReserve, onBrowserControl, browserCall, onPhoneStop, onPhoneControl, onFile, fileBusy, incoming, onIncoming, passwordAsk, onPasswordAnswer, more, onEarlier }) {
   const retryMessage = useLiveCallback(onRetry);
   const [draftTime] = useState(() => new Date().toISOString());
   const [held, setHeld] = useState(null);
@@ -156,6 +157,24 @@ function ChatView({ nav, connectionBusy, onResume, onMemory, onTeam, onTeamRoom,
   const waiting = data.approvals?.some(item => item.botId === bot.id);
   const asleep = offline(data, bot.id);
   const working = data.active?.includes(bot.id) && !asleep;
+  const trail = useStepTrail(running?.id, running?.step || step?.detail);
+  // "Editar" on a question, or a message written while one waits ("Ou diga o que mudar"): the action is refused and the words go to the bot.
+  const pendingHere = (data.approvals || []).filter(item => item.botId === bot.id);
+  const editApproval = async (approval, note) => { await onRespond(approval, false); return onSend(note); };
+  // The IA's limit ran out on the newest message: what to do now, until the person picks or writes again.
+  const [waitedLimit, setWaitedLimit] = useState(null); const [limitBusy, setLimitBusy] = useState(false);
+  const lastUser = messages.find(item => item.role === 'user');
+  const limit = !desktop && !working && lastUser?.status === 'error' && lastUser.limit && waitedLimit !== lastUser.id ? lastUser : null;
+  const limitOther = limit && onReserve ? otherModel(data.models, remote && computer?.connections ? computer.connections : data.connections, limit.limit) : null;
+  const useOther = async other => { setLimitBusy(true); try { await onReserve(other); await onSend(limit.text); } catch (e) { setComposerError(e.message); } finally { setLimitBusy(false); } };
+  // The + on the phone opens "Adicionar": a file from here or from the computer, and shortcuts that start a request.
+  const [attachOpen, setAttachOpen] = useState(false);
+  const prefill = text => setDraft(old => old.trim() ? old : text);
+  const attachGrid = [{ key: 'file', label: 'Arquivo', icon: 'file', onPress: attach, disabled: typing || files.length >= MAX_FILES },
+    ...(computer ? [{ key: 'pc', label: 'Do PC', icon: 'laptop', onPress: () => prefill('Me mande do computador o arquivo ') }] : [])];
+  const attachList = [{ key: 'routine', label: 'Criar rotina', sub: 'Repetir um pedido', icon: 'bolt', onPress: () => prefill('Crie uma rotina: ') },
+    { key: 'commands', label: 'Comandos', sub: 'Atalhos com /, como /nova', icon: 'term', onPress: () => prefill('/') },
+    ...(bot.isChief ? [{ key: 'team', label: 'Chamar outro bot', sub: 'Para ajudar nesta conversa', icon: 'users', onPress: () => prefill('Chame outro bot da equipe para ') }] : [])];
   const hue = HUE_OF(bot);
   const panel = desktop ? null : phoneView ? <PhoneBrowserLive bot={bot} assumed={assumed} call={browserCall} onControl={onBrowserControl} onClose={() => setBrowserOpen(false)} />
     : showBrowser ? <BotBrowserPanel key={browserKey} bot={bot} browser={data.browser} pc={pcBrowser} call={browserCall} onControl={onBrowserControl} onClose={() => setBrowserOpen(false)} side={side} onFile={onFile} color={hue} /> : null;
@@ -163,7 +182,7 @@ function ChatView({ nav, connectionBusy, onResume, onMemory, onTeam, onTeamRoom,
   return <View style={styles.chatScreen} onLayout={event => setWidth(event.nativeEvent.layout.width)}>
     {!desktop ? <ChatTop bot={bot} faceless={showHero || (!bot.isChief && !bot.messageCount && !rows.length)} onProfile={onProfile} onBack={onBack} nav={bot.isChief ? nav : null}
       avatarState={waiting ? 'waiting' : asleep ? 'sleeping' : working ? 'working' : 'idle'}
-      state={waiting ? 'esperando você' : working ? 'trabalhando' : asleep ? 'offline' : remote ? 'no computador' : ''} stateColor={waiting ? C.amber : working ? C.accent : C.muted}
+      state={waiting ? 'esperando você' : working ? 'trabalhando' : asleep ? 'offline' : limit ? 'pausado' : remote ? 'no computador' : ''} stateColor={waiting ? C.amber : working ? C.accent : C.muted}
       modelsOpen={showModels && !working} onModels={() => setShowModels(value => !value)}
       browser={browsing ? { open: browserOpen || assumed, onPress: toggleBrowser } : null} />
     : <View style={styles.chatHeader}>
@@ -207,7 +226,9 @@ function ChatView({ nav, connectionBusy, onResume, onMemory, onTeam, onTeamRoom,
       {browserCall && (data.phone?.controller?.botId === bot.id || data.phone?.help?.[bot.id] || data.phone?.control === 'person') ? <PhoneLiveCard bot={bot} phone={data.phone} call={browserCall} onStop={onPhoneStop} onControl={onPhoneControl} /> : null}
       {/* the steps of the bot's browser belong to the browser: they show only while it is open */}
       {browserCall && showBrowser ? <BrowserTimeline bot={bot} call={browserCall} working={Boolean(working)} /> : null}
-      {(data.approvals || []).filter(item => item.botId === bot.id).map(approval => <ApprovalCard key={approval.id} approval={approval} bot={bot} onRespond={onRespond} busy={approvalBusy === approval.id} />)}
+      {pendingHere.map(approval => desktop ? <ApprovalCard key={approval.id} approval={approval} bot={bot} onRespond={onRespond} busy={approvalBusy === approval.id} />
+        : <ApprovalPrompt key={approval.id} approval={approval} onRespond={onRespond} onEdit={editApproval} busy={approvalBusy === approval.id} />)}
+      {limit ? <LimitCard provider={limit.limit} resetsAt={limitReset(data.usage?.limits, limit.limit)} other={limitOther} busy={limitBusy} onUse={useOther} onWait={() => setWaitedLimit(limit.id)} /> : null}
       {asleep && running ? <View style={styles.thinking}><Avatar bot={bot} size={34} state="sleeping" tile={false} />
         <View style={styles.thinkingCard}>
           <Text style={styles.thinkingText}>Esperando o computador ligar</Text>
@@ -217,7 +238,8 @@ function ChatView({ nav, connectionBusy, onResume, onMemory, onTeam, onTeamRoom,
       </View> : null}
       {mode === 'phone' ? <QueuePanel queued={(data.tasks || []).filter(task => task.bot_id === bot.id && task.state === 'queued')} running={(data.tasks || []).some(task => task.bot_id === bot.id && ['running', 'waiting_approval'].includes(task.state))} paused={Boolean(data.pausedQueues?.includes(bot.id))}
         onPause={paused => onQueuePause(bot.id, paused)} onCancel={onCancelTask} onSteer={text => onSteer(bot.id, text)} /> : null}
-      {working && (!liveText || waiting) && <View style={styles.thinking}><Avatar bot={bot} size={34} state={waiting ? 'waiting' : 'working'} tile={false} />
+      {!desktop && working && !waiting && !liveText ? <WorkCard steps={trail} queued={running?.state === 'queued'} color={hue} onDetails={onActivity} onStop={mode === 'phone' ? onCancel : null} /> : null}
+      {desktop && working && (!liveText || waiting) && <View style={styles.thinking}><Avatar bot={bot} size={34} state={waiting ? 'waiting' : 'working'} tile={false} />
         <View style={styles.thinkingCard}>
           <View style={styles.botWorking}><Text style={styles.thinkingText}>{waiting ? 'Esperando sua aprovação' : running?.state === 'queued' ? 'Na fila' : 'Pensando'}</Text>{waiting ? null : <Dots color={hue} />}</View>
           {running?.step || step ? <Text style={styles.thinkingStep} numberOfLines={1}>{running?.step || step.detail}</Text> : null}
@@ -235,10 +257,11 @@ function ChatView({ nav, connectionBusy, onResume, onMemory, onTeam, onTeamRoom,
       {files.length ? <ScrollView horizontal style={styles.fileTray} contentContainerStyle={{ gap: 8 }} keyboardShouldPersistTaps="handled">{files.map((file, index) =>
         <View key={index} style={styles.fileChip}><FileChip file={file} onRemove={() => setFiles(old => old.filter((_, i) => i !== index))} /></View>)}</ScrollView> : null}
       <Composer value={draft} setValue={setDraft} editable={mode === 'phone' || !typing} canSend={Boolean(canSend)} phone={phone} call={browserCall} onError={setComposerError}
-        onSend={async () => { if (await onSend(draft, files)) { setFiles([]); toEnd(); } }} accessibilityLabel="Sua mensagem"
+        onSend={async () => { if (!desktop && pendingHere.length && draft.trim()) for (const approval of pendingHere) await onRespond(approval, false); if (await onSend(draft, files)) { setFiles([]); toEnd(); } }} accessibilityLabel="Sua mensagem"
         onStop={working ? onCancel : null}
-        placeholder={mode !== 'phone' && typing ? 'Aguarde a resposta…' : busy ? (desktop ? 'Mande mais, ele lê na sequência…' : 'Mande mais…') : !desktop ? (bot.isChief ? 'Peça qualquer coisa' : 'Mensagem') : `Converse com ${bot.name}…`}
-        onAttach={pwa ? pickWebFile : phone ? attach : desktop ? pickWebFile : null} attachDisabled={typing || files.length >= MAX_FILES} />
+        placeholder={mode !== 'phone' && typing ? 'Aguarde a resposta…' : !desktop && pendingHere.length ? 'Ou diga o que mudar' : busy ? (desktop ? 'Mande mais, ele lê na sequência…' : 'Mande outra coisa') : !desktop ? (bot.isChief ? 'Peça qualquer coisa' : 'Mensagem') : `Converse com ${bot.name}…`}
+        onAttach={pwa ? pickWebFile : phone ? () => setAttachOpen(true) : desktop ? pickWebFile : null} attachDisabled={pwa || desktop ? typing || files.length >= MAX_FILES : false} />
+      {phone ? <AttachSheet visible={attachOpen} onClose={() => setAttachOpen(false)} grid={attachGrid} list={attachList} /> : null}
     </View>
     </KeyboardArea>
     <MessageActionSheet message={held} onClose={() => setHeld(null)} onQuote={message => setDraft(old => quoteOf(message) + old)} onPin={onPin} onResend={message => onSend(message.text)} canResend={!typing} />

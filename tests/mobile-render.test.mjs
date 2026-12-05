@@ -14,7 +14,7 @@ test('Message keeps the native rendering snapshot from before memoization', () =
 test('extracted screens and app have no loose references', () => {
   const parser = require('@babel/parser'), traverse = require('@babel/traverse').default;
   const globals = new Set(['undefined','require','console','setTimeout','clearTimeout','setInterval','clearInterval','fetch','AbortController','globalThis','process','window','navigator','URL','WebSocket','FileReader','requestAnimationFrame','cancelAnimationFrame','__DEV__']);
-  for (const file of ['App.js','components/PhoneTabs.js','screens/Home.js','BotProfile.js','components/NewBot.js','components/ChiefTeam.js','components/Settings.js','components/GoogleAccounts.js','styles.js','components/shared.js','components/Message.js','components/MessageActions.js','components/QueuePanel.js','components/Canvas.js','state/canvas-layout.js','components/AiRuntimes.js','components/Search.js','screens/Chat.js','screens/Room.js','screens/Home.js','screens/Memory.js','screens/MemoryGraph.js','screens/NoteReader.js','screens/memory-look.js','RichMessage.js']) {
+  for (const file of ['App.js','components/PhoneTabs.js','screens/Home.js','BotProfile.js','components/NewBot.js','components/ChiefTeam.js','components/Settings.js','components/GoogleAccounts.js','styles.js','components/shared.js','components/Message.js','components/MessageActions.js','components/QueuePanel.js','components/Conversation.js','components/Drawer.js','components/Canvas.js','state/canvas-layout.js','components/AiRuntimes.js','components/Search.js','screens/Chat.js','screens/Room.js','screens/Home.js','screens/Memory.js','screens/MemoryGraph.js','screens/NoteReader.js','screens/memory-look.js','RichMessage.js']) {
     const ast = parser.parse(readFileSync(new URL('../mobile/' + file, import.meta.url), 'utf8'), { sourceType: 'module', plugins: ['jsx'] }); const missing = new Set();
     traverse(ast, { ReferencedIdentifier(path) { if (!path.scope.hasBinding(path.node.name) && !globals.has(path.node.name)) missing.add(path.node.name); } });
     assert.deepEqual([...missing], [], file);
@@ -43,7 +43,7 @@ async function loadMobile(file, extra = {}) {
   const layout = await import('../mobile/state/graph-layout.js'), view = await import('../mobile/state/note-view.js'), markdown = await import('../mobile/markdown.js');
   const LOOK = new Proxy({}, { get: (_, key) => '#' + String(key) });
   const deps = { react: React, 'react/jsx-runtime': require('react/jsx-runtime'),
-    'react-native': { View: host('div'), Text: host('span'), Pressable, ScrollView: host('main'), TextInput: host('input'),
+    'react-native': { View: host('div'), Text: host('span'), Pressable, ScrollView: host('main'), TextInput: host('input'), Modal: host('dialog'), ActivityIndicator: host('progress'),
       BackHandler: { addEventListener: () => ({ remove() {} }) }, Linking: { openURL() {} }, Platform: { OS: 'android' }, useWindowDimensions: () => ({ width: 400, height: 800 }),
       PanResponder: { create: config => { Object.assign(gestures, config); return { panHandlers: {} }; } } },
     'react-native-svg': { __esModule: true, default: host('svg'), G: host('g'), Circle: host('circle'), Path: host('path'), Text: host('text') },
@@ -194,4 +194,70 @@ test('phone Home: the Chefe pinned at the top of the list, no Equipe title, no C
   // Without the tabs (the computer's window) the list keeps its old header and leaves the Chefe to the sidebar.
   const old = render(exports.HomeScreen, props);
   assert.ok(!old.includes('aria-label="Conversar com chefin"') && /aria-label="Canvas"/.test(old));
+});
+
+// 05/12/2026 (redesign, stage 4): the conversation while the bot works, asks, and when its IA's limit runs out.
+test('phone conversation: the work card checks the steps done, spins on the current one, and offers details and stop', async () => {
+  const { exports, presses, render } = await loadMobile('components/Conversation.js', THEMED);
+  const pressed = [];
+  const html = render(exports.WorkCard, { steps: ['Li seus e-mails', 'Escrevendo a introdução'], onDetails: () => pressed.push('details'), onStop: () => pressed.push('stop') });
+  assert.match(html, /Li seus e-mails/); assert.match(html, /Escrevendo a introdução…/);
+  assert.equal((html.match(/<progress/g) || []).length, 1, 'only the current step spins');
+  presses['Ver detalhes'](); presses['Parar'](); assert.deepEqual(pressed, ['details', 'stop']);
+  assert.match(render(exports.WorkCard, { steps: [], queued: true }), /Na fila/);
+  assert.match(render(exports.WorkCard, { steps: [] }), /Pensando…/);
+});
+
+test('phone conversation: an approval asks "Posso…?"; a send says Enviar / Não enviar, and the rest Aprovar / Recusar', async () => {
+  const { exports, presses, render } = await loadMobile('components/Conversation.js', THEMED);
+  const answers = [];
+  const approval = { id: 'a', title: 'Enviar um e-mail', summary: 'Para: marina@exemplo.com\nOi, Marina', canAlways: true, expiresAt: new Date(Date.now() + 60000).toISOString() };
+  const html = render(exports.ApprovalPrompt, { approval, onRespond: (item, approved, always) => answers.push([item.id, approved, Boolean(always)]), onEdit() {} });
+  assert.match(html, /Posso enviar um e-mail\?/); assert.match(html, /Oi, Marina/);
+  for (const name of ['Enviar', 'Editar', 'Não enviar', 'Sempre permitir']) assert.ok(presses[name], name);
+  presses['Enviar'](); presses['Não enviar'](); presses['Sempre permitir']();
+  assert.deepEqual(answers, [['a', true, false], ['a', false, false], ['a', true, true]]);
+  const other = render(exports.ApprovalPrompt, { approval: { id: 'b', tool: 'memory.write', args: { text: 'x' } }, onRespond() {} });
+  assert.match(other, /Posso guardar uma lembrança\?/); assert.match(other, /aria-label="Aprovar"/); assert.match(other, /aria-label="Recusar"/);
+  assert.ok(!/aria-label="Editar"/.test(other), 'without onEdit there is no Editar');
+  assert.equal(exports.sends('Responder à Ana'), true); assert.equal(exports.sends('Apagar um arquivo'), false);
+});
+
+test('phone conversation: the limit card says when the IA comes back and carries on with another one or waits', async () => {
+  const { exports, presses, render } = await loadMobile('components/Conversation.js', THEMED);
+  const now = Date.parse('2026-12-05T12:00:00Z');
+  const limits = { claude: { windows: [{ key: 'five_hour', used: 100, resetsAt: '2026-12-05T18:00:00Z' }, { key: 'week', used: 40, resetsAt: '2026-12-09T00:00:00Z' }] } };
+  assert.equal(exports.limitReset(limits, 'claude', now), '2026-12-05T18:00:00.000Z', 'the window that ran out decides');
+  assert.equal(exports.limitReset({ claude: { windows: [{ key: 'week', used: 50, resetsAt: '2026-12-01T00:00:00Z' }] } }, 'claude', now), null, 'a past reset says nothing');
+  assert.equal(exports.limitReset({}, 'codex', now), null);
+  const models = [{ provider: 'claude', model: 'opus' }, { provider: 'codex', model: 'mini', defaultEffort: 'low' }, { provider: 'codex', model: 'big', isDefault: true, defaultEffort: 'high' }];
+  assert.deepEqual({ ...exports.otherModel(models, {}, 'claude') }, { provider: 'codex', model: 'big', reasoningEffort: 'high' });
+  assert.equal(exports.otherModel(models, { codex: { loggedIn: false } }, 'claude'), null, 'an IA that is not connected is not offered');
+  const used = []; let waited = 0;
+  const html = render(exports.LimitCard, { provider: 'claude', resetsAt: null, other: { provider: 'codex', model: 'big' }, onUse: other => used.push(other.model), onWait: () => waited++ });
+  assert.match(html, /O limite do Claude acabou/); assert.match(html, /Posso continuar de onde parei com outra IA/);
+  presses['Usar Codex'](); presses['Esperar'](); assert.deepEqual(used, ['big']); assert.equal(waited, 1);
+  const alone = render(exports.LimitCard, { provider: 'codex', other: null, onUse() {}, onWait() {} });
+  assert.ok(!/Usar /.test(alone)); assert.match(alone, /Conecte outra IA/);
+});
+
+test('phone conversation: Adicionar lists where a file comes from and the shortcuts, and a pick closes the sheet', async () => {
+  const { exports, presses, render } = await loadMobile('components/Conversation.js', THEMED);
+  const done = [];
+  const html = render(exports.AttachSheet, { visible: true, onClose: () => done.push('close'), grid: [{ key: 'file', label: 'Arquivo', icon: 'file', onPress: () => done.push('file') }],
+    list: [{ key: 'routine', label: 'Criar rotina', sub: 'Repetir um pedido', icon: 'bolt', onPress: () => done.push('routine') }] });
+  assert.match(html, />Adicionar</); assert.match(html, /Repetir um pedido/);
+  presses['Arquivo'](); presses['Criar rotina'](); assert.deepEqual(done, ['close', 'file', 'close', 'routine']);
+});
+
+test('menu: each bot says if it waits for the person, works, stopped or finished something', async () => {
+  const React = require('react');
+  const { exports } = await loadMobile('components/Drawer.js', { ...THEMED, './shared': { Avatar: () => React.createElement('i') }, '../desktop': { desktop: null }, '../styles': { TOP: 0 } });
+  const data = { approvals: [{ botId: 'w' }], active: ['t'] };
+  assert.equal(exports.botStatus({ id: 'w' }, data).sub, 'esperando você');
+  assert.equal(exports.botStatus({ id: 't' }, data).sub, 'trabalhando');
+  assert.equal(exports.botStatus({ id: 'e', lastMessage: { role: 'user', status: 'error' } }, data).sub, 'parado');
+  assert.equal(exports.botStatus({ id: 'l', lastMessage: { role: 'user', status: 'error', limit: 'claude' } }, data).sub, 'pausado, o limite acabou');
+  assert.equal(exports.botStatus({ id: 'd', unread: 2, lastMessage: { role: 'assistant', status: 'complete' } }, data).sub, 'terminou');
+  assert.deepEqual(Object.keys(exports.botStatus({ id: 'q', lastMessage: null }, data)), []);
 });

@@ -25,6 +25,16 @@ const s = themed(() => ({
   foot: { color: C.faint, fontFamily: F.m, fontSize: 12.5, lineHeight: 18, paddingHorizontal: 12 }
 }));
 
+/** A bot's line under its name in "Seus bots": waiting for the person, working, stopped by an error, or done with something new. */
+export function botStatus(bot, data) {
+  const last = bot.lastMessage !== undefined ? bot.lastMessage : bot.messages?.at(-1);
+  if (data?.approvals?.some(item => item.botId === bot.id)) return { sub: 'esperando você', subColor: C.amber };
+  if (data?.active?.includes(bot.id)) return { sub: 'trabalhando', subColor: C.accent };
+  if (last?.status === 'error') return { sub: last.limit ? 'pausado, o limite acabou' : 'parado' };
+  if (bot.unread && last?.role === 'assistant') return { sub: 'terminou', subColor: C.text2 };
+  return {};
+}
+
 /**
  * The side menu: where the app goes and the other bots. A dot or a count says something waits; the decision itself stays where it
  * happens. `items` is [{ key, label, icon, count, dot, onPress, on, sub, bot, rule, section }]; `head` (optional) is the bot at the top.
@@ -42,7 +52,7 @@ export function Drawer({ visible, onClose, items, footer, head }) {
           {items.map(item => item.rule ? <View key={item.key} style={s.rule} /> : item.section ? <Text key={item.key} style={s.section}>{item.section}</Text> : <Pressable key={item.key} accessibilityRole="button" accessibilityLabel={item.label} accessibilityState={{ selected: Boolean(item.on) }}
             onPress={() => { onClose(); item.onPress?.(); }} style={({ pressed }) => [s.item, item.on && s.itemOn, item.bot && { minHeight: 56 }, pressed && { opacity: 0.7 }]}>
             {item.bot ? <Avatar bot={item.bot} size={38} animated={false} /> : <Icon name={item.icon} size={22} color={item.on ? C.accent : C.text} />}
-            <View style={{ flex: 1, justifyContent: 'center', alignSelf: 'stretch' }}><Text style={[s.itemText, item.on && s.itemTextOn]} numberOfLines={1}>{item.label}</Text>{item.sub ? <Text style={s.sub} numberOfLines={1}>{item.sub}</Text> : null}</View>
+            <View style={{ flex: 1, justifyContent: 'center', alignSelf: 'stretch' }}><Text style={[s.itemText, item.on && s.itemTextOn]} numberOfLines={1}>{item.label}</Text>{item.sub ? <Text style={[s.sub, item.subColor && { color: item.subColor }]} numberOfLines={1}>{item.sub}</Text> : null}</View>
             {item.dot ? <View style={s.dot} accessibilityLabel="precisa de você" /> : item.count ? <Text style={s.count}>{item.count}</Text> : null}
           </Pressable>)}
         </ScrollView>

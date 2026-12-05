@@ -231,7 +231,7 @@ export class Queue extends EventEmitter {
           const spare = { ...owner, ...reserve, codexSessionId: undefined, ...(browserMode(owner) === 'claude' ? { browserMode: 'shared' } : {}) };
           this.db.record('model_fallback', `Limite do ${PROVIDER_NAMES[owner.provider] || 'Codex'} atingido; respondendo com o ${PROVIDER_NAMES[reserve.provider] || 'Codex'}.`, owner.id, task.id);
           try { reply = await attempt(spare, promptFor(this.chat(spare, task.message_id), task.message_id, { tools: Boolean(this.tools), personNote }), true); }
-          catch (second) { delete second.codexSessionId; throw second; }
+          catch (second) { delete second.codexSessionId; second.provider = reserve.provider; throw second; }
           // Its session is the other CLI's: drop the bot's own so its next turn starts fresh from the saved history.
           reply = { ...reply, codexSessionId: undefined, fallback: true, provider: reserve.provider };
           this.db.run('DELETE FROM codex_sessions WHERE bot_id=?', owner.id); this.db.putBot({ ...this.db.requireBot(owner.id), codexSessionId: undefined });
@@ -248,9 +248,11 @@ export class Queue extends EventEmitter {
       } catch (error) {
         if (error.codexSessionId) { const turn = this.db.roomTurn(task.id); if (turn) this.db.setRoomSession(turn.room_id, task.bot_id, error.codexSessionId); else this.db.session(task.bot_id, error.codexSessionId); }
         const stopped = controller.signal.aborted && STOPPED[controller.signal.reason];
-        const detail = controller.signal.aborted ? stopped || (controller.signal.reason === 'steer' ? STEERED : 'Pedido cancelado.') : error.output ? friendlyError(error.output) : error.message;
+        // The subscription ran out with no reserve left: the conversation shows which IA, so the app can offer another one or waiting.
+        const limit = !controller.signal.aborted && LIMIT.test(`${error.output || ''}\n${error.message || ''}`) ? (PROVIDERS.includes(error.provider) ? error.provider : this.db.bot(task.bot_id)?.provider || 'codex') : null;
+        const detail = controller.signal.aborted ? stopped || (controller.signal.reason === 'steer' ? STEERED : 'Pedido cancelado.') : limit ? `O limite do ${PROVIDER_NAMES[limit] || 'Codex'} acabou.` : error.output ? friendlyError(error.output) : error.message;
         // Files already sent stay in the conversation even when the turn fails afterwards.
-        this.db.finish(task.id, controller.signal.aborted && !stopped ? 'cancelled' : 'failed', { attachments: this.tools?.takeOutgoing(task.id) || [] }, detail);
+        this.db.finish(task.id, controller.signal.aborted && !stopped ? 'cancelled' : 'failed', { attachments: this.tools?.takeOutgoing(task.id) || [], ...(limit ? { limit } : {}) }, detail);
       } finally {
         capability?.close(); const room = this.db.roomTurn(task.id)?.room_id;
         this.emit('changed', { event: 'message.draft', taskId: task.id, botId: task.bot_id, ...(room ? { roomId: room } : {}), text: '' });

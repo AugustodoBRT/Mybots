@@ -19,7 +19,7 @@ const CHATS = { bot: ['messages', 'bot_id'], room: ['room_messages', 'room_id'] 
 const parse = row => JSON.parse(row.body);
 // What a conversation list needs of the latest message, without its whole text or files.
 const preview = message => message && { id: message.id, role: message.role, status: message.status, text: String(message.text || '').slice(0, 280), createdAt: message.createdAt,
-  ...Object.fromEntries(['botId', 'origin', 'routineTitle', 'progress', 'error'].filter(key => message[key] !== undefined).map(key => [key, key === 'error' ? String(message.error).slice(0, 200) : message[key]])),
+  ...Object.fromEntries(['botId', 'origin', 'routineTitle', 'initiative', 'progress', 'error'].filter(key => message[key] !== undefined).map(key => [key, key === 'error' ? String(message.error).slice(0, 200) : message[key]])),
   ...(message.attachments?.length ? { attachments: message.attachments.slice(0, 1).map(item => ({ name: item.name })) } : {}) };
 
 const blank = () => ({ input: 0, cached: 0, output: 0, turns: 0 });
@@ -57,14 +57,16 @@ export const SYNCED = {
   canvas_items: { key: 'id', at: 'updated_at' },
   attachments: { key: 'id', at: 'created_at' },
   // The person's own settings; limits, models, queue pauses and link data are per device.
-  metadata: { key: 'key', where: "(key IN ('person.name','person.theme','person.chief','person.profile','google.accounts','time_zone') OR key LIKE 'chat.session.%' OR key LIKE 'budget.%' OR key LIKE 'table.access.%' OR key LIKE 'team.checklist.%')" }
+  metadata: { key: 'key', where: "(key IN ('person.name','person.theme','person.chief','person.profile','google.accounts','time_zone') OR key LIKE 'chat.session.%' OR key LIKE 'budget.%' OR key LIKE 'table.access.%' OR key LIKE 'team.checklist.%' OR key='initiative.config')" }
 };
 const EPOCH = '1970-01-01T00:00:00.000Z';
-export const SCHEMA = 24;
+export const SCHEMA = 25;
 // Per conversation of a bot (its private chat, or one room): when its current IA session began, and the summary for the next one.
 const sinceKey = (botId, roomId) => 'session.since.' + (roomId ? roomId + '.' : '') + botId;
 const handoffKey = (botId, roomId) => 'session.handoff.' + (roomId ? roomId + '.' : '') + botId;
 export const HANDOFF_CHARS = 6000;
+// The answer the Chefe gives when one of its own rounds found nothing to tell (initiative.mjs SILENT).
+const SILENT_REPLY = /^\s*\[NADA\]\s*\.?\s*$/i;
 
 export class Database {
   constructor(directory) {
@@ -278,6 +280,11 @@ export class Database {
     if (version < 24) this.transaction(() => {
       this.installSyncLog('metadata', SYNCED.metadata);
       this.db.exec('PRAGMA user_version=24;');
+    });
+    // The Chefe's initiative (morning summary, rounds, quiet hours, what to watch) is the person's setting: it travels too (05/12/2026).
+    if (version < 25) this.transaction(() => {
+      this.installSyncLog('metadata', SYNCED.metadata);
+      this.db.exec('PRAGMA user_version=25;');
     });
   }
   installSyncLog(table, spec) {
@@ -1099,8 +1106,14 @@ export class Database {
       const usage = state === 'done' ? this.turnTokens(bot.id, reply) : null;
       const turn = this.roomTurn(id);
       if (turn) this.roomReply(turn, bot, state, reply, error, files, usage);
-      if (!turn) this.updateMessage(task.message_id, { status: state === 'done' ? 'complete' : 'error', error: error || undefined });
-      if (!turn && state === 'done') this.appendMessage(bot.id, { id: randomUUID(), role: 'assistant', text: reply.text, status: 'complete', model: reply.model, ...(reply.fallback ? { fallback: true } : {}), ...(typeof reply.modelId === 'string' ? { modelId: reply.modelId.slice(0, 80) } : {}), reasoningEffort: reply.reasoningEffort, ...files, ...(usage ? { usage: { input: usage.input, output: usage.output } } : {}), ...(this.message(task.message_id)?.via === 'chief' ? { replyTo: task.message_id } : {}), createdAt: now() });
+      // A turn the Chefe started on its own (initiative.mjs) that found nothing worth saying leaves no trace in the conversation.
+      const silent = !turn && state === 'done' && this.message(task.message_id)?.initiative && SILENT_REPLY.test(String(reply?.text || ''));
+      if (silent) {
+        const from = this.get('SELECT rowid AS seq FROM messages WHERE id=?', task.message_id).seq;
+        this.run("DELETE FROM messages WHERE bot_id=? AND (id=? OR (rowid>? AND json_extract(body,'$.progress')=1))", bot.id, task.message_id, from);
+        this.notify('chat.reset', { botId: bot.id });
+      } else if (!turn) this.updateMessage(task.message_id, { status: state === 'done' ? 'complete' : 'error', error: error || undefined });
+      if (!turn && state === 'done' && !silent) this.appendMessage(bot.id, { id: randomUUID(), role: 'assistant', text: reply.text, status: 'complete', model: reply.model, ...(reply.fallback ? { fallback: true } : {}), ...(typeof reply.modelId === 'string' ? { modelId: reply.modelId.slice(0, 80) } : {}), reasoningEffort: reply.reasoningEffort, ...files, ...(usage ? { usage: { input: usage.input, output: usage.output } } : {}), ...(this.message(task.message_id)?.via === 'chief' ? { replyTo: task.message_id } : {}), createdAt: now() });
       else if (!turn && files.attachments) this.appendMessage(bot.id, { id: randomUUID(), role: 'assistant', text: 'Estes arquivos ficaram prontos antes da interrupção.', status: 'complete', ...files, createdAt: now() });
       if (!turn) this.putBot({ ...bot, ...(reply?.codexSessionId ? { codexSessionId: reply.codexSessionId } : {}), updatedAt: now() });
       if (usage) this.addUsage(bot, id, reply, usage);

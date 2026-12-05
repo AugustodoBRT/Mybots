@@ -2543,3 +2543,12 @@ Pedido: segurar APK/release e corrigir telas vazias ao enviar ao Chefe, saltos n
 - Android: `https://github.com/AugustodoBRT/Mybots/releases/tag/v230`, sem draft; APK e `.sha256` baixados idênticos aos locais.
 - PC: CI `https://github.com/AugustodoBRT/Mybots/actions/runs/47494942973` (commit `7e9767a`), Linux, Windows e Mac com `success` e publicação em `pc-latest`. A janela do PC não mudou nesta versão.
 - iPhone: `scripts/publish-pwa.sh` publicado (HTTP 200).
+
+## Etapa 2 do redesign: o Chefe fala primeiro (0.94.39, 05/12/2026)
+
+- Pedido do dono: resumo e rondas ligados para todos, misturando como o Muse: o que foi pedido para vigiar avisa na hora, o resto vai para a ronda, onde o Chefe decide se vale falar.
+- `supervisor/initiative.mjs`: lê os e-mails (`email.new`, conferidos a cada 5 min) e as notificações do celular já guardados em `events`. Vigiados com `mode now` viram um turno "Aviso" na hora (fora do silêncio, com 2 min entre avisos). Rondas (11h, 15h, 19h) mandam ao Chefe o que chegou desde a última, sem propaganda óbvia nem o que foi ignorado; sem nada novo, a IA nem é chamada. O Chefe responde `[NADA]` quando nada vale, e `Database.finish` apaga o pedido e não grava resposta. Resumo da manhã às 8h sempre fala e leva o que chegou no silêncio (22h–7h). Limite de 6 avisos por dia; o excedente vai para o resumo seguinte.
+- Ferramentas do Chefe: `watch_add`, `watch_remove`, `initiative_get`, `initiative_set`. Configuração em `metadata initiative.config`, sincronizada entre celular e PC (esquema 25); cursores em `initiative.local`, por aparelho.
+- App: cartão "<Chefe> de olho para você" na tela Hoje com interruptores e a lista do que é vigiado; mensagens do Chefe aparecem como "Resumo da manhã", "Ronda" ou "Aviso".
+- Limites: sem nuvem, depende do celular ou do PC ligado; as notificações do celular só existem no celular, então quando o Chefe roda no PC a ronda dele não vê as notificações.
+- Testes: `tests/initiative.test.mjs` (aviso na hora, ronda vazia sem IA, ronda silenciosa sem rastro, silêncio guardando para a manhã, limite do dia, ferramentas só do Chefe). Suíte inteira com o emulador desligado: 595 de 598, e as duas falhas restantes passam sozinhas (Meu Chrome; o pacote do supervisor faltava o arquivo novo, corrigido em `scripts/package-supervisor.mjs`). Emulador: cartão e interruptores conferidos; o turno com IA de verdade não foi testado (o emulador não tem IA conectada).

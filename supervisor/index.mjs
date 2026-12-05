@@ -28,6 +28,7 @@ import { ConnectorBundle } from './connector-bundle.mjs';
 import { EmailConnector } from './email.mjs';
 import { Device, ingestNotifications, notificationStats } from './device.mjs';
 import { Routines } from './routines.mjs';
+import { Initiative } from './initiative.mjs';
 import { Attachments } from './attachments.mjs';
 import { Apps } from './apps.mjs';
 import { Browser, personInput } from './browser.mjs';
@@ -73,7 +74,7 @@ export async function createSupervisor({ directory = join(homedir(), '.mybots'),
     unlinkSync(lock);
     writeFileSync(lock, JSON.stringify({ pid: process.pid, start: processIdentity(process.pid) }), { flag: 'wx', mode: 0o600 });
   }
-  let db, server, sockets, frameSockets, timer, pingTimer, queue, email, routines, browser, items, itemTimer, pruneTimer, aiTimer, rooms, nodes, link, negotiations, decisions, decisionTimer, jobs;
+  let db, server, sockets, frameSockets, timer, pingTimer, queue, email, routines, browser, items, itemTimer, pruneTimer, aiTimer, rooms, nodes, link, negotiations, decisions, decisionTimer, jobs, initiative;
   try {
     const tokenFile = join(directory, 'token');
     try { writeFileSync(tokenFile, randomBytes(32).toString('hex'), { flag: 'wx', mode: 0o600 }); } catch (error) { if (error.code !== 'EEXIST') throw error; }
@@ -284,6 +285,9 @@ export async function createSupervisor({ directory = join(homedir(), '.mybots'),
       return kind === 'computer' ? true : !heard(other);
     };
     routines = new Routines(db, { queue, ready, notify: tools.notify, changed: broadcast, tickMs: routineTickMs, clock, owns }); tools.routines = routines; routines.rooms = rooms;
+    // The Chefe speaks first (initiative.mjs): morning summary, rounds and what it watches, looked at with the routines' clock.
+    initiative = new Initiative(db, { routines, queue, notify: tools.notify, changed: broadcast, ...(clock ? { clock: () => Number(clock()) } : {}) }); tools.initiative = initiative;
+    { const routineTick = routines.tick.bind(routines); routines.tick = () => { routineTick(); try { initiative.tick(); } catch (error) { db.record('initiative_failed', String(error.message).slice(0, 200)); } }; }
     // Tables every bot shares, and the person's decisions: the answer goes back to the bot as a message of the person.
     tools.tables = new Tables(db, { changed: () => broadcast('activity.new') });
     // The team's canvas (it replaces the 3D office): the app reloads it on canvas.changed.
@@ -338,7 +342,7 @@ export async function createSupervisor({ directory = join(homedir(), '.mybots'),
     // Negotiation mandates: the bot's offers are checked here; the person's answer to a proposal reaches the bot as a new turn.
     negotiations = new Negotiations(db, { changed: broadcast, notify: tools.notify, clock: () => (clock ? Number(clock()) : Date.now()),
       answer: async (botId, text) => { try { await refresh(); const bot = db.requireBot(botId); if (statusFor(bot)?.loggedIn) { const task = db.enqueue(bot.id, randomUUID(), text, selectionFor(catalog(), bot)); broadcast('task.progress', { taskId: task.id }); queue.schedule(); } } catch {} } }); tools.negotiations = negotiations;
-    const nextWake = () => [routines.nextDue(), items.next()].filter(Boolean).sort()[0] || null;
+    const nextWake = () => [routines.nextDue(), items.next(), initiative.nextDue()].filter(Boolean).sort()[0] || null;
     // A gap in the heartbeats is an interruption: a new instance means the supervisor stopped and started again;
     // the same instance means the phone suspended the app (screen off, Doze) and the timers stopped meanwhile.
     let beats = 0;
@@ -484,6 +488,7 @@ export async function createSupervisor({ directory = join(homedir(), '.mybots'),
           return version ? { ...item, displayName: `${item.displayName} ${version}`, modelId: resolved } : item;
         }), modelsError, defaultSelection: catalog().length ? selectionFor(catalog()) : null,
         botNotices: { lastPoll: lastPoll ? new Date(lastPoll).toISOString() : null }, browser: browser.status(), phone: phone.status(), apps: apps.status(), routines: routines.all().filter(item => kept.has(item.botId)), timeZone: routines.timeZone(),
+        initiative: initiative.status(),
         pendingItems: db.all('SELECT * FROM pending_items ORDER BY created_at DESC').map(row => items.row(row)).filter(row => kept.has(row.botId)),
         negotiations: negotiations.list(),
         budgets: db.budgets(),
@@ -920,6 +925,9 @@ export async function createSupervisor({ directory = join(homedir(), '.mybots'),
         case 'routine.update': return routines.update(params.id, { enabled: params.enabled });
         case 'routine.delete': return routines.remove(params.id);
         case 'routine.run': return routines.runNow(params.id);
+        // The Chefe's initiative from the app: switches of the morning summary, rounds and quiet hours, and taking a watch out.
+        case 'initiative.set': { const result = initiative.set(params || {}); broadcast('activity.new'); return result; }
+        case 'initiative.unwatch': { if (typeof params?.id !== 'string') throw new Error('Item inválido.'); const result = initiative.unwatch(params.id); broadcast('activity.new'); return result; }
         case 'item.complete': {
           if (!uuid(params.id)) throw new Error('Pendência inválida.');
           const item = db.get('SELECT * FROM pending_items WHERE id=?', params.id);
@@ -992,7 +1000,7 @@ export async function createSupervisor({ directory = join(homedir(), '.mybots'),
           let size = 0; const chunks = [];
           for await (const chunk of request) { size += chunk.length; if (size > 2_000_000) throw new Error('size'); chunks.push(chunk); }
           const added = ingestNotifications(db, JSON.parse(Buffer.concat(chunks).toString('utf8')).events);
-          if (added.length) { broadcast('activity.new'); routines.notifications(added); }
+          if (added.length) { broadcast('activity.new'); routines.notifications(added); try { initiative.tick(); } catch {} }
           response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ accepted: added.length }));
         } catch { response.writeHead(400).end(); }
         return;
@@ -1179,7 +1187,7 @@ export async function createSupervisor({ directory = join(homedir(), '.mybots'),
     await new Promise((resolveStart, reject) => { server.once('error', reject); server.listen(port, '127.0.0.1', resolveStart); });
     const actualPort = server.address().port; queue.toolEndpoint = `http://127.0.0.1:${actualPort}`;
     writeFileSync(join(directory, 'endpoint.json'), JSON.stringify({ port: actualPort, release, instanceId }), { mode: 0o600 });
-    api = { db, queue, tools, routines, decisions: () => decisions, items, negotiations, nodes, link, token, port: actualPort, rpc, state, async close() {
+    api = { db, queue, tools, routines, initiative, decisions: () => decisions, items, negotiations, nodes, link, token, port: actualPort, rpc, state, async close() {
       if (closed) return; closed = true;
       clearInterval(timer); clearInterval(pingTimer); clearInterval(viewTimer); clearInterval(decisionTimer); clearInterval(itemTimer); clearInterval(pruneTimer); clearInterval(aiTimer); email.stop(); routines.stop(); link.close(); jobs?.close();
       for (const ws of [...sockets.clients, ...frameSockets.clients]) ws.terminate();

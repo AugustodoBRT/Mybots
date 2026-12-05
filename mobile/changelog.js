@@ -2,6 +2,13 @@
 // ainda não viu. A primeira entrada precisa ser a versão do app (versionName): um teste confere a cada entrega.
 // kind: 'novo' (algo que não existia), 'melhoria' (algo que ficou melhor) ou 'correcao' (algo que estava errado).
 export const CHANGELOG = [
+  { version: '0.94.39', date: '2026-12-05', items: [
+    ['novo', 'O Chefe agora fala primeiro: todo dia às 8h ele manda um resumo da manhã com o que importa no dia e o que chegou à noite.'],
+    ['novo', 'Rondas às 11h, 15h e 19h: o Chefe olha os e-mails e as notificações que chegaram e só escreve se algo valer a pena. Se não houver nada, ele fica quieto e não aparece nada na conversa.'],
+    ['novo', 'Peça na conversa "me avise quando a Marina escrever": quando chegar, o Chefe avisa na hora. "Não me avise mais disso" faz ele ignorar.'],
+    ['novo', 'Silêncio das 22h às 7h: o que chegar nesse horário fica para o resumo da manhã.'],
+    ['novo', 'Na tela Hoje, liga e desliga o resumo, as rondas e o silêncio, e vê o que o Chefe está vigiando.']
+  ] },
   { version: '0.94.38', date: '2026-12-05', items: [
     ['novo', 'Visual novo em todo o app do celular: cores mais suaves, cartões sem bordas, botões redondos e listas agrupadas.'],
     ['novo', 'Seu bot agora é um bichinho de pelúcia na cor que você escolheu para ele. Ele muda de pose quando está trabalhando, esperando você ou dormindo.'],

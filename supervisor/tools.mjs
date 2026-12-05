@@ -76,7 +76,7 @@ export function notifyUser() {
 const DEVICE_CALLS = { 'notifications.recent': 'notifications', 'sms.search': 'smsSearch', 'sms.send': 'smsSend', 'contacts.search': 'contactsSearch',
   'calls.search': 'callLog', 'location.get': 'location', 'device.status': 'status' };
 
-const chiefOnly = tool => tool.startsWith('shared.') || ['team.status', 'team.update_bot', 'team.routines', 'team.routine_update', 'team.usage', 'team.overlap', 'profile.write', 'team.skills', 'team.enable_skill', 'team.install_skill', 'team.checklist', 'team.check'].includes(tool);
+const chiefOnly = tool => tool.startsWith('shared.') || ['team.status', 'team.update_bot', 'team.routines', 'team.routine_update', 'team.usage', 'team.overlap', 'profile.write', 'team.skills', 'team.enable_skill', 'team.install_skill', 'team.checklist', 'team.check', 'initiative.watch', 'initiative.unwatch', 'initiative.get', 'initiative.set'].includes(tool);
 export class Tools {
   constructor(db, { changed = () => {}, notify = notifyUser, approvalMs = 120000, email = null, device = null, approvalNotice = null } = {}) {
     this.approvalNotice = approvalNotice;
@@ -334,6 +334,10 @@ export class Tools {
       } else if (tool === 'team.routines') result = this.teamRoutines(args);
       else if (tool === 'team.usage') result = this.teamUsage();
       else if (tool === 'team.overlap') result = this.teamOverlap();
+      else if (tool.startsWith('initiative.')) {
+        if (!this.initiative) throw new Error('A iniciativa do Chefe não está disponível.');
+        result = tool === 'initiative.watch' ? this.initiative.watch(args) : tool === 'initiative.unwatch' ? this.initiative.unwatch(args.id) : tool === 'initiative.set' ? this.initiative.set(args) : this.initiative.status();
+      }
       else if (tool === 'team.checklist' || tool === 'team.check') result = tool === 'team.checklist' ? this.team.checklist(run, args, bot) : this.team.check(run, args, bot);
       else if (tool === 'team.skills') result = await this.teamSkills(args);
       else if (tool === 'team.enable_skill') result = await this.teamEnableSkill(run, bot, args);

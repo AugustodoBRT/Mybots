@@ -283,7 +283,7 @@ export const plain = text => (text || '').replace(/```[\s\S]*?```/g, ' ').replac
 export function BotCard({ bot, busy, waiting, presence, routines = 0, items = 0, onPress, onProfile }) {
   const asleep = presence?.online === false;
   const latest = latestOf(bot);
-  const preview = latest?.origin === 'routine' ? `Rotina · ${latest.routineTitle}` : latest?.attachments?.length && latest.text === 'Veja o anexo.' ? latest.attachments[0].name : plain(latest?.text);
+  const preview = latest?.origin === 'routine' ? (latest.initiative ? latest.routineTitle : `Rotina · ${latest.routineTitle}`) : latest?.attachments?.length && latest.text === 'Veja o anexo.' ? latest.attachments[0].name : plain(latest?.text);
   const updated = new Date(bot.updatedAt);
   const time = Date.now() - updated < 86400000 ? updated.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : updated.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
   const hue = HUE_OF(bot);
@@ -337,7 +337,7 @@ export function botLine(bot, data) {
   if (waiting) return { text: 'Esperando sua decisão', tone: C.amber, state: 'waiting' };
   if (asleep) return { text: busy ? 'Esperando o computador' : `Dormindo · ${seenText(data.presence?.[bot.id])}`, tone: C.faint, state: 'sleeping' };
   if (busy) return { text: 'Trabalhando…', tone: HUE_OF(bot), state: 'working' };
-  return { text: latest?.origin === 'routine' ? `Rotina · ${latest.routineTitle}` : latest?.role === 'user' ? `Você: ${plain(latest.text)}` : plain(latest?.text) || 'Pronto para começar', tone: C.muted, state: 'idle' };
+  return { text: latest?.origin === 'routine' ? (latest.initiative ? latest.routineTitle : `Rotina · ${latest.routineTitle}`) : latest?.role === 'user' ? `Você: ${plain(latest.text)}` : plain(latest?.text) || 'Pronto para começar', tone: C.muted, state: 'idle' };
 }
 
 export function PhoneAccess({ stats, lastPoll }) {

@@ -807,7 +807,7 @@ function AppMain() {
   const openMenu = () => setMenuOpen(true);
   const phoneTeam = data && !desktop ? <TeamScreen onBack={route.kind === 'home' ? null : () => goTab(lastTab.current)} onOpen={openDesktopBot} onProfile={target => { setProfileTab(null); setProfileId(target.id); }} onCreate={() => setCreateVisible(true)}
     onRoom={openDesktopRoom} onNewRoom={() => setRoomSheet({})} onCreateChief={canCreateChief ? startChief : null} /> : null;
-  const tabPage = data && !desktop ? (pageTab === 'today' ? <TodayScreen onMenu={openMenu} menuDot={false} onActivity={() => setActivityVisible(true)} onRespond={respondApproval} approvalBusy={approvalBusy}
+  const tabPage = data && !desktop ? (pageTab === 'today' ? <TodayScreen onInitiative={async patch => { await supervisor.current.call('initiative.set', patch); await loadSupervisorState(); }} onUnwatch={async id => { await supervisor.current.call('initiative.unwatch', { id }); await loadSupervisorState(); }} onMenu={openMenu} menuDot={false} onActivity={() => setActivityVisible(true)} onRespond={respondApproval} approvalBusy={approvalBusy}
       onCancelTask={cancelTask} onComplete={completeItem} onRoutines={() => setRoutinesOpen(true)} onOpenChat={goHome}
       onWeekly={mode === 'phone' ? async () => { await supervisor.current.call('chief.weekly', {}); await loadSupervisorState(); } : null}
       error={loadError} onRetry={() => refresh().catch(error => setLoadError(error.message))} onLogs={openLogs} onConnection={checkConnection}

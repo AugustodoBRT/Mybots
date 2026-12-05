@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { View, Text, Pressable } from 'react-native';
+import { View, Text, Pressable, Switch } from 'react-native';
 import { useStore } from '../state/useStore';
 import { selectHome } from '../state/store';
 import { Avatar, ApprovalCard, Notice, UpdateCard, ItemsByDeadline, greeting, offline } from '../components/shared';
@@ -17,6 +17,33 @@ const s = themed(() => ({
   stopText: { color: C.red, fontFamily: F.b, fontSize: 13 }
 }));
 
+const MODE_WORDS = { now: 'Avisa na hora', round: 'Fica para a ronda', ignore: 'Nunca avisa' };
+const hours = list => list.length > 1 ? `${list.slice(0, -1).join(', ')} e ${list.at(-1)}` : list[0];
+
+/**
+ * How the Chefe takes the initiative (stage 2): the morning summary, the rounds, the quiet hours and what it watches. The switches
+ * change it here; times and new watches are asked in the conversation ("me avise quando a Marina escrever").
+ */
+function Initiative({ chief, value, onSet, onUnwatch }) {
+  const [busy, setBusy] = useState(null), [error, setError] = useState('');
+  const run = async (key, work) => { setBusy(key); setError(''); try { await work(); } catch (e) { setError(e?.message || 'Não consegui mudar agora.'); } finally { setBusy(null); } };
+  const toggle = key => <Switch accessibilityLabel={key} value={Boolean(value[key])} disabled={!onSet || busy === key} trackColor={{ false: C.line2, true: C.accent + '88' }} thumbColor={value[key] ? C.accent : C.muted}
+    onValueChange={on => run(key, () => onSet({ [key]: on }))} />;
+  const watches = value.watch || [];
+  return <>
+    <Heading>{chief.name} de olho para você</Heading>
+    <Group rows={[
+      { key: 'm', icon: 'sun', title: 'Resumo da manhã', sub: `Todo dia às ${value.morning}: o dia e o que chegou à noite`, end: toggle('morningOn') },
+      { key: 'r', icon: 'refresh', title: 'Rondas', sub: `${hours(value.rounds)} · só fala se valer a pena`, end: toggle('roundsOn') },
+      { key: 'q', icon: 'moon', title: 'Silêncio', sub: `Das ${value.quiet[0]} às ${value.quiet[1]}: guarda para o resumo`, end: toggle('quietOn') },
+      ...watches.map(item => ({ key: item.id, icon: item.mode === 'ignore' ? 'close' : 'bell', title: item.what, sub: MODE_WORDS[item.mode],
+        end: onUnwatch ? <Pressable accessibilityRole="button" accessibilityLabel={`Parar de vigiar ${item.what}`} hitSlop={8} disabled={busy === item.id} onPress={() => run(item.id, () => onUnwatch(item.id))} style={({ pressed }) => [s.stop, pressed && { opacity: 0.7 }]}><Text style={[s.stopText, { color: C.muted }]}>Tirar</Text></Pressable> : null }))
+    ]} />
+    {error ? <Text style={[s.helloSub, { color: C.red, fontSize: 13, marginTop: 6, marginLeft: 6 }]}>{error}</Text> : null}
+    <Note style={{ marginTop: 4 }}>Para mudar horários ou vigiar algo, peça na conversa: “me avise na hora quando a Marina escrever”.</Note>
+  </>;
+}
+
 const TASK_WORDS = { queued: 'na fila', running: 'trabalhando', waiting_approval: 'esperando você' };
 const time = iso => new Date(iso).toLocaleString('pt-BR', { weekday: 'short', hour: '2-digit', minute: '2-digit' }).replace('.', '');
 
@@ -24,7 +51,7 @@ const time = iso => new Date(iso).toLocaleString('pt-BR', { weekday: 'short', ho
  * Hoje (redesign, stage 1): the day in one place, with what the app already knows. What waits for the person first (decisions and
  * approvals), then what is being done, the deadlines and the routines ahead. The Chefe greets from the top.
  */
-export function TodayScreen({ onMenu, menuDot, onActivity, onRespond, approvalBusy, onCancelTask, onComplete, onRoutines, onWeekly, onOpenChat, error, onRetry, onLogs, onConnection, update, onUpdate, onUpdateDismiss }) {
+export function TodayScreen({ onInitiative, onUnwatch, onMenu, menuDot, onActivity, onRespond, approvalBusy, onCancelTask, onComplete, onRoutines, onWeekly, onOpenChat, error, onRetry, onLogs, onConnection, update, onUpdate, onUpdateDismiss }) {
   const data = useStore(selectHome);
   const [weekly, setWeekly] = useState(''); const [hidden, setHidden] = useState({});
   if (!data) return null;
@@ -82,7 +109,9 @@ export function TodayScreen({ onMenu, menuDot, onActivity, onRespond, approvalBu
             <Pill ghost title="Agora não" onPress={() => setHidden(old => ({ ...old, weekly: true }))} style={{ flex: 1 }} /></View>}
         </Card></> : null}
 
-      {!waiting && !tasks.length && !items.length && !routines.length ? <Note style={{ marginTop: 18 }}>Quando um bot pedir sua decisão, começar um trabalho ou tiver um prazo, aparece aqui. Peça na conversa: “todo dia às 8h me diga o que tenho hoje”.</Note> : null}
+      {chief && data.initiative ? <Initiative chief={chief} value={data.initiative} onSet={onInitiative} onUnwatch={onUnwatch} /> : null}
+
+      {!waiting && !tasks.length && !items.length && !routines.length ? <Note style={{ marginTop: 18 }}>Quando um bot pedir sua decisão, começar um trabalho ou tiver um prazo, aparece aqui.</Note> : null}
     </Page>
   </View>;
 }

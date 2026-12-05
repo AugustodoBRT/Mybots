@@ -2,6 +2,14 @@
 // ainda não viu. A primeira entrada precisa ser a versão do app (versionName): um teste confere a cada entrega.
 // kind: 'novo' (algo que não existia), 'melhoria' (algo que ficou melhor) ou 'correcao' (algo que estava errado).
 export const CHANGELOG = [
+  { version: '0.94.38', date: '2026-12-05', items: [
+    ['novo', 'Visual novo em todo o app do celular: cores mais suaves, cartões sem bordas, botões redondos e listas agrupadas.'],
+    ['novo', 'Seu bot agora é um bichinho de pelúcia na cor que você escolheu para ele. Ele muda de pose quando está trabalhando, esperando você ou dormindo.'],
+    ['novo', 'Barra embaixo com Conversa, Hoje, Computador e Meu bot. Os outros bots, a Memória, o Canvas e os Ajustes ficam no menu do canto de cima.'],
+    ['novo', 'Tela Hoje: o que espera sua decisão, o que os bots estão fazendo, prazos e as próximas rotinas, tudo num lugar só.'],
+    ['novo', 'Tela Computador: se o PC está ligado, os bots que trabalham nele e pedidos prontos para mandar ao Chefe.'],
+    ['novo', 'Tela Meu bot: o Chefe em destaque, com perfil, cérebro, memória, rotinas e o que ele pode fazer.']
+  ] },
   { version: '0.94.37', date: '2026-12-05', items: [
     ['novo', 'No celular, o app abre direto na conversa com o Chefe. O menu no canto de cima leva ao Início, ao Canvas, à Memória, aos Ajustes e aos seus outros bots.'],
     ['melhoria', 'Conversa mais limpa no celular: o bot no centro do topo, balões sem bordas, campo de mensagem em uma linha, opções em botões e a cor verde do logo.'],

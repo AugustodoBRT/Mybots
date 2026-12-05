@@ -87,8 +87,8 @@ export function ToEndButton({ onPress }) {
 
 export function IconButton({ icon, label, onPress, active, disabled, tint = C.text2, size = 42 }) {
   return <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} disabled={disabled} hitSlop={6}
-    style={({ pressed }) => [styles.iconButton, { width: size, height: size, borderRadius: size * 0.36 }, active && styles.iconButtonActive, pressed && styles.pressed, disabled && styles.buttonDisabled]}>
-    <Icon name={icon} size={size * 0.5} color={active ? C.accent : tint} />
+    style={({ pressed }) => [styles.iconButton, { width: size, height: size, borderRadius: desktop ? size * 0.36 : size / 2 }, active && styles.iconButtonActive, pressed && styles.pressed, disabled && styles.buttonDisabled]}>
+    <Icon name={icon} size={size * 0.5} color={active ? (desktop ? C.accent : C.accentInk) : tint} />
   </Pressable>;
 }
 
@@ -106,11 +106,11 @@ export function Dots({ color = C.accent }) {
 /** Nothing to show yet: what this place is for and, when there is one, the next step to take. */
 export function EmptyState({ icon = 'spark', title, text, action, onAction, children }) {
   return <View style={{ alignItems: 'center', paddingVertical: desktop ? 56 : 30, paddingHorizontal: 20, gap: 6 }}>
-    <View style={{ width: 52, height: 52, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: C.surface, borderWidth: 1, borderColor: C.line2, marginBottom: 8 }}><Icon name={icon} size={24} color={C.accent} /></View>
+    <View style={{ width: 52, height: 52, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: C.surface, borderWidth: desktop ? 1 : 0, borderColor: C.line2, marginBottom: 8 }}><Icon name={icon} size={24} color={C.accent} /></View>
     <Text style={{ color: C.text, fontFamily: F.b, fontSize: 16.5, letterSpacing: -0.2, textAlign: 'center' }}>{title}</Text>
     {text ? <Text style={{ color: C.muted, fontFamily: F.m, fontSize: 14, lineHeight: 21, textAlign: 'center', maxWidth: 440 }}>{text}</Text> : null}
     {children}
-    {action ? <Pressable accessibilityRole="button" onPress={onAction} style={({ pressed, hovered }) => [{ flexDirection: 'row', alignItems: 'center', gap: 8, height: 40, paddingHorizontal: 18, borderRadius: 12, backgroundColor: C.accent, marginTop: 12 }, hovered && { opacity: 0.9 }, pressed && { opacity: 0.7 }]}>
+    {action ? <Pressable accessibilityRole="button" onPress={onAction} style={({ pressed, hovered }) => [{ flexDirection: 'row', alignItems: 'center', gap: 8, height: 40, paddingHorizontal: 18, borderRadius: desktop ? 12 : 22, height: desktop ? 40 : 46, backgroundColor: C.accent, marginTop: 12 }, hovered && { opacity: 0.9 }, pressed && { opacity: 0.7 }]}>
       <Text style={{ color: C.accentInk, fontFamily: F.b, fontSize: 14 }}>{action}</Text></Pressable> : null}
   </View>;
 }
@@ -565,7 +565,7 @@ export function ComputerPanel({ computer, nodes = [], sync = null, onPair, onFor
     {computer?.paired ? <View style={styles.passwordRow}>
       <View style={styles.rowIcon}><Icon name="laptop" size={17} color={computer.state === 'online' ? C.accent : C.faint} /></View>
       <View style={{ flex: 1 }}><Text style={styles.limitName}>{state}</Text>{computer.error && computer.state !== 'online' ? <Text style={[styles.limitMeta, { color: C.amber }]}>{computer.error}</Text> : null}</View>
-    </View> : <Text style={styles.optionDetail}>Com o computador ligado, os bots que vivem nele ficam online e respondem de lá, usando o Claude ou o Codex do computador. No computador, rode node pc/node.mjs pair e leia o QR que aparecer.</Text>}
+    </View> : <Text style={styles.optionDetail}>Com o computador ligado, os bots que vivem nele ficam online e respondem de lá, usando o Claude ou o Codex do computador. Instale o MyBots no computador (Linux, Windows ou Mac), abra Ajustes → Celular nele e leia o QR que aparecer.</Text>}
     <View style={{ flexDirection: 'row', gap: 14, marginTop: 10, flexWrap: 'wrap' }}>
       <Pressable accessibilityRole="button" disabled={busy} onPress={scan} style={styles.stopButton}><Icon name="laptop" size={13} color={C.accent} /><Text style={[styles.stopText, { color: C.accent }]}>{computer?.paired ? 'Parear de novo' : 'Conectar computador'}</Text></Pressable>
       {computer?.paired && computer.state !== 'online' ? <Pressable accessibilityRole="button" onPress={() => onRetry().catch(() => {})} style={styles.stopButton}><Icon name="refresh" size={13} color={C.muted} /><Text style={styles.stopText}>Tentar agora</Text></Pressable> : null}

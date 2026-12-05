@@ -1,12 +1,78 @@
 import { desktop, dialogBackdrop, column, dialogShape, noHandle } from './desktop';
 import { Platform, StatusBar, StyleSheet } from 'react-native';
+import { requireOptionalNativeModule } from 'expo-modules-core';
 import { C, F, themed } from './theme';
 
 export const TOP = desktop ? 0 : Platform.OS === 'android' ? (StatusBar.currentHeight || 24) : 50;
+// The Android navigation bar under the edge-to-edge app (the gesture line or the three buttons), as the phone itself reports it.
+let nativeModule = null; try { nativeModule = Platform.OS === 'android' && !desktop ? requireOptionalNativeModule('MyBotsNative') : null; } catch {}
+const navigationBar = () => { try { return Math.max(0, Math.min(64, Math.round(nativeModule?.navigationBarInset?.() || 0))); } catch { return 0; } };
+export const BOTTOM = Platform.OS === 'android' && !desktop ? navigationBar() : 0;
 
-export const cardOf = () => ({ backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, borderRadius: 22 });
+export const cardOf = () => desktop ? { backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, borderRadius: 22 } : { backgroundColor: C.surface, borderRadius: 22 };
+// The phone's shapes over the shared sheet, key by key (the redesign: tone instead of lines, pills, round buttons).
+const withPhone = (base, extra) => { if (desktop) return base; for (const key of Object.keys(extra)) base[key] = { ...base[key], ...extra[key] }; return base; };
+const NO_LINE = { borderWidth: 0 };
+const phoneLook = () => ({
+  primaryButton: { minHeight: 50, borderRadius: 25 }, compactButton: { minHeight: 44, borderRadius: 22 },
+  ghostButton: { ...NO_LINE, backgroundColor: C.surface2 },
+  iconButton: { ...NO_LINE, backgroundColor: C.surface }, iconButtonActive: { ...NO_LINE, backgroundColor: C.accent },
+  modeButton: { ...NO_LINE, backgroundColor: C.surface, borderRadius: 19 },
+  scannerFrame: { borderRadius: 30 },
+  todayTile: { ...NO_LINE, borderRadius: 22 }, calm: { ...NO_LINE, borderRadius: 22, backgroundColor: C.surface },
+  newBotButton: { ...NO_LINE, backgroundColor: C.surface, borderRadius: 18 },
+  botCard: { ...NO_LINE, borderRadius: 22 }, botCardWaiting: { ...NO_LINE, backgroundColor: C.amberSoft }, emptyBots: { ...NO_LINE },
+  botChip: { borderRadius: 10, backgroundColor: C.surface2 },
+  bottomNav: { ...NO_LINE, backgroundColor: C.surface, borderRadius: 34, shadowOpacity: 0 },
+  notice: { ...NO_LINE, backgroundColor: C.amberSoft, borderRadius: 22 },
+  approvalCard: { ...NO_LINE, backgroundColor: C.surface, borderRadius: 22, shadowOpacity: 0, elevation: 0 },
+  approvalBody: { backgroundColor: C.surface2, borderRadius: 16 },
+  denyButton: { ...NO_LINE, borderRadius: 24, minHeight: 48, backgroundColor: C.surface2 },
+  confirmButton: { ...NO_LINE, borderRadius: 24, backgroundColor: C.surface2 },
+  chatHeader: { borderBottomWidth: 0, backgroundColor: C.bg },
+  modelPanel: { borderBottomWidth: 0, backgroundColor: C.bg },
+  assistantBubble: { backgroundColor: C.surface, borderRadius: 22 },
+  userBubble: { backgroundColor: C.bubble, borderRadius: 22 },
+  userTime: { color: C.muted },
+  messageError: { ...NO_LINE, borderRadius: 16 },
+  retryButton: { borderRadius: 16 },
+  routineChip: { ...NO_LINE, backgroundColor: C.surface, borderRadius: 18 },
+  greetingButton: { ...NO_LINE, borderRadius: 24, backgroundColor: C.surface },
+  thinkingCard: { borderRadius: 22 },
+  stopButton: { ...NO_LINE, borderRadius: 16, backgroundColor: C.surface2 },
+  composer: { ...NO_LINE, backgroundColor: C.surface, borderRadius: 32 },
+  composerBox: { backgroundColor: C.surface, borderRadius: 30 },
+  composerTool: { backgroundColor: 'transparent' }, sendIdle: { backgroundColor: C.surface2 }, micButton: { backgroundColor: 'transparent' },
+  fileChip: { ...NO_LINE, borderRadius: 18 },
+  updateCard: { ...NO_LINE, borderRadius: 22 },
+  updateNotes: { ...NO_LINE, backgroundColor: C.surface2 },
+  browserNone: { ...NO_LINE, borderRadius: 22 },
+  toEnd: { ...NO_LINE, backgroundColor: C.surface2 }, earlier: { ...NO_LINE, backgroundColor: C.surface2 },
+  searchRow: { borderRadius: 22, backgroundColor: C.surface },
+  queuePanel: { ...NO_LINE, borderRadius: 20, backgroundColor: C.surface }, queueAction: { backgroundColor: C.surface2, borderRadius: 14 }, queueInput: { backgroundColor: C.surface2, borderRadius: 16 },
+  mentionChip: { borderWidth: 1.5, borderColor: C.line, backgroundColor: 'transparent', borderRadius: 20 }, mentionChipOn: { borderColor: C.accent, backgroundColor: C.accent + '1A' },
+  botChoice: { borderWidth: 1.5, borderColor: C.line, backgroundColor: 'transparent', borderRadius: 20 }, botChoiceOn: { borderColor: C.accent, backgroundColor: C.accent + '1A' },
+  choiceField: { ...NO_LINE, backgroundColor: C.surface, borderRadius: 18 },
+  sheet: { backgroundColor: C.bg, borderTopWidth: 0, borderTopLeftRadius: 30, borderTopRightRadius: 30 },
+  sheetHandle: { backgroundColor: C.line2 },
+  sheetIcon: { borderRadius: 16, backgroundColor: C.surface },
+  sheetTitle: { fontFamily: F.b, fontSize: 21, letterSpacing: -0.4 },
+  sheetSection: { color: C.muted, fontFamily: F.s, fontSize: 13, marginTop: 20, marginBottom: 8, marginLeft: 6 },
+  modeOption: { ...NO_LINE, backgroundColor: C.surface, borderRadius: 22 },
+  rowIcon: { borderRadius: 13, backgroundColor: C.surface2 },
+  option: { ...NO_LINE, backgroundColor: C.surface, borderRadius: 22 },
+  optionChosen: { ...NO_LINE, backgroundColor: C.accent + '1F' },
+  formInput: { ...NO_LINE, backgroundColor: C.surface, borderRadius: 18 },
+  closeSheet: { ...NO_LINE, borderRadius: 24, backgroundColor: C.surface2 },
+  closeSheetText: { color: C.text },
+  fileNote: { borderRadius: 18 },
+  logsSheet: { backgroundColor: C.bg, borderTopWidth: 0 }, logsScroll: { ...NO_LINE, backgroundColor: C.surface },
+  modalClose: { borderRadius: 23, width: 42, height: 42, backgroundColor: C.surface },
+  timelineDot: { borderColor: C.bg }
+});
 
-export const styles = themed(() => ({
+
+export const styles = themed(() => withPhone({
   app: { flex: 1, backgroundColor: C.bg },
   pressed: { opacity: 0.72, transform: [{ scale: 0.985 }] },
   // Buttons
@@ -328,4 +394,4 @@ export const styles = themed(() => ({
     formInput: { minHeight: 42, color: C.text, fontFamily: F.m, fontSize: 14, paddingHorizontal: 13, borderRadius: 11, backgroundColor: C.surface2, borderWidth: 1, borderColor: C.line2, marginTop: 8 },
     modeOption: { padding: 16, borderRadius: 14, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, marginBottom: 10 }
   } : {})
-}));
+}, phoneLook()));

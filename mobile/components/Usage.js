@@ -3,11 +3,12 @@ import { View, Text, Pressable, ActivityIndicator } from 'react-native';
 import Svg, { Line, Path, Circle, Text as SvgText } from 'react-native-svg';
 import { styles } from '../styles';
 import { C, Icon, F, themed, hueOf } from '../theme';
+import { desktop } from '../desktop';
 import { costOf } from '../../lib/pricing.mjs';
 import { Avatar, tokensLabel, PLAN_NAMES, WINDOW_NAMES, resetLabel, nativeMessage } from './shared';
 
 const u = themed(() => ({
-  card: { borderRadius: 18, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, padding: 18, marginBottom: 16 },
+  card: { borderRadius: desktop ? 18 : 22, backgroundColor: C.surface, borderWidth: desktop ? 1 : 0, borderColor: C.line, padding: 18, marginBottom: 16 },
   title: { color: C.text, fontFamily: F.b, fontSize: 16 }, hint: { color: C.muted, fontFamily: F.m, fontSize: 13, lineHeight: 19, marginTop: 4 },
   head: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' },
   big: { color: C.text, fontFamily: F.x, fontSize: 30, letterSpacing: -1 }, bigNote: { color: C.muted, fontFamily: F.m, fontSize: 13.5, marginTop: 2 },

@@ -11,7 +11,7 @@ import { nativeAvailable, pickFile } from '../native';
 import { reportOpen } from '../components/Report';
 import { desktop, native, pwa, desktopBus, readingColumn, pendingBrowser } from '../desktop';
 import { FlatList, View, Pressable, Text, ScrollView } from 'react-native';
-import { styles } from '../styles';
+import { styles, BOTTOM } from '../styles';
 import { C, F, Icon } from '../theme';
 import PhoneBrowserLive from '../components/PhoneBrowserLive';
 import BotBrowserPanel, { BrowserHelpCard, BrowserTimeline, PhoneLiveCard, ReturnCard } from '../BotBrowserPanel';
@@ -229,7 +229,7 @@ function ChatView({ nav, connectionBusy, onResume, onMemory, onTeam, onTeamRoom,
     {away ? <ToEndButton onPress={toEnd} /> : null}
     </View>
     {dragging ? <View pointerEvents="none" style={styles.dropOverlay}><View style={styles.dropBox}><Icon name="plus" size={28} color={C.accent} /><Text style={styles.dropText}>Solte para anexar à mensagem</Text></View></View> : null}
-    <View style={[styles.composerArea, readingColumn]}>
+    <View style={[styles.composerArea, readingColumn, !desktop && !bot.isChief && BOTTOM ? { paddingBottom: BOTTOM + 8 } : null]}>
       {error ? <Text style={styles.composerError}>A mensagem não foi enviada. Veja o aviso no topo.</Text> : null}
       {composerError ? <Text style={styles.composerError}>{composerError}</Text> : null}
       {files.length ? <ScrollView horizontal style={styles.fileTray} contentContainerStyle={{ gap: 8 }} keyboardShouldPersistTaps="handled">{files.map((file, index) =>

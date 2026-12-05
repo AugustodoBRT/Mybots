@@ -10,6 +10,7 @@ import { View, ScrollView, Text, Pressable } from 'react-native';
 import { styles, TOP } from '../styles';
 import { desktop } from '../desktop';
 import { Icon, C, F, themed, hueOf } from '../theme';
+import { TopBar, RoundButton, Heading, Group, Pill, Note, Page } from '../components/kit';
 
 const s = themed(() => ({
   content: { paddingHorizontal: 20, paddingTop: TOP + 10, paddingBottom: 130 },
@@ -189,4 +190,34 @@ function HomeView({ tabs = false, onWeekly, onCanvas, onMemory, team, onHome, on
 export function HomeScreen(props) {
   const data = useStore(selectHome);
   return <HomeView {...props} data={data} />;
+}
+
+/**
+ * Seus bots on the phone (redesign, stage 1): the Chefe on top, the specialists and the rooms in grouped lists, a button for a new bot.
+ * The computer's window keeps HomeScreen.
+ */
+export function TeamScreen({ onBack, onOpen, onProfile, onCreate, onRoom, onNewRoom, onCreateChief }) {
+  const data = useStore(selectHome);
+  if (!data) return null;
+  const all = (data.bots || []).filter(bot => !bot.deletedAt);
+  const chief = all.find(bot => bot.isChief);
+  const bots = all.filter(bot => !bot.isChief).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  const word = bot => { const state = stateOf(bot, data); return state === 'waiting' ? 'espera você' : state === 'sleeping' ? (data.active?.includes(bot.id) ? 'esperando o computador' : 'dormindo') : state === 'working' ? 'trabalhando' : ''; };
+  const line = bot => { const latest = latestOf(bot); return [word(bot), latest?.origin === 'routine' ? `Rotina · ${latest.routineTitle}` : plain(latest?.text)].filter(Boolean).join(' · ') || 'Pronto para começar'; };
+  return <View style={{ flex: 1, backgroundColor: C.bg }}>
+    <TopBar title="Seus bots" left={onBack ? <RoundButton icon="back" label="Voltar" onPress={onBack} /> : undefined} right={<RoundButton icon="plus" label="Novo bot" onPress={onCreate} />} />
+    <Page tabs={false}>
+      {chief ? <Group rows={[{ key: chief.id, title: `${chief.name} · Chefe`, sub: 'organiza os outros e te avisa', picture: <Avatar bot={chief} size={56} state={stateOf(chief, data)} animated={false} />, onPress: () => onOpen(chief.id) }]} />
+        : onCreateChief ? <Pill icon="plus" title="Crie o seu Chefe" onPress={onCreateChief} disabled={!data.models?.length} /> : null}
+      {bots.length ? <Heading>Especialistas</Heading> : null}
+      <Group rows={bots.map(bot => ({ key: bot.id, title: bot.name, sub: line(bot), label: `Conversar com ${bot.name}`, picture: <Avatar bot={bot} size={46} state={stateOf(bot, data)} animated={false} />, onPress: () => onOpen(bot.id),
+        end: <Pressable accessibilityRole="button" accessibilityLabel={`Perfil de ${bot.name}`} hitSlop={8} onPress={() => onProfile(bot)} style={s.more}>{bot.unread ? <Text style={s.unread}>{bot.unread > 99 ? '99+' : bot.unread}</Text> : <Icon name="more" size={20} color={C.muted} />}</Pressable> }))} />
+      {bots.length >= 2 || data.rooms?.length ? <Heading>Salas</Heading> : null}
+      <Group rows={[...(data.rooms || []).map(room => { const members = room.botIds.map(id => all.find(bot => bot.id === id)).filter(Boolean); const latest = latestInRoom(room);
+        return { key: room.id, title: room.name, sub: latest ? plain(latest.text) : members.map(bot => bot.name).join(', '), picture: <RoomFaces bots={members} size={34} />, onPress: () => onRoom(room.id) }; }),
+        bots.length >= 2 ? { key: 'new-room', icon: 'users', title: 'Nova sala', sub: 'Vários bots na mesma conversa', onPress: onNewRoom } : null]} />
+      {!bots.length ? <Note style={{ marginTop: 16 }}>Crie especialistas para cada parte da sua vida: faculdade, e-mails, contas. O Chefe organiza todos.</Note> : null}
+      <Pill ghost icon="plus" title="Criar bot" onPress={onCreate} disabled={!data.models?.length} style={{ marginTop: 16 }} />
+    </Page>
+  </View>;
 }

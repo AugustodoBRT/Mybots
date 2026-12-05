@@ -1,25 +1,33 @@
-import { Pressable, Text, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { Keyboard, Pressable, Text, View } from 'react-native';
 import { C, Icon, F, themed } from '../theme';
+import { BOTTOM } from '../styles';
 
 const s = themed(() => ({
-  bar: { flexDirection: 'row', backgroundColor: C.bg, borderTopWidth: 1, borderTopColor: C.line, paddingTop: 6, paddingBottom: 8, paddingHorizontal: 8 },
-  tab: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 3, paddingVertical: 4, borderRadius: 14 },
-  pill: { width: 56, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
-  on: { backgroundColor: C.accent + '22' },
-  label: { fontFamily: F.b, fontSize: 11.5, color: C.muted },
+  bar: { flexDirection: 'row', marginHorizontal: 14, marginTop: 6, marginBottom: Math.max(12, BOTTOM), padding: 5, borderRadius: 34, backgroundColor: C.surface },
+  tab: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 2, paddingVertical: 7, borderRadius: 28 },
+  on: { backgroundColor: C.surface2 },
+  label: { fontFamily: F.s, fontSize: 11, color: C.muted },
   labelOn: { color: C.text },
-  dot: { position: 'absolute', top: 3, right: 12, width: 8, height: 8, borderRadius: 4, backgroundColor: C.accent, borderWidth: 1.5, borderColor: C.bg }
+  dot: { position: 'absolute', top: 5, right: '30%', width: 9, height: 9, borderRadius: 5, backgroundColor: C.accent, borderWidth: 2, borderColor: C.surface }
 }));
 
-export const PHONE_TABS = [['home', 'home', 'Início'], ['canvas', 'canvas', 'Canvas'], ['memory', 'memory', 'Memória'], ['settings', 'settings', 'Ajustes']];
+export const PHONE_TABS = [['chat', 'chat', 'Conversa'], ['today', 'sun', 'Hoje'], ['pc', 'laptop', 'Computador'], ['me', 'face', 'Meu bot']];
 
-/** The phone's sections, always at the bottom outside a conversation: Início (the list, with the Chefe pinned), Canvas, Memória and Ajustes. */
+/** The phone's four places, at the bottom (redesign): the Chefe's conversation, the day, the computer and the bot itself. Hidden while typing. */
 export function PhoneTabs({ current, onPick, dots = {} }) {
+  const [typing, setTyping] = useState(false);
+  useEffect(() => {
+    const show = Keyboard.addListener('keyboardDidShow', () => setTyping(true)), hide = Keyboard.addListener('keyboardDidHide', () => setTyping(false));
+    return () => { show.remove(); hide.remove(); };
+  }, []);
+  if (typing) return null;
   return <View style={s.bar} accessibilityRole="tablist">
     {PHONE_TABS.map(([key, icon, label]) => {
       const on = current === key;
-      return <Pressable key={key} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={label} onPress={() => onPick(key)} style={({ pressed }) => [s.tab, pressed && { opacity: 0.7 }]}>
-        <View style={[s.pill, on && s.on]}><Icon name={icon} size={22} color={on ? C.accent : C.muted} />{dots[key] ? <View style={s.dot} /> : null}</View>
+      return <Pressable key={key} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={label} onPress={() => onPick(key)} style={({ pressed }) => [s.tab, on && s.on, pressed && !on && { opacity: 0.7 }]}>
+        <Icon name={icon} size={22} color={on ? C.text : C.muted} />
+        {dots[key] ? <View style={s.dot} /> : null}
         <Text style={[s.label, on && s.labelOn]}>{label}</Text>
       </Pressable>;
     })}

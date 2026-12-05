@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { PALETTES, resolveTheme } from '../mobile/palettes.js';
+import { PALETTES, PHONE_PALETTES, resolveTheme } from '../mobile/palettes.js';
 
 const lum = hex => { const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255).map(c => c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
 const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
@@ -43,3 +43,15 @@ test('os bichos de partículas têm contraste de elemento gráfico (3:1) sobre o
   }
 });
 const PALETTE_BG = PALETTES;
+
+// 05/12/2026 (redesign, stage 1): the phone has its own palette; the same keys and the same AA contrast, the person's bubble included.
+test('cores do celular: as mesmas chaves e contraste AA nos dois temas', () => {
+  for (const [name, p] of Object.entries(PHONE_PALETTES)) {
+    assert.deepEqual(Object.keys(p).filter(key => key !== 'bubble').sort(), Object.keys(PALETTES[name]).sort(), `${name}: chaves`);
+    for (const surface of ['bg', 'bg2', 'surface', 'surface2', 'elevated', 'bubble'])
+      for (const ink of ['text', 'text2', 'muted', 'faint', 'accent', 'good', 'red', 'amber'])
+        assert.ok(ratio(p[ink], p[surface]) >= 4.5, `${name}: ${ink} sobre ${surface} = ${ratio(p[ink], p[surface]).toFixed(2)}`);
+    assert.ok(ratio(p.accentInk, p.accent) >= 4.5, `${name}: texto do botão`);
+    assert.ok(ratio(p.amber, p.amberSoft) >= 4.5, `${name}: aviso âmbar`);
+  }
+});

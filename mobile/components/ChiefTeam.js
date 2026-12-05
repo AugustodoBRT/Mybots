@@ -3,13 +3,14 @@ import { View, Text, Pressable } from 'react-native';
 import { useStore } from '../state/useStore';
 import { teamStatus, delegationCards } from '../state/chief-home';
 import { C, F, Icon, themed } from '../theme';
+import { desktop } from '../desktop';
 
 const s = themed(() => ({
   bar: { paddingHorizontal: 16, paddingVertical: 7, borderBottomWidth: 1, borderColor: C.line, gap: 4 },
   link: { paddingVertical: 5, flexDirection: 'row', gap: 8, alignItems: 'center' },
   status: { color: C.text2, fontFamily: F.m, fontSize: 13, flexShrink: 1 },
   approval: { color: C.amber, fontFamily: F.b, fontSize: 13 },
-  card: { backgroundColor: C.surface2, borderWidth: 1, borderColor: C.line, borderRadius: 12, padding: 12, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  card: { backgroundColor: desktop ? C.surface2 : C.surface, borderWidth: desktop ? 1 : 0, borderColor: C.line, borderRadius: desktop ? 12 : 20, padding: 12, flexDirection: 'row', alignItems: 'center', gap: 8 },
   room: { color: C.muted, fontSize: 12, fontFamily: F.m }
 }));
 

@@ -1,0 +1,70 @@
+#!/usr/bin/env python3
+"""The bot's mascot in every bot color: logo/mascote/<pose>.png (mint, transparent) -> mobile/assets/mascot/<color>-<pose>.webp.
+
+Only the fur changes color (the green hues); cheeks, eyes and the laptop stay. Run after changing a pose: python3 scripts/build-mascot.py
+"""
+import colorsys, json, os, re, subprocess
+import numpy as np
+from PIL import Image
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SRC, OUT = os.path.join(ROOT, 'logo/mascote'), os.path.join(ROOT, 'mobile/assets/mascot')
+POSES = ['parado', 'trabalhando', 'pensando', 'dormindo', 'acenando', 'comemorando']
+mimo = open(os.path.join(ROOT, 'lib/mimo.mjs')).read()
+COLORS = re.findall(r"\['(#[0-9A-Fa-f]{6})', '([^']+)'\]", mimo.split('FACE_COLORS =', 1)[1].split('\n', 1)[0])
+SIZE = 384
+
+def rgb_to_hsv(a):
+    r, g, b = a[..., 0], a[..., 1], a[..., 2]
+    mx, mn = a.max(-1), a.min(-1); d = mx - mn
+    h = np.zeros_like(mx)
+    m = d > 1e-6
+    rc = np.where(m, (mx - r) / np.where(m, d, 1), 0); gc = np.where(m, (mx - g) / np.where(m, d, 1), 0); bc = np.where(m, (mx - b) / np.where(m, d, 1), 0)
+    h = np.where(r == mx, bc - gc, np.where(g == mx, 2 + rc - bc, 4 + gc - rc)); h = (h / 6) % 1
+    s = np.where(mx > 0, d / np.where(mx > 0, mx, 1), 0)
+    return h, s, mx
+
+def hsv_to_rgb(h, s, v):
+    i = np.floor(h * 6).astype(int) % 6; f = h * 6 - np.floor(h * 6)
+    p, q, t = v * (1 - s), v * (1 - s * f), v * (1 - s * (1 - f))
+    choices = [(v, t, p), (q, v, p), (p, v, t), (p, q, v), (t, p, v), (v, p, q)]
+    out = np.zeros(h.shape + (3,))
+    for k, (r, g, b) in enumerate(choices):
+        sel = i == k; out[sel] = np.stack([r[sel], g[sel], b[sel]], -1)
+    return out
+
+def recolor(img, hex_):
+    a = np.asarray(img).astype(np.float64) / 255; rgb, alpha = a[..., :3], a[..., 3]
+    h, s, v = rgb_to_hsv(rgb)
+    fur = (h > 100 / 360) & (h < 200 / 360) & (s > 0.12)
+    base_h, base_s, base_v = np.median(h[fur & (alpha > 0.9)]), np.median(s[fur & (alpha > 0.9)]), np.median(v[fur & (alpha > 0.9)])
+    th, ts, tv = colorsys.rgb_to_hsv(*(int(hex_[i:i + 2], 16) / 255 for i in (1, 3, 5)))
+    nh = np.where(fur, (h - base_h + th) % 1, h)
+    ns = np.where(fur, np.clip(s * ts / base_s, 0, 1), s)
+    nv = np.where(fur, np.clip(v * tv / base_v, 0, 1), v)
+    out = hsv_to_rgb(nh, ns, nv)
+    return Image.fromarray((np.dstack([out, alpha]) * 255).round().astype(np.uint8), 'RGBA')
+
+os.makedirs(OUT, exist_ok=True)
+names = {}
+for hex_, name in COLORS:
+    key = hex_[1:].lower(); names[key] = name
+    for pose in POSES:
+        img = Image.open(os.path.join(SRC, pose + '.png')).convert('RGBA')
+        img = (img if key == '34c9a8' else recolor(img, hex_)).resize((SIZE, SIZE), Image.LANCZOS)
+        img.save(os.path.join(OUT, f'{key}-{pose}.webp'), 'WEBP', quality=86, method=6)
+# Where the head is in each pose (center x, center y, radius, as fractions of the picture), for round avatars that show only the head.
+def head(pose):
+    a = np.asarray(Image.open(os.path.join(SRC, pose + '.png')).getchannel('A')) > 128
+    rows = np.where(a.any(1))[0]; top, bottom = rows[0], rows[-1]
+    widths = [(y, np.where(a[y])[0]) for y in range(top, top + int((bottom - top) * 0.32))]
+    y, xs = max(widths, key=lambda item: item[1][-1] - item[1][0])
+    r = (xs[-1] - xs[0]) / 2
+    return round((xs[0] + xs[-1]) / 2 / a.shape[1], 3), round((top + r) / a.shape[0], 3), round(r / a.shape[1], 3)
+# The require() table the app reads (Metro needs static paths).
+lines = ['// Made by scripts/build-mascot.py: do not edit.', 'export const HEAD = ' + json.dumps({p: head(p) for p in POSES}) + ';', 'export const MASCOT = {']
+for key in names:
+    lines.append(f"  '{key}': {{ " + ', '.join(f"{p}: require('./{key}-{p}.webp')" for p in POSES) + ' },')
+lines.append('};')
+open(os.path.join(OUT, 'index.js'), 'w').write('\n'.join(lines) + '\n')
+print(len(names) * len(POSES), 'imagens')

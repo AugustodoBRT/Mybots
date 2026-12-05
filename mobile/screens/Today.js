@@ -1,0 +1,88 @@
+import { useState } from 'react';
+import { View, Text, Pressable } from 'react-native';
+import { useStore } from '../state/useStore';
+import { selectHome } from '../state/store';
+import { Avatar, ApprovalCard, Notice, UpdateCard, ItemsByDeadline, greeting, offline } from '../components/shared';
+import { DecisionCard } from '../components/Message';
+import { TopBar, RoundButton, Heading, Card, Group, Pill, Note, Page } from '../components/kit';
+import { C, F, Icon, themed } from '../theme';
+
+const s = themed(() => ({
+  hello: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 4, paddingTop: 4, paddingBottom: 6 },
+  helloText: { color: C.text, fontFamily: F.b, fontSize: 23, letterSpacing: -0.5 },
+  helloSub: { color: C.muted, fontFamily: F.m, fontSize: 14.5, marginTop: 1 },
+  ask: { color: C.muted, fontFamily: F.s, fontSize: 12.5 },
+  question: { color: C.text, fontFamily: F.s, fontSize: 15.5, marginTop: 3 },
+  stop: { paddingHorizontal: 14, minHeight: 36, borderRadius: 18, justifyContent: 'center', backgroundColor: C.surface2 },
+  stopText: { color: C.red, fontFamily: F.b, fontSize: 13 }
+}));
+
+const TASK_WORDS = { queued: 'na fila', running: 'trabalhando', waiting_approval: 'esperando você' };
+const time = iso => new Date(iso).toLocaleString('pt-BR', { weekday: 'short', hour: '2-digit', minute: '2-digit' }).replace('.', '');
+
+/**
+ * Hoje (redesign, stage 1): the day in one place, with what the app already knows. What waits for the person first (decisions and
+ * approvals), then what is being done, the deadlines and the routines ahead. The Chefe greets from the top.
+ */
+export function TodayScreen({ onMenu, menuDot, onActivity, onRespond, approvalBusy, onCancelTask, onComplete, onRoutines, onWeekly, onOpenChat, error, onRetry, onLogs, onConnection, update, onUpdate, onUpdateDismiss }) {
+  const data = useStore(selectHome);
+  const [weekly, setWeekly] = useState(''); const [hidden, setHidden] = useState({});
+  if (!data) return null;
+  const bots = (data.bots || []).filter(bot => !bot.deletedAt);
+  const chief = bots.find(bot => bot.isChief);
+  const botOf = id => bots.find(bot => bot.id === id);
+  const decisions = data.decisions || [], approvals = data.approvals || [];
+  const waiting = decisions.length + approvals.length;
+  const tasks = (data.tasks || []).filter(task => TASK_WORDS[task.state]);
+  const items = (data.pendingItems || []).filter(item => item.state === 'open');
+  const routines = (data.routines || []).filter(item => item.enabled && item.nextRunAt && botOf(item.botId)).sort((a, b) => a.nextRunAt.localeCompare(b.nextRunAt));
+  const name = data.person?.name;
+  const line = waiting ? `${waiting} ${waiting > 1 ? 'coisas esperam' : 'coisa espera'} você.` : tasks.length ? `${tasks.length} ${tasks.length > 1 ? 'trabalhos' : 'trabalho'} em andamento.` : items.length ? `${items.length} ${items.length > 1 ? 'pendências' : 'pendência'} na lista.` : 'Tudo em dia por aqui.';
+  const activateWeekly = async () => { setWeekly('busy'); try { await onWeekly(); setWeekly('done'); } catch (e) { setWeekly(e?.message || 'Não consegui ativar.'); } };
+  const showWeekly = onWeekly && chief && !hidden.weekly && !(data.routines || []).some(item => item.origin === 'weekly');
+  return <View style={{ flex: 1, backgroundColor: C.bg }}>
+    <TopBar title="Hoje" left={<RoundButton icon="menu" label={menuDot ? 'Abrir o menu, algo espera você' : 'Abrir o menu'} onPress={onMenu} dot={menuDot} />}
+      right={<RoundButton icon="activity" label="Tudo o que aconteceu" onPress={onActivity} />} />
+    <Page>
+      <Pressable accessibilityRole="button" accessibilityLabel={chief ? `Conversar com ${chief.name}` : 'Conversa'} onPress={onOpenChat} style={s.hello}>
+        {chief ? <Avatar bot={chief} size={58} state={waiting ? 'waiting' : 'idle'} mood={waiting ? 'acenando' : undefined} animated={false} /> : null}
+        <View style={{ flex: 1 }}><Text style={s.helloText}>{greeting()}{name ? `, ${name}` : ''}!</Text><Text style={s.helloSub}>{line}</Text></View>
+      </Pressable>
+      {error ? <Notice text={error} onRetry={onRetry} onLogs={onLogs} /> : null}
+      {!data.connection?.loggedIn && !error && !hidden.login ? <Notice text={data.connection?.message || 'Verificando as IAs…'} onRetry={onConnection} onDismiss={() => setHidden(old => ({ ...old, login: true }))} /> : null}
+      {update?.info?.available && !update.dismissed ? <UpdateCard update={update} onInstall={onUpdate} onDismiss={onUpdateDismiss} /> : null}
+
+      {waiting ? <Heading>Esperando você</Heading> : null}
+      {decisions.map(item => <Card key={item.id} style={{ paddingVertical: 14, marginBottom: 10 }}>
+        <Text style={s.ask}>{item.bot || 'Bot'} pergunta</Text>
+        <Text style={s.question}>{item.question}</Text>
+        <DecisionCard decision={item} />
+      </Card>)}
+      {approvals.map(approval => <ApprovalCard key={approval.id} approval={approval} bot={botOf(approval.botId)} onRespond={onRespond} busy={approvalBusy === approval.id} />)}
+
+      {tasks.length ? <Heading>Fazendo agora</Heading> : null}
+      <Group rows={tasks.map(task => { const bot = botOf(task.bot_id) || { name: 'Bot' }; return {
+        key: task.id, title: bot.name, sub: offline(data, task.bot_id) ? 'esperando o computador' : TASK_WORDS[task.state],
+        picture: <Avatar bot={bot} size={40} state={task.state === 'waiting_approval' ? 'waiting' : 'working'} animated={false} />,
+        end: <Pressable accessibilityRole="button" accessibilityLabel={`Parar ${bot.name}`} onPress={() => onCancelTask(task.id)} style={({ pressed }) => [s.stop, pressed && { opacity: 0.7 }]}><Text style={s.stopText}>Parar</Text></Pressable> }; })} />
+
+      {items.length ? <><Heading>Prazos e pendências</Heading><ItemsByDeadline items={items} bots={bots} onComplete={onComplete} /></> : null}
+
+      {routines.length ? <Heading>Rotinas que vêm aí</Heading> : null}
+      <Group rows={[...routines.slice(0, 4).map(item => ({ key: item.id, icon: 'bolt', title: item.title, sub: `${time(item.nextRunAt)} · ${botOf(item.botId)?.name}`, onPress: onRoutines })),
+        routines.length > 4 ? { key: 'all', icon: 'list', title: `Ver todas (${routines.length})`, onPress: onRoutines } : null]} />
+
+      {showWeekly ? <><Heading>Para começar</Heading>
+        <Card style={{ paddingVertical: 14 }}>
+          <View style={{ flexDirection: 'row', gap: 12, alignItems: 'center' }}><Icon name="calendar" size={22} color={C.accent} />
+            <Text style={[s.question, { flex: 1, marginTop: 0 }]}>{weekly === 'done' ? 'Resumo semanal ativado' : 'Resumo da semana, todo domingo às 18h'}</Text></View>
+          <Text style={[s.helloSub, { fontSize: 13.5, marginTop: 6 }]}>{weekly && !['busy', 'done'].includes(weekly) ? weekly : `${chief.name} conta o que cada bot fez, o que está pendente e o que precisa de você.`}</Text>
+          {weekly === 'done' ? null : <View style={{ flexDirection: 'row', gap: 10, marginTop: 12 }}>
+            <Pill title={weekly === 'busy' ? 'Ativando…' : 'Ativar'} disabled={weekly === 'busy'} onPress={activateWeekly} style={{ flex: 1 }} />
+            <Pill ghost title="Agora não" onPress={() => setHidden(old => ({ ...old, weekly: true }))} style={{ flex: 1 }} /></View>}
+        </Card></> : null}
+
+      {!waiting && !tasks.length && !items.length && !routines.length ? <Note style={{ marginTop: 18 }}>Quando um bot pedir sua decisão, começar um trabalho ou tiver um prazo, aparece aqui. Peça na conversa: “todo dia às 8h me diga o que tenho hoje”.</Note> : null}
+    </Page>
+  </View>;
+}

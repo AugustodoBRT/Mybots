@@ -159,16 +159,16 @@ test('note reader: properties, typeset Markdown, aliases and missing links like 
 const THEMED = { '../theme': { themed: () => new Proxy({}, { get: () => ({}) }), F: {}, Icon: () => null, currentTheme: () => 'dark',
   C: new Proxy({}, { get: (_, key) => '#' + String(key) }), hueOf: () => '#hue' }, '../styles': { TOP: 0, styles: new Proxy({}, { get: () => ({}) }) } };
 
-// 13/11/2026: the phone opens on the list (with the Chefe pinned), not on the Chefe's conversation; the sections sit at the bottom.
-test('phone tabs: Início, Canvas, Memória and Ajustes at the bottom, the current one selected', async () => {
+// 05/12/2026 (redesign, stage 1): four places at the bottom: the Chefe's conversation, the day, the computer and the bot.
+test('phone tabs: Conversa, Hoje, Computador and Meu bot at the bottom, the current one selected', async () => {
   const { exports, presses, render } = await loadMobile('components/PhoneTabs.js', THEMED);
   const picked = [];
-  const html = render(exports.PhoneTabs, { current: 'memory', onPick: key => picked.push(key), dots: { home: true } });
-  assert.deepEqual([...html.matchAll(/role="tab" aria-label="([^"]+)"/g)].map(match => match[1]), ['Início', 'Canvas', 'Memória', 'Ajustes']);
-  assert.match(html, /aria-label="Memória" aria-selected="true"/);
-  assert.match(html, /aria-label="Início" aria-selected="false"/);
-  for (const name of ['Início', 'Canvas', 'Memória', 'Ajustes']) presses[name]();
-  assert.deepEqual(picked, ['home', 'canvas', 'memory', 'settings']);
+  const html = render(exports.PhoneTabs, { current: 'today', onPick: key => picked.push(key), dots: { today: true } });
+  assert.deepEqual([...html.matchAll(/role="tab" aria-label="([^"]+)"/g)].map(match => match[1]), ['Conversa', 'Hoje', 'Computador', 'Meu bot']);
+  assert.match(html, /aria-label="Hoje" aria-selected="true"/);
+  assert.match(html, /aria-label="Conversa" aria-selected="false"/);
+  for (const name of ['Conversa', 'Hoje', 'Computador', 'Meu bot']) presses[name]();
+  assert.deepEqual(picked, ['chat', 'today', 'pc', 'me']);
 });
 
 test('phone Home: the Chefe pinned at the top of the list, no Equipe title, no Canvas or Memória buttons in the header', async () => {

@@ -180,7 +180,7 @@ const s = themed(() => ({
   headText: { fontFamily: F.s, color: C.text2 },
   cellText: { color: C.text, fontFamily: F.r, fontSize: 13.5, lineHeight: 19 },
   chart: { alignSelf: 'stretch', minWidth: 220, backgroundColor: C.surface, borderRadius: 16, paddingVertical: 10, borderWidth: 1, borderColor: C.line },
-  file: { flexDirection: 'row', alignItems: 'center', gap: 11, padding: 11, borderRadius: 18, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line2, minWidth: 230 },
+  file: { flexDirection: 'row', alignItems: 'center', gap: 11, padding: 11, borderRadius: 18, backgroundColor: desktop ? C.surface : C.surface2, borderWidth: desktop ? 1 : 0, borderColor: C.line2, minWidth: 230 },
   chip: { flexDirection: 'row', alignItems: 'center', gap: 9, alignSelf: 'flex-start', maxWidth: 260 },
   chipName: { color: C.text, fontFamily: F.s, fontSize: 13.5, flexShrink: 1 },
   fileBadge: { borderRadius: 14, alignItems: 'center', justifyContent: 'center', borderWidth: 1, gap: 0 },

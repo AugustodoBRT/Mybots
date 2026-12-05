@@ -1,21 +1,20 @@
 import React from 'react';
 import { desktop } from './desktop';
 import { StyleSheet } from 'react-native';
-import { PALETTES, resolveTheme, FACE_COLORS, HUES, botColor } from './palettes';
+import { PALETTES, PHONE_PALETTES, resolveTheme, FACE_COLORS, HUES, botColor } from './palettes';
 import Svg, { Path, Circle, Rect, Line, Polyline } from 'react-native-svg';
 
 // MyBots design tokens. Two themes (true OLED black and a warm light one) behind one object: `C` is rewritten in place by
 // setTheme, so a component reads C.text at render and the whole tree repaints on a change without restarting the app.
 // One accent (orange); a bot's own color lives only in its face.
-export { PALETTES, resolveTheme, FACE_COLORS, HUES };
+export { PALETTES, PHONE_PALETTES, resolveTheme, FACE_COLORS, HUES };
 // The window: a darker frame (chrome) around a lighter content panel; surfaces are told apart by tone, with quiet lines.
 const desktopColors = { chrome: '#0D0E10', bg: '#151619', bg2: '#151619', surface: '#1D1F22', surface2: '#25272B', elevated: '#2A2C31', line: '#232529', line2: '#34373C', text: '#F0F0F2', text2: '#D2D3D7', muted: '#A6A8B0', faint: '#91949E', accent: '#EAB875', accentInk: '#292014' };
 // The light window: a slightly deeper frame than the content, like the dark one. Every key of desktopColors needs its light value
 // here, or switching to light keeps the dark one (the frame and the side bar stayed black with dark text on them).
 const desktopLight = { chrome: '#ECE8E0' };
-// The phone's accent is the logo's green (the redesign approved on 05/12/2026); delete these two lines to go back to the orange.
-const phoneAccent = { dark: { accent: '#7EE2B8', accentInk: '#06231A' }, light: { accent: '#0E7A55', accentInk: '#FFFFFF' } };
-const colorsFor = name => ({ ...PALETTES[name], ...(desktop ? (name === 'dark' ? desktopColors : desktopLight) : phoneAccent[name]) });
+// The phone wears the redesign's palette (PHONE_PALETTES); the computer keeps its own until its turn.
+const colorsFor = name => desktop ? { ...PALETTES[name], bubble: null, ...(name === 'dark' ? desktopColors : desktopLight) } : { ...PHONE_PALETTES[name] };
 export const C = colorsFor('dark');
 let themeName = 'dark', themeVersion = 0; const listeners = new Set();
 export const currentTheme = () => themeName;
@@ -39,6 +38,8 @@ export const F = {
   b: 'PlusJakartaSans_700Bold', x: 'PlusJakartaSans_700Bold'
 };
 export const R = { s: 10, m: 14, l: 20, xl: 26 };
+// The phone's shapes: cards 22, pills (buttons, chips, fields) fully round, round icon buttons of 46.
+export const phone = !desktop;
 
 // Line icons on a 24 grid, drawn for MyBots (rounded caps, 1.8 stroke).
 const ICONS = {
@@ -99,7 +100,17 @@ const ICONS = {
   pin: [['path', { d: 'M9 4h6l-1 6 3 3H7l3-3-1-6zM12 13v7' }]],
   reply: [['path', { d: 'M10 8L5 12.5 10 17M5 12.5h9a5 5 0 0 1 5 5V19' }]],
   copy: [['rect', { x: 8, y: 8, width: 12, height: 12, rx: 2.5 }], ['path', { d: 'M16 8V6.5A2.5 2.5 0 0 0 13.5 4h-7A2.5 2.5 0 0 0 4 6.5v7A2.5 2.5 0 0 0 6.5 16H8' }]],
-  key: [['circle', { cx: 8, cy: 15, r: 4 }], ['path', { d: 'M11 12l9-9M16.5 6.5l2.5 2.5M14.5 8.5l2 2' }]]
+  key: [['circle', { cx: 8, cy: 15, r: 4 }], ['path', { d: 'M11 12l9-9M16.5 6.5l2.5 2.5M14.5 8.5l2 2' }]],
+  // The phone's tab bar (redesign): a speech bubble, the sun of the day, a smiling face for the bot.
+  chat: [['path', { d: 'M12 4a8 8 0 0 0-7 12l-1 4 4-1a8 8 0 1 0 4-15z' }]],
+  sun: [['circle', { cx: 12, cy: 12, r: 4 }], ['path', { d: 'M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M19 5l-1.5 1.5M6.5 17.5L5 19' }]],
+  face: [['circle', { cx: 12, cy: 12, r: 9 }], ['path', { d: 'M8.5 14.5c2 2 5 2 7 0' }], ['circle', { cx: 9, cy: 9.8, r: 1.1, fill: true }], ['circle', { cx: 15, cy: 9.8, r: 1.1, fill: true }]],
+  book: [['path', { d: 'M5 4h10a4 4 0 0 1 4 4v12H8a3 3 0 0 1-3-3z' }], ['path', { d: 'M5 17a3 3 0 0 1 3-3h11' }]],
+  folder: [['path', { d: 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z' }]],
+  lock: [['rect', { x: 5, y: 11, width: 14, height: 9, rx: 3 }], ['path', { d: 'M8 11V8a4 4 0 0 1 8 0v3' }]],
+  moon: [['path', { d: 'M20 14A8 8 0 0 1 10 4a8 8 0 1 0 10 10z' }]],
+  users: [['circle', { cx: 9, cy: 8, r: 3.5 }], ['path', { d: 'M3 20a6 6 0 0 1 12 0M16 5a3.5 3.5 0 0 1 0 6.5M18 14a6 6 0 0 1 3 6' }]],
+  term: [['rect', { x: 3, y: 5, width: 18, height: 14, rx: 3 }], ['path', { d: 'M7 10l3 2-3 2M13 15h4' }]]
 };
 
 export function Icon({ name, size = 22, color = C.text2, stroke = 1.8 }) {

@@ -75,12 +75,16 @@ function aiSummary(aiAccounts) {
 
 const s = themed(() => ({
   header: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 14 },
-  title: { flex: 1, color: C.text, fontFamily: F.x, fontSize: 26, letterSpacing: -0.8 },
-  search: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: desktop ? 12 : 14, minHeight: desktop ? 38 : 48, borderRadius: desktop ? 11 : 16, backgroundColor: C.surface2, borderWidth: 1, borderColor: C.line, marginBottom: 6 },
+  title: { flex: 1, color: C.text, fontFamily: desktop ? F.x : F.b, fontSize: desktop ? 26 : 22, letterSpacing: desktop ? -0.8 : -0.4 },
+  search: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: desktop ? 12 : 14, minHeight: desktop ? 38 : 48, borderRadius: desktop ? 11 : 22, backgroundColor: desktop ? C.surface2 : C.surface, borderWidth: desktop ? 1 : 0, borderColor: C.line, marginBottom: desktop ? 6 : 12 },
   searchInput: { flex: 1, color: C.text, fontFamily: F.m, fontSize: desktop ? 13.5 : 15, paddingVertical: desktop ? 6 : 10 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 16, paddingVertical: 16, borderBottomWidth: 1, borderBottomColor: C.line },
-  rowTitle: { color: C.text, fontFamily: F.b, fontSize: 16.5 },
-  rowSummary: { color: C.muted, fontFamily: F.m, fontSize: 14, marginTop: 2 },
+  row: desktop ? { flexDirection: 'row', alignItems: 'center', gap: 16, paddingVertical: 16, borderBottomWidth: 1, borderBottomColor: C.line }
+    : { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 11, borderTopWidth: 1, borderTopColor: C.line },
+  // The phone's list of categories: one card, each icon in a square (redesign).
+  group: { backgroundColor: C.surface, borderRadius: 22, paddingHorizontal: 16 },
+  square: { width: 40, height: 40, borderRadius: 13, alignItems: 'center', justifyContent: 'center', backgroundColor: C.surface2 },
+  rowTitle: { color: C.text, fontFamily: desktop ? F.b : F.s, fontSize: desktop ? 16.5 : 15 },
+  rowSummary: { color: C.muted, fontFamily: F.m, fontSize: desktop ? 14 : 13, marginTop: desktop ? 2 : 1 },
   empty: { color: C.muted, fontFamily: F.m, fontSize: 14.5, lineHeight: 21, paddingVertical: 18 },
   botRow: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: C.line }
 }));
@@ -200,11 +204,12 @@ export function SettingsSheet({ visible, inline, onClose, a }) {
   const title = active === 'setup' ? 'Tudo só no celular' : active === 'passwords' ? 'Senhas guardadas' : activeCategory ? activeCategory.title : 'Ajustes';
   const search = <View style={s.search}><Icon name="search" size={18} color={C.faint} />
     <TextInput accessibilityLabel="Buscar nos ajustes" style={s.searchInput} value={query} onChangeText={setQuery} placeholder="Buscar nos ajustes" placeholderTextColor={C.faint} autoCorrect={false} /></View>;
-  const rows = shown.map(category => <Pressable key={category.key} accessibilityRole="button" accessibilityLabel={`${category.title}. ${category.summary}`} accessibilityState={{ selected: wide && (active === category.key || (active === 'passwords' && category.key === 'secrets')) }} onPress={() => setPage(category.key)}
-    style={({ pressed, hovered }) => [s.row, wide && { paddingHorizontal: 12, borderRadius: 11, borderBottomWidth: 0, paddingVertical: 9, gap: 12, marginBottom: 2 }, hovered && { backgroundColor: C.surface }, wide && (active === category.key || (active === 'passwords' && category.key === 'secrets')) && { backgroundColor: C.surface2 }, pressed && { opacity: 0.7 }]}>
-    <Icon name={category.icon} size={wide ? 19 : 22} color={wide && (active === category.key || (active === 'passwords' && category.key === 'secrets')) ? C.accent : C.muted} />
+  const rows = shown.map((category, index) => <Pressable key={category.key} accessibilityRole="button" accessibilityLabel={`${category.title}. ${category.summary}`} accessibilityState={{ selected: wide && (active === category.key || (active === 'passwords' && category.key === 'secrets')) }} onPress={() => setPage(category.key)}
+    style={({ pressed, hovered }) => [s.row, !wide && index === 0 && { borderTopWidth: 0 }, wide && { paddingHorizontal: 12, borderRadius: 11, borderBottomWidth: 0, paddingVertical: 9, gap: 12, marginBottom: 2 }, hovered && { backgroundColor: C.surface }, wide && (active === category.key || (active === 'passwords' && category.key === 'secrets')) && { backgroundColor: C.surface2 }, pressed && { opacity: 0.7 }]}>
+    {wide ? <Icon name={category.icon} size={19} color={active === category.key || (active === 'passwords' && category.key === 'secrets') ? C.accent : C.muted} />
+      : <View style={s.square}><Icon name={category.icon} size={20} color={C.text} /></View>}
     <View style={{ flex: 1 }}><Text style={[s.rowTitle, wide && { fontSize: 14, fontFamily: F.s }]}>{category.title}</Text><Text style={[s.rowSummary, wide && { fontSize: 12, marginTop: 1 }]} numberOfLines={wide ? 1 : 2}>{category.summary}</Text></View>
-    {wide ? null : <Icon name="right" size={16} color={C.faint} />}
+    {wide ? null : <Icon name="right" size={17} color={C.muted} />}
   </Pressable>);
   const pane = active === 'passwords' ? <PasswordsScreen bots={bots} onChanged={setPasswords} />
     : <ScrollView style={styles.sheetOptions} contentContainerStyle={{ paddingBottom: 24 }} keyboardShouldPersistTaps="handled">{body(active)}</ScrollView>;
@@ -220,7 +225,7 @@ export function SettingsSheet({ visible, inline, onClose, a }) {
           <Text style={s.title} numberOfLines={1}>{title}</Text>
           <IconButton icon="close" label="Fechar os ajustes" onPress={onClose} size={42} />
         </View>
-        {page ? pane : <ScrollView style={styles.sheetOptions} contentContainerStyle={{ paddingBottom: 24 }} keyboardShouldPersistTaps="handled">{search}{rows}{!shown.length ? <Text style={s.empty}>Nada nos ajustes combina com essa busca.</Text> : null}</ScrollView>}
+        {page ? pane : <ScrollView style={styles.sheetOptions} contentContainerStyle={{ paddingBottom: 24 }} keyboardShouldPersistTaps="handled">{search}{shown.length ? <View style={s.group}>{rows}</View> : null}{!shown.length ? <Text style={s.empty}>Nada nos ajustes combina com essa busca.</Text> : null}</ScrollView>}
       </>}
   </>;
   if (inline) return <View style={{ flex: 1, paddingHorizontal: 32, paddingTop: 26, paddingBottom: 12 }}>{inner}</View>;

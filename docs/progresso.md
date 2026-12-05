@@ -2525,3 +2525,14 @@ Pedido: segurar APK/release e corrigir telas vazias ao enviar ao Chefe, saltos n
 - Não coberto: barra nova e tela Hoje (etapa 2), Computador e Meu bot (etapa 3), PC (etapa 4), vibração ao toque e gesto interativo de voltar. Botões de decisão, tema claro, sala e web app do iPhone não foram conferidos na tela. Não testado em celular real.
 - Testes: na suíte em paralelo falharam testes que usam o Chrome (um deles travou com o emulador ligado); os arquivos passam rodando um de cada vez.
 - Entrega 0.94.37 (v229): APK ARM64 com o mesmo certificado, Release (baixado igual ao local), push, CI do PC (run 47487471998) e web app do iPhone.
+
+## Redesign do celular, visual novo e quatro abas (0.94.38, 05/12/2026)
+
+- Pedido do dono depois de aprovar as maquetes (canvas "MyBots: telas do celular"): o visual novo já nesta etapa, em todo o app do celular. A janela do PC não mudou.
+- Cores do celular em `PHONE_PALETTES` (`mobile/palettes.js`, contraste AA testado); formas novas por cima da folha comum em `styles.js` (`phoneLook`: cartões sem borda, pílulas, botões redondos). Peças das páginas novas em `mobile/components/kit.js`.
+- Bichinho: `logo/mascote/` (6 poses, fundo transparente) → `scripts/build-mascot.py` gera as 8 cores dos bots em `mobile/assets/mascot/` (WebP 384 px, ~830 KB no total). `mobile/Mascot.js` escolhe a pose pelo estado; no celular `BotAvatar` mostra o bichinho no lugar do rosto 3D (o PC continua com o 3D). Avatares pequenos mostram só a cabeça num círculo.
+- Barra embaixo: Conversa (Chefe), Hoje (`screens/Today.js`), Computador (`screens/Computer.js`) e Meu bot (`screens/MyBot.js`); "Seus bots" (`TeamScreen` em `screens/Home.js`) e um menu lateral único no App (bots, salas, Memória, Canvas, Rotinas, Atividade, Carteira, Ajustes). Voltar retorna à aba de onde veio.
+- Não coberto nesta etapa: bichinho animado em vídeo, troca de roupa, iniciativa do bot (resumo da manhã, rondas), notificações e widget ainda com o rosto 3D, Memória e Canvas por dentro com o desenho antigo.
+- O Novo bot no celular escolhe só a cor (Sortear e Montar mexem no rosto 3D e ficam no PC). A barra fica acima da barra de navegação do Android, medida pelo módulo nativo (`navigationBarInset`).
+- Emulador: conversa do Chefe, Hoje, Computador, Meu bot, menu, Seus bots, Ajustes, outra conversa, perfil, Novo bot, tema claro. Não testado em celular real nem no iPhone.
+- Testes: na suíte com o emulador ligado falharam 7 testes de Chrome, Electron e computador; os 7 arquivos passam rodando um de cada vez com o emulador desligado.

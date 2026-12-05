@@ -5,6 +5,8 @@ import { instant } from '../routine-text.js';
 export function destination(data, route = { kind: 'home' }, { chiefHome = true } = {}) {
   const chief = data?.bots?.find(bot => bot.isChief && !bot.deletedAt);
   if (route.kind === 'team') return { selected: null, roomId: null, team: true };
+  // The phone's other tabs (redesign): Hoje, Computador and Meu bot are pages of their own.
+  if (['today', 'pc', 'me'].includes(route.kind)) return { selected: null, roomId: null, team: false, tab: route.kind };
   if (route.kind === 'room' && data?.rooms?.some(room => room.id === route.id && !room.deletedAt))
     return { selected: null, roomId: route.id, team: false };
   if (route.kind === 'bot' && data?.bots?.some(bot => bot.id === route.id && !bot.deletedAt))

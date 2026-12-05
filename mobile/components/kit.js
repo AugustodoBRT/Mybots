@@ -1,0 +1,83 @@
+import { View, Text, Pressable, ScrollView } from 'react-native';
+import { C, F, Icon, themed } from '../theme';
+import { TOP } from '../styles';
+
+// The phone's building blocks since the redesign: a top bar with round buttons, section titles, grouped lists in one card,
+// pill buttons. Pages use these instead of drawing their own so every screen looks the same.
+const s = themed(() => ({
+  top: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingTop: TOP + 10, paddingBottom: 10, paddingHorizontal: 16, backgroundColor: C.bg },
+  round: { width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center', backgroundColor: C.surface },
+  roundOn: { backgroundColor: C.accent },
+  title: { color: C.text, fontFamily: F.b, fontSize: 18, textAlign: 'center' },
+  sub: { color: C.muted, fontFamily: F.m, fontSize: 12.5, textAlign: 'center' },
+  dot: { position: 'absolute', top: 6, right: 6, width: 10, height: 10, borderRadius: 5, backgroundColor: C.accent, borderWidth: 2, borderColor: C.surface },
+  heading: { color: C.muted, fontFamily: F.s, fontSize: 13, marginTop: 14, marginBottom: 8, marginLeft: 6 },
+  card: { backgroundColor: C.surface, borderRadius: 22, paddingHorizontal: 16 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 11, minHeight: 56 },
+  rule: { borderTopWidth: 1, borderTopColor: C.line },
+  square: { width: 40, height: 40, borderRadius: 13, alignItems: 'center', justifyContent: 'center', backgroundColor: C.surface2 },
+  rowTitle: { color: C.text, fontFamily: F.s, fontSize: 15 },
+  rowSub: { color: C.muted, fontFamily: F.m, fontSize: 13, marginTop: 1 },
+  pill: { minHeight: 48, borderRadius: 24, paddingHorizontal: 18, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 8, backgroundColor: C.accent },
+  pillGhost: { backgroundColor: C.surface2 },
+  pillText: { color: C.accentInk, fontFamily: F.b, fontSize: 15 },
+  chip: { minHeight: 42, borderRadius: 21, paddingHorizontal: 15, borderWidth: 1.5, borderColor: C.line, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 6 },
+  chipText: { color: C.text, fontFamily: F.s, fontSize: 14 },
+  note: { color: C.muted, fontFamily: F.m, fontSize: 13, lineHeight: 19, textAlign: 'center', paddingHorizontal: 12, paddingVertical: 8 }
+}));
+
+/** A round button of the top bar (46, the surface tone; `on` fills it with the accent). */
+export function RoundButton({ icon, label, onPress, on, dot, children }) {
+  return <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} hitSlop={4} style={({ pressed }) => [s.round, on && s.roundOn, pressed && { opacity: 0.7 }]}>
+    {children || <Icon name={icon} size={22} color={on ? C.accentInk : C.text} />}{dot ? <View style={s.dot} /> : null}
+  </Pressable>;
+}
+
+/** The top of a page: a round button on the left (menu or back), the title in the middle, an optional one on the right. */
+export function TopBar({ title, sub, left, right }) {
+  return <View style={s.top}>
+    {left || <View style={{ width: 46 }} />}
+    <View style={{ flex: 1 }}><Text style={s.title} numberOfLines={1}>{title}</Text>{sub ? <Text style={s.sub} numberOfLines={1}>{sub}</Text> : null}</View>
+    {right || <View style={{ width: 46 }} />}
+  </View>;
+}
+
+export const Heading = ({ children, style }) => <Text style={[s.heading, style]}>{children}</Text>;
+export const Card = ({ children, style }) => <View style={[s.card, style]}>{children}</View>;
+
+/** A row of a grouped list: an icon (or any picture) in a square, title, a line under it and, at the end, a chevron or `end`. */
+export function Row({ icon, picture, title, sub, end, onPress, first, tint, label }) {
+  const body = <>
+    {picture || (icon ? <View style={s.square}><Icon name={icon} size={20} color={tint || C.text} /></View> : null)}
+    <View style={{ flex: 1, minWidth: 0 }}><Text style={s.rowTitle} numberOfLines={2}>{title}</Text>{sub ? <Text style={s.rowSub} numberOfLines={2}>{sub}</Text> : null}</View>
+    {end !== undefined ? end : onPress ? <Icon name="right" size={17} color={C.muted} /> : null}
+  </>;
+  const style = [s.row, !first && s.rule];
+  return onPress ? <Pressable accessibilityRole="button" accessibilityLabel={label || (sub ? `${title}. ${sub}` : title)} onPress={onPress} style={({ pressed }) => [...style, pressed && { opacity: 0.65 }]}>{body}</Pressable> : <View style={style}>{body}</View>;
+}
+
+/** Rows in one card, separated by thin lines: `rows` are Row props (falsy entries are skipped). */
+export function Group({ rows, style }) {
+  const shown = rows.filter(Boolean);
+  if (!shown.length) return null;
+  return <Card style={style}>{shown.map((row, index) => <Row key={row.key || row.title} {...row} first={index === 0} />)}</Card>;
+}
+
+export function Pill({ title, onPress, ghost, icon, disabled, style, color }) {
+  return <Pressable accessibilityRole="button" disabled={disabled} onPress={onPress} style={({ pressed }) => [s.pill, ghost && s.pillGhost, disabled && { opacity: 0.4 }, pressed && { opacity: 0.75 }, style]}>
+    {icon ? <Icon name={icon} size={18} color={ghost ? (color || C.text) : C.accentInk} stroke={2.2} /> : null}
+    <Text style={[s.pillText, ghost && { color: color || C.text }]}>{title}</Text>
+  </Pressable>;
+}
+
+export function Chip({ title, onPress, icon }) {
+  return <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => [s.chip, pressed && { opacity: 0.65 }]}>
+    {icon ? <Icon name={icon} size={16} color={C.accent} /> : null}<Text style={s.chipText}>{title}</Text></Pressable>;
+}
+
+export const Note = ({ children, style }) => <Text style={[s.note, style]}>{children}</Text>;
+
+/** A scrolling page body with the room the floating tab bar needs at the bottom. */
+export function Page({ children, tabs = true, style }) {
+  return <ScrollView style={{ flex: 1, backgroundColor: C.bg }} contentContainerStyle={[{ paddingHorizontal: 16, paddingTop: 4, paddingBottom: tabs ? 24 : 30 }, style]} keyboardShouldPersistTaps="handled">{children}</ScrollView>;
+}

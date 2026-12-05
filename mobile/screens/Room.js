@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from 'react';
 import { pickFile } from '../native';
 import { reportOpen } from '../components/Report';
 import { FlatList, View, Text, ScrollView, Pressable } from 'react-native';
-import { styles } from '../styles';
+import { styles, BOTTOM } from '../styles';
 import { C, Icon } from '../theme';
 import { Message } from '../components/Message';
 import { FileChip } from '../RichMessage';
@@ -115,7 +115,7 @@ function RoomView({ savedDraft, savedFiles, drafts, draftKeys, onPin, room, data
       </View>} />
     {away ? <ToEndButton onPress={toEnd} /> : null}
     </View>
-    <View style={[styles.composerArea, readingColumn]}>
+    <View style={[styles.composerArea, readingColumn, !desktop && true && BOTTOM ? { paddingBottom: BOTTOM + 8 } : null]}>
       {error ? <Text style={styles.composerError}>{error}</Text> : null}
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.mentionBar} contentContainerStyle={{ gap: 8 }} keyboardShouldPersistTaps="handled">
         {members.map(bot => <Pressable key={bot.id} accessibilityRole="button" accessibilityLabel={`Chamar ${bot.name}`} onPress={() => mention(bot)} style={({ pressed }) => [styles.mentionChip, named.includes(bot) && styles.mentionChipOn, pressed && styles.pressed]}>

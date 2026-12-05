@@ -5,6 +5,7 @@ import { FacePicker } from './components/FacePicker';
 import { botColor, botSeed } from '../lib/mimo.mjs';
 import { BOT_TEMPLATES } from './bot-templates';
 import { C, F, Icon, themed } from './theme';
+import { desktop } from './desktop';
 import { plainText } from './markdown';
 import NegotiationPanel from './NegotiationPanel';
 import { column, dialogBackdrop, dialogShape, noHandle } from './desktop';
@@ -168,7 +169,7 @@ export default function BotProfile({ chiefName, initialTab, visible, bot, models
       </ScrollView>
     </View>);
 }
-const boxOf = () => ({ backgroundColor: C.surface, borderRadius: 20, borderWidth: 1, borderColor: C.line });
+const boxOf = () => ({ backgroundColor: C.surface, borderRadius: desktop ? 20 : 22, borderWidth: desktop ? 1 : 0, borderColor: C.line });
 const s = themed(() => ({
   backdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: '#000000B3', ...dialogBackdrop }, keyboard: { height: '92%', ...column, ...(dialogShape.borderRadius ? { height: '100%', maxHeight: 900 } : {}) },
   sheet: { flex: 1, backgroundColor: C.bg2, borderTopLeftRadius: 30, borderTopRightRadius: 30, paddingHorizontal: 20, paddingBottom: 20, borderTopWidth: 1, borderColor: C.line2, ...dialogShape, ...(dialogShape.borderRadius ? { paddingTop: 20 } : {}) },
@@ -176,8 +177,8 @@ const s = themed(() => ({
   handle: { alignSelf: 'center', width: 42, height: 5, backgroundColor: C.line2, borderRadius: 3, marginTop: 10, marginBottom: 12, ...noHandle },
   heading: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 14 },
   title: { color: C.text, fontFamily: F.x, fontSize: 23, letterSpacing: -0.7 }, subtitle: { color: C.muted, fontFamily: F.m, fontSize: 13, marginTop: 2 },
-  close: { width: 40, height: 40, justifyContent: 'center', alignItems: 'center', borderRadius: 14, backgroundColor: C.surface2, borderWidth: 1, borderColor: C.line },
-  tabs: { flexDirection: 'row', gap: 4, backgroundColor: C.surface, borderRadius: 18, padding: 4, marginBottom: 12, borderWidth: 1, borderColor: C.line },
+  close: { width: desktop ? 40 : 46, height: desktop ? 40 : 46, justifyContent: 'center', alignItems: 'center', borderRadius: desktop ? 14 : 23, backgroundColor: desktop ? C.surface2 : C.surface, borderWidth: desktop ? 1 : 0, borderColor: C.line },
+  tabs: { flexDirection: 'row', gap: 4, backgroundColor: C.surface, borderRadius: desktop ? 18 : 24, padding: 4, marginBottom: 12, borderWidth: desktop ? 1 : 0, borderColor: C.line },
   tab: { flex: 1, minWidth: 0, flexDirection: 'column', gap: 3, paddingVertical: 8, paddingHorizontal: 2, alignItems: 'center', justifyContent: 'center', borderRadius: 14 },
   tabActive: { backgroundColor: C.elevated }, tabText: { color: C.muted, fontFamily: F.s, fontSize: 11.5 }, tabTextActive: { color: C.text, fontFamily: F.b },
   scroll: { flex: 1 }, content: { paddingBottom: 30 },
@@ -195,7 +196,7 @@ const s = themed(() => ({
   colors: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8, paddingTop: 16 },
   swatchRing: { padding: 3, borderRadius: 24, borderWidth: 2, borderColor: 'transparent' },
   swatch: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
-  input: { backgroundColor: C.surface, borderRadius: 16, borderWidth: 1, borderColor: C.line2, color: C.text, fontFamily: F.m, paddingHorizontal: 15, paddingVertical: 13, minHeight: 52, fontSize: 15 },
+  input: { backgroundColor: C.surface, borderRadius: desktop ? 16 : 18, borderWidth: desktop ? 1 : 0, borderColor: C.line2, color: C.text, fontFamily: F.m, paddingHorizontal: 15, paddingVertical: 13, minHeight: 52, fontSize: 15 },
   instructions: { minHeight: 110, textAlignVertical: 'top', lineHeight: 21 },
   choice: { ...boxOf(), flexDirection: 'row', alignItems: 'flex-start', gap: 12, padding: 15, marginBottom: 9 },
   choiceOn: { borderColor: C.accent + '70', backgroundColor: C.accent + '0C' }, choiceWarn: { borderColor: C.peach + '80', backgroundColor: C.peach + '0D' },
@@ -215,7 +216,7 @@ const s = themed(() => ({
   itemTitle: { color: C.text, fontFamily: F.b, fontSize: 14.5 },
   itemText: { color: C.text2, fontFamily: F.r, fontSize: 14, lineHeight: 21, marginTop: 6 },
   itemIcon: { width: 32, height: 32, borderRadius: 11, alignItems: 'center', justifyContent: 'center', backgroundColor: C.sky + '14' },
-  security: { flexDirection: 'row', gap: 12, alignItems: 'flex-start', backgroundColor: C.accent + '0C', padding: 16, borderRadius: 20, marginTop: 20, borderWidth: 1, borderColor: C.accent + '22' },
+  security: { flexDirection: 'row', gap: 12, alignItems: 'flex-start', backgroundColor: C.accent + '0C', padding: 16, borderRadius: desktop ? 20 : 22, marginTop: 20, borderWidth: desktop ? 1 : 0, borderColor: C.accent + '22' },
   item: { ...boxOf(), padding: 15, marginTop: 11, gap: 2 },
   result: { color: C.text2, fontFamily: F.m, fontSize: 12.5, lineHeight: 18, marginTop: 8, padding: 10, borderRadius: 12, backgroundColor: C.surface2 },
   emptyBox: { ...boxOf(), alignItems: 'center', gap: 8, paddingVertical: 26, paddingHorizontal: 20, marginTop: 12, borderStyle: 'dashed' },

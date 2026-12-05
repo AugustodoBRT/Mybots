@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { View, Text, Pressable, ScrollView } from 'react-native';
 import { C, Icon, F, themed } from '../theme';
+import { desktop } from '../desktop';
 import BotAvatar, { FACE_SWATCHES } from '../BotAvatar';
 import { EYE_STYLES, MOUTHS, TOPS, MOODS, specFromFace, botColor } from '../../lib/mimo.mjs';
 
@@ -51,13 +52,14 @@ export function FacePicker({ name, face, onChange, state = 'idle', showStage = t
   const pin = patch => set({ mimo: { ...(face?.mimo || {}), ...patch } });
   return <View>
     {showStage ? <View style={s.stage}><BotAvatar bot={bot} size={330} state={state} animated mood={mood || undefined} /></View> : null}
-    <View style={s.actions}>
+    {/* On the phone the bot is the mascot (redesign): only its color is chosen here; the body and the face belong to the computer's 3D. */}
+    {desktop ? <View style={s.actions}>
       <Pressable accessibilityRole="button" onPress={() => onChange({ seed: `${(name || 'bot').trim() || 'bot'}-${draw()}`, color })} style={({ pressed }) => [s.action, pressed && { opacity: 0.7 }]}>
         <Icon name="refresh" size={17} color={C.accent} /><Text style={s.actionText}>Sortear</Text></Pressable>
       <Pressable accessibilityRole="button" accessibilityState={{ expanded: building }} onPress={() => setBuilding(value => !value)} style={({ pressed }) => [s.action, building && s.actionOn, pressed && { opacity: 0.7 }]}>
         <Icon name="edit" size={17} color={C.accent} /><Text style={s.actionText}>Montar</Text></Pressable>
-    </View>
-    {building ? <View>
+    </View> : null}
+    {building && desktop ? <View>
       <Chips title="Corpo" options={BODIES.map(([l, v]) => [l, v, same(spec.squar, v)])} onPick={squar => pin({ squar })} />
       <Chips title="Largura" options={STEPS.map(([l, v]) => [l, v, same(spec.sx, v)])} onPick={sx => pin({ sx })} />
       <Chips title="Altura" options={STEPS.map(([l, v]) => [l, v, same(spec.sy, v)])} onPick={sy => pin({ sy })} />

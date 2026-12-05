@@ -36,6 +36,13 @@ internal const val RUNTIME_TIMEOUT = "timeout"
 class MyBotsNativeModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("MyBotsNative")
+    // How tall the Android navigation bar (gesture line or buttons) is under the edge-to-edge app, in dp: the phone's tab bar sits above it.
+    Function("navigationBarInset") {
+      val activity = appContext.currentActivity ?: return@Function 0.0
+      val insets = activity.window?.decorView?.rootWindowInsets ?: return@Function 0.0
+      val px = if (Build.VERSION.SDK_INT >= 30) insets.getInsets(android.view.WindowInsets.Type.navigationBars()).bottom else @Suppress("DEPRECATION") insets.systemWindowInsetBottom
+      (px / activity.resources.displayMetrics.density).toDouble()
+    }
     Events("onSpeech", "onOpenBot", "onShare", "onUpdate", "onPasswordOffer", "onRuntimeTerminal")
 
     // Tapping a bot notification opens MyBots on that bot; the app may be closed (launch intent) or running (new intent).

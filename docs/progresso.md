@@ -2536,3 +2536,10 @@ Pedido: segurar APK/release e corrigir telas vazias ao enviar ao Chefe, saltos n
 - O Novo bot no celular escolhe só a cor (Sortear e Montar mexem no rosto 3D e ficam no PC). A barra fica acima da barra de navegação do Android, medida pelo módulo nativo (`navigationBarInset`).
 - Emulador: conversa do Chefe, Hoje, Computador, Meu bot, menu, Seus bots, Ajustes, outra conversa, perfil, Novo bot, tema claro. Não testado em celular real nem no iPhone.
 - Testes: na suíte com o emulador ligado falharam 7 testes de Chrome, Electron e computador; os 7 arquivos passam rodando um de cada vez com o emulador desligado.
+
+### Entrega da 0.94.38 (v230)
+
+- APK ARM64 por `scripts/build-apk.sh --offline`, 0.94.38/230, só `arm64-v8a`, sem `debuggable`, certificado `fac61745dc0903786fb9ede62a962b399f7348f0bb6f899b8332667591033b9c`. SHA-256 `e0c6e9e2dfba1e212dce4b4fe975a7651a85a02e5ac74d26208eb2d0086e1f23`, 62.941.021 bytes em `dist/apk/mybots-v230.apk`.
+- Android: `https://github.com/AugustodoBRT/Mybots/releases/tag/v230`, sem draft; APK e `.sha256` baixados idênticos aos locais.
+- PC: CI `https://github.com/AugustodoBRT/Mybots/actions/runs/47494942973` (commit `7e9767a`), Linux, Windows e Mac com `success` e publicação em `pc-latest`. A janela do PC não mudou nesta versão.
+- iPhone: `scripts/publish-pwa.sh` publicado (HTTP 200).

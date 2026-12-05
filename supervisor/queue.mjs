@@ -1,3 +1,4 @@
+import { styleText } from './style.mjs';
 import { EventEmitter } from 'node:events';
 import os from 'node:os';
 import runner from '../lib/codex-runner.cjs';
@@ -176,7 +177,8 @@ export class Queue extends EventEmitter {
         // Account apps: only the ones picked for this bot; the rest of the account's connectors are blocked.
         const connectors = false, connectorDeny = [];
         const personNote = this.db.get("SELECT body FROM notes WHERE path='chefe/voce.md'")?.body?.trim();
-        const prompt = turn ? this.rooms.prompt(bot, task.id, { tools: Boolean(this.tools), resumed: Boolean(bot.codexSessionId), maxChars: compact, handoff }) : promptFor(this.chat(bot, task.message_id), task.message_id, { tools: Boolean(this.tools), maxChars: compact, handoff, personNote });
+        const styleNote = styleText(this.db);
+        const prompt = turn ? this.rooms.prompt(bot, task.id, { tools: Boolean(this.tools), resumed: Boolean(bot.codexSessionId), maxChars: compact, handoff }) : promptFor(this.chat(bot, task.message_id), task.message_id, { tools: Boolean(this.tools), maxChars: compact, handoff, personNote, styleNote });
         // The reply as it is being written: the owner of the draft is the room (with the bot) or the private chat.
         const draftOf = text => { this.emit('changed', { event: 'message.draft', taskId: task.id, botId: task.bot_id, ...(turn ? { roomId: turn.room_id } : {}), text }); };
         // One try of the turn with `runBot`: the bot itself, or its reserve model when the subscription limit ended.

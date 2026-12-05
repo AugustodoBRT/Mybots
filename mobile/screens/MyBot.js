@@ -1,4 +1,6 @@
+import { useState } from 'react';
 import { View, Text } from 'react-native';
+import { StyleSheetView, DiarySheet } from '../components/MindSheets';
 import { useStore } from '../state/useStore';
 import { selectHome } from '../state/store';
 import { Avatar, offline } from '../components/shared';
@@ -19,8 +21,9 @@ const modelName = bot => bot.provider === 'claude' ? claudeName(bot.model) || 'C
  * Meu bot (redesign, stage 1): the Chefe itself, big, and what makes it what it is: its look and profile, its brain (the AI), what it
  * remembers, its routines and what it may do. Then the team, usage and Ajustes. Each row opens a panel that already exists.
  */
-export function MyBotScreen({ onMenu, menuDot, onProfile, onMemory, onCanvas, onTeam, onUsage, onSettings, onCreateChief }) {
+export function MyBotScreen({ onStyleSave, loadDiary, onMenu, menuDot, onProfile, onMemory, onCanvas, onTeam, onUsage, onSettings, onCreateChief }) {
   const data = useStore(selectHome);
+  const [sheet, setSheet] = useState(null);
   if (!data) return null;
   const bots = (data.bots || []).filter(bot => !bot.deletedAt);
   const chief = bots.find(bot => bot.isChief);
@@ -44,6 +47,8 @@ export function MyBotScreen({ onMenu, menuDot, onProfile, onMemory, onCanvas, on
       { icon: 'face', title: 'Perfil e visual', sub: 'Nome, cor e o que ele faz', onPress: () => onProfile(chief) },
       { icon: 'spark', title: 'Cérebro', sub: modelName(chief), onPress: () => onProfile(chief) },
       { icon: 'memory', title: 'Memória', sub: 'O que ele lembra de você', onPress: onMemory },
+      { icon: 'chat', title: 'O seu jeito', sub: data.style?.length ? data.style[0] : 'Ele aprende conversando com você', onPress: () => setSheet('style') },
+      loadDiary ? { icon: 'book', title: 'Diário', sub: 'O que aprendeu e o que prepara para amanhã', onPress: () => setSheet('diary') } : null,
       { icon: 'bolt', title: 'Rotinas', sub: routines ? `${routines} ${routines > 1 ? 'ligadas' : 'ligada'}` : 'Nenhuma ainda', onPress: () => onProfile(chief, 'routines') },
       { icon: 'shield', title: 'O que ele pode fazer', sub: 'Acesso a apps, arquivos e ao computador', onPress: () => onProfile(chief, 'tools') }
     ]} />
@@ -53,5 +58,8 @@ export function MyBotScreen({ onMenu, menuDot, onProfile, onMemory, onCanvas, on
       { icon: 'activity', title: 'Uso e atividade', sub: 'Quanto as IAs gastaram e o que aconteceu', onPress: onUsage },
       { icon: 'settings', title: 'Ajustes', onPress: onSettings }
     ]} />
-  </Page></View>;
+  </Page>
+    <StyleSheetView visible={sheet === 'style'} chief={chief} lines={data.style || []} onSave={onStyleSave} onClose={() => setSheet(null)} />
+    {loadDiary ? <DiarySheet visible={sheet === 'diary'} chief={chief} load={loadDiary} onClose={() => setSheet(null)} /> : null}
+  </View>;
 }

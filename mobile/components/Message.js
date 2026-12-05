@@ -71,14 +71,14 @@ export function MessageView({ message, bot, models, onRetry, busy, onFile, fileB
     <Pressable accessibilityRole="button" disabled={busy} onPress={() => onRetry(message.text, message)} style={styles.retryButton}><Icon name="refresh" size={14} color={C.text} /><Text style={styles.retryText}>Tentar de novo</Text></Pressable>
   </View>;
   const files = message.attachments?.length ? <View style={styles.messageFiles}>{message.attachments.map(file => isPicture(file) ? <ImageBubble key={file.id} file={file} onPress={onFile} /> : user ? <FileChip key={file.id} file={file} busy={fileBusy === file.id} onPress={onFile} /> : <FileCard key={file.id} file={file} busy={fileBusy === file.id} onPress={onFile} />)}</View> : null;
-  if (user) return <View dataSet={desktop ? { desktopMessage: "user" } : undefined} style={[styles.messageRow, styles.userMessageRow]}>
+  if (user) return <View dataSet={desktop ? { desktopMessage: "user" } : undefined} style={[styles.messageRow, styles.userMessageRow, ...(message.reaction ? [{ marginBottom: 14 }] : [])]}>
     <View style={[styles.messageBubble, styles.userBubble]}>
       {files}
       {message.text && message.text !== 'Veja o anexo.' ? <Text selectable style={styles.messageText}>{message.text}</Text> : null}
       {(() => { const stamp = (message.via === 'chief' ? `${message.asker || 'Você'} · ` : '') + time + (message.live ? (message.delivered === 'live' ? ' · entregue ao bot enquanto ele trabalhava' : ' · chega ao bot na próxima ação dele') : '');
         return desktop ? <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 6, marginTop: 5 }}>{message.text !== 'Veja o anexo.' ? <CopyButton text={message.text} /> : null}<Text style={[styles.userTime, { marginTop: 0 }]}>{stamp}</Text></View>
           : <Text style={styles.userTime}>{stamp}</Text>; })()}
-      {error}
+      {message.reaction ? <>{error}<View accessible accessibilityLabel={`Reação: ${message.reaction}`} style={styles.reaction}><Text style={styles.reactionText}>{message.reaction}</Text></View></> : error}
     </View>
   </View>;
   return <View dataSet={desktop ? { desktopMessage: "assistant" } : undefined} style={styles.messageRow}>

@@ -8,6 +8,8 @@ import { randomUUID } from 'node:crypto';
 import { createSupervisor } from '../supervisor/index.mjs';
 import { matchesWatch, validInitiative, validWatch, INITIATIVE, SILENT } from '../supervisor/initiative.mjs';
 import { toolArguments } from '../supervisor/tool-policy.mjs';
+import { styleText } from '../supervisor/style.mjs';
+import { promptFor } from '../mobile/local.js';
 
 // Redesign stage 2 (05/12/2026): the Chefe speaks first, like Muse. Watched things are told at once; the rest waits for a round,
 // where the Chefe decides whether anything is worth a message; the morning summary always comes.
@@ -16,7 +18,7 @@ const codex = { status: async () => ({ available: true, loggedIn: true }), model
 async function until(check) { for (let i = 0; i < 600; i++) { if (check()) return; await new Promise(r => setTimeout(r, 5)); } assert.fail('Estado esperado não chegou.'); }
 const at = local => Date.parse(local + '-03:00');
 // The prompt carries the bot's instructions (and maybe recent history) first; the run itself is the last marker.
-const kindOf = prompt => ['[Aviso ·', '[Ronda ·', '[Resumo da manhã ·'].map(mark => [mark, prompt.lastIndexOf(mark)]).sort((a, b) => b[1] - a[1])[0];
+const kindOf = prompt => ['[Aviso ·', '[Ronda ·', '[Resumo da manhã ·', '[Diário ·'].map(mark => [mark, prompt.lastIndexOf(mark)]).sort((a, b) => b[1] - a[1])[0];
 const runOf = prompt => { const [mark, index] = kindOf(prompt); return index < 0 ? '' : prompt.slice(index); };
 
 async function setup(t, reply = () => 'Ok.') {
@@ -124,4 +126,58 @@ test('the Chefe changes its own times and watches by conversation; another bot c
   // The app's switches.
   assert.equal((await f.app.rpc('initiative.set', { roundsOn: false })).roundsOn, false);
   assert.equal(f.app.state().initiative.nextRound, null);
+});
+
+// Redesign stage 3 (05/12/2026): nobody picks the bot's personality; the Chefe learns the person's way of talking, every bot follows
+// it, bots react with an emoji, and the Chefe writes a diary at night that the morning summary reads.
+test('the Chefe keeps the person\'s way of talking and every bot reads it; bots react with one emoji to the person\'s message', async t => {
+  const f = await setup(t);
+  const other = f.app.db.create({ name: 'Sol', autonomy: 'local' }, selection);
+  const runAs = (botId, text = 'Oi') => {
+    const task = f.app.db.start(f.app.db.enqueue(botId, randomUUID(), text, selection).id); const cap = f.app.tools.open(task); const bridgeId = randomUUID(); f.app.tools.context(cap.token, bridgeId, true);
+    t.after(cap.close); return { task, call: (tool, args = {}) => f.app.tools.call(cap.token, { bridgeId, callId: randomUUID(), tool, args }) };
+  };
+  const chief = runAs(f.chief.id, 'entreguei no prazo, ufa kkk');
+  assert.deepEqual((await chief.call('style.write', { lines: ['Fala curto e descontraído, usa “kkk”', 'Prefere tópicos'] })).lines.length, 2);
+  await assert.rejects(runAs(other.id).call('style.write', { lines: ['x'] }), /permissão/);
+  await assert.rejects(chief.call('style.write', { lines: Array(13).fill('a') }), /até 12/);
+  assert.deepEqual(f.app.state().style, ['Fala curto e descontraído, usa “kkk”', 'Prefere tópicos']);
+  assert.match(f.app.db.get("SELECT body FROM notes WHERE path='chefe/jeito.md'").body, /^- Fala curto/);
+
+  await chief.call('message.react', { emoji: '🎉' });
+  assert.equal(f.app.db.message(chief.task.message_id).reaction, '🎉');
+  await assert.rejects(chief.call('message.react', { emoji: 'legal' }), /emoji/);
+
+  // Every bot's instructions carry the list (the private chat and the rooms build them with styleText).
+  assert.match(styleText(f.app.db), /Como a pessoa costuma falar[\s\S]*- Prefere tópicos/);
+  assert.match(promptFor({ ...other, messages: [{ id: 'm', role: 'user', text: 'Oi', status: 'pending' }] }, 'm', { styleNote: styleText(f.app.db) }), /usa “kkk”/);
+
+  // The person takes a line out in Meu bot.
+  assert.deepEqual((await f.app.rpc('style.set', { lines: ['Prefere tópicos'] })).lines, ['Prefere tópicos']);
+  assert.deepEqual((await f.app.rpc('style.set', { lines: [] })).lines, []);
+  assert.equal(f.app.db.get("SELECT 1 AS ok FROM notes WHERE path='chefe/jeito.md'"), undefined);
+});
+
+test('the diary is written at night only after a day of conversation, leaves no trace in the chat, and the morning reads it', async t => {
+  const f = await setup(t, prompt => runOf(prompt).startsWith('[Diário') ? SILENT : 'Bom dia!');
+  f.tick();
+  // 21:30 without a word from the person: nothing to write, the IA is not called.
+  f.set(at('2026-12-07T21:30:30')); f.tick();
+  assert.equal(f.prompts.length, 0);
+  // The next day the person talks; at 21:30 the diary runs, silently.
+  f.set(at('2026-12-08T14:00:00'));
+  const hello = f.app.db.enqueue(f.chief.id, randomUUID(), 'me lembra da prova amanhã', selection); f.app.queue.schedule();
+  await until(() => f.app.db.task(hello.id).state === 'done');
+  // The morning summary that never ran today goes first; the diary comes on the next look.
+  f.set(at('2026-12-08T21:30:30')); f.tick(); await f.idle();
+  const before = f.chat().length; f.tick();
+  await until(() => f.prompts.some(item => item.startsWith('[Diário'))); await f.idle();
+  const diary = f.prompts.find(item => item.startsWith('[Diário'));
+  assert.match(diary, /shared_note_write em chefe\/diario\/2026-12-08\.md/); assert.match(diary, /## Para amanhã/); assert.match(diary, /style_write/);
+  await until(() => f.app.db.get("SELECT 1 AS ok FROM activity WHERE kind='initiative_diary'"));
+  assert.equal(f.chat().length, before);
+  // 08:00: the morning summary reads yesterday's diary first.
+  f.set(at('2026-12-09T08:00:30')); f.tick();
+  await until(() => f.prompts.filter(item => item.startsWith('[Resumo')).length === 2); await f.idle();
+  assert.match(f.prompts.filter(item => item.startsWith('[Resumo')).at(-1), /chefe\/diario\/2026-12-08\.md/);
 });

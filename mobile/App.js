@@ -815,7 +815,7 @@ function AppMain() {
     : pageTab === 'pc' ? <ComputerScreen onMenu={openMenu} menuDot={waitingAny} call={(method, params) => supervisor.current.call(method, params)} reload={loadSupervisorState}
       remote={backend === 'pc'} pcLink={currentLink()} pcVia={data?.via} setupBusy={setupBusy} setupError={setupError} pairPc={pairPc} forgetPc={forgetPc} useComputerOnly={useComputerOnly}
       onAsk={text => { if (!chiefId) return; goHome(); setDraft(text); }} onOpenBot={openDesktopBot} />
-    : pageTab === 'me' ? <MyBotScreen onMenu={openMenu} menuDot={waitingAny} onProfile={(target, tab) => { setProfileTab(tab || null); setProfileId(target.id); }}
+    : pageTab === 'me' ? <MyBotScreen onStyleSave={async lines => { await supervisor.current.call('style.set', { lines }); await loadSupervisorState(); }} loadDiary={() => supervisor.current.call('diary.latest', {})} onMenu={openMenu} menuDot={waitingAny} onProfile={(target, tab) => { setProfileTab(tab || null); setProfileId(target.id); }}
       onMemory={mode === 'phone' ? () => setDeskPage('memory') : null} onCanvas={() => setDeskPage('canvas')} onTeam={openTeam} onUsage={() => setActivityVisible(true)}
       onSettings={() => setMaintenanceVisible(true)} onCreateChief={canCreateChief ? startChief : null} />
     : null) : null;

@@ -11,7 +11,7 @@ import { desktop } from '../desktop';
 // On the computer the steps stay in a column about as wide as a phone.
 const column = desktop ? { width: '100%', maxWidth: 680, alignSelf: 'center' } : {};
 
-const STEPS = ['Rosto', 'Personalidade', 'Primeira mensagem'];
+const STEPS = ['Rosto', 'Função', 'Primeira mensagem'];
 const GREETINGS = ['Oi! Vamos nos conhecer?', 'O que você consegue fazer por mim?'];
 const s = themed(() => ({
   backdrop: { flex: 1, backgroundColor: C.bg },
@@ -84,8 +84,8 @@ export function NewBot({ canChooseChief, firstBot, visible, models, defaultSelec
               {[{ id: null, label: 'Do zero' }, ...BOT_TEMPLATES].map(item => <Pressable key={item.label} accessibilityRole="radio" accessibilityState={{ selected: template === item.id }} onPress={() => (item.id ? useTemplate(item) : (setTemplate(null), setInstructions('')))} style={[s.chip, template === item.id && s.chipOn]}>
                 <Text style={[s.chipText, template === item.id && { color: C.accent }]}>{item.label}</Text></Pressable>)}
             </ScrollView></> : null}
-          <Text style={s.label}>Personalidade e função</Text>
-          <TextInput accessibilityLabel="Personalidade e função" value={instructions} onChangeText={setInstructions} maxLength={2000} multiline placeholder="Ex.: Me ajude com a faculdade. Seja direto, curioso e descontraído." placeholderTextColor={C.faint} selectionColor={C.accent} style={[s.input, s.area]} />
+          <Text style={s.label}>O que ele faz</Text>
+          <TextInput accessibilityLabel="O que ele faz" value={instructions} onChangeText={setInstructions} maxLength={2000} multiline placeholder="Ex.: Me ajude com a faculdade: prazos, trabalhos e e-mails do curso." placeholderTextColor={C.faint} selectionColor={C.accent} style={[s.input, s.area]} />
           <Text style={s.label}>Inteligência</Text>
           <ModelSettings models={models} connections={connections} selection={selection} disabled={saving} onChange={(model, reasoningEffort, provider, account) => setSelection(old => ({ ...old, model, reasoningEffort, provider, ...(account !== undefined ? { aiAccount: account === 'default' ? '' : account } : {}) }))} aiAccounts={aiAccounts} home="any" account={selection.aiAccount} />
           <Text style={s.hint}>O bot fica disponível no celular e no computador, com acesso total por padrão. O controle do celular pode ser ligado depois no perfil.</Text>

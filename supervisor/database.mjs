@@ -670,6 +670,17 @@ export class Database {
     found.sort((a, b) => a.rank - b.rank || String(b.message.createdAt).localeCompare(String(a.message.createdAt)));
     return { results: found.slice(0, size) };
   }
+  /** A bot's emoji reaction on a message of the person, in a chat or a room (one per message; the latest wins). */
+  reactMessage(id, emoji, botId) {
+    const chat = this.get('SELECT bot_id,body FROM messages WHERE id=?', id), room = chat ? null : this.get('SELECT room_id,body FROM room_messages WHERE id=?', id);
+    const message = chat ? parse(chat) : room ? parse(room) : null;
+    if (!message || message.role !== 'user' || message.origin) throw new Error('Só dá para reagir a uma mensagem da pessoa.');
+    if (chat) return this.updateMessage(id, { reaction: emoji, reactionBy: botId });
+    const next = { ...message, reaction: emoji, reactionBy: botId };
+    this.run('UPDATE room_messages SET body=? WHERE id=?', JSON.stringify(next), id);
+    this.notify('message.updated', { roomId: room.room_id, message: next });
+    return next;
+  }
   /** Pins or unpins one message of a chat or a room. */
   pinMessage(id, pinned) {
     const row = this.get('SELECT bot_id,body FROM messages WHERE id=?', id);

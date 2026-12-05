@@ -2,6 +2,12 @@
 // ainda não viu. A primeira entrada precisa ser a versão do app (versionName): um teste confere a cada entrega.
 // kind: 'novo' (algo que não existia), 'melhoria' (algo que ficou melhor) ou 'correcao' (algo que estava errado).
 export const CHANGELOG = [
+  { version: '0.94.40', date: '2026-12-05', items: [
+    ['novo', 'O Chefe aprende o seu jeito de falar (mensagens curtas, gírias, emojis) e todos os bots passam a acompanhar o seu tom. Veja e apague o que ele anotou em Meu bot → O seu jeito.'],
+    ['novo', 'Os bots reagem às suas mensagens com um emoji quando combina, como numa conversa com gente.'],
+    ['novo', 'Diário do Chefe: no fim do dia ele anota o que ajudou, o que errou, o que está em andamento e o que preparar para amanhã. O resumo da manhã usa isso. Leia em Meu bot → Diário.'],
+    ['melhoria', 'Ninguém escolhe mais a personalidade do bot: no perfil e no Novo bot o campo agora é só "O que ele faz". O jeito ele aprende com você.']
+  ] },
   { version: '0.94.39', date: '2026-12-05', items: [
     ['novo', 'O Chefe agora fala primeiro: todo dia às 8h ele manda um resumo da manhã com o que importa no dia e o que chegou à noite.'],
     ['novo', 'Rondas às 11h, 15h e 19h: o Chefe olha os e-mails e as notificações que chegaram e só escreve se algo valer a pena. Se não houver nada, ele fica quieto e não aparece nada na conversa.'],

@@ -13,13 +13,14 @@ import { Items } from './items.mjs';
 import { IMAGE_HINT } from './attachments.mjs';
 import { create as createFile } from './creator.mjs';
 import { MCP_TOOLS, MCP_NAMES } from './mcp/catalog.mjs';
+import { writeStyle } from './style.mjs';
 import { describeTrigger, routineArguments } from '../mobile/routine-text.js';
 import { skillProposal, SKILL_NOTICE } from './skills.mjs';
 import agentSkills from '../lib/agent-skills.cjs';
 const { defaultSkills, commandInside, insideSkill, githubSource, validSkills } = agentSkills;
 
 // The bot's own data: available on every level, without asking (creating a routine still asks).
-const OWN_TOOLS = new Set(['memory.read', 'memory.write', 'memory.delete', 'task.create_item', 'task.list_items', 'task.update_item', 'attachment.read', 'file.list', 'file.create', 'file.send', 'routine.list', 'routine.create', 'routine.update', 'skill.list', 'skill.run', 'skill.propose', 'negotiation.status', 'negotiation.offer', 'negotiation.close', 'user.decide', 'user.decisions', 'job.start', 'job.list', 'job.log', 'job.stop']);
+const OWN_TOOLS = new Set(['memory.read', 'memory.write', 'memory.delete', 'task.create_item', 'task.list_items', 'task.update_item', 'attachment.read', 'file.list', 'file.create', 'file.send', 'routine.list', 'routine.create', 'routine.update', 'skill.list', 'skill.run', 'skill.propose', 'negotiation.status', 'negotiation.offer', 'negotiation.close', 'user.decide', 'user.decisions', 'message.react', 'job.start', 'job.list', 'job.log', 'job.stop']);
 
 // Connector actions whose names only read. Anything that also mentions a change goes to the person.
 const READ = /(^|[_.\-])(search|list|get|read|fetch|find|query|lookup|count|view|download)([_.\-]|$)/i;
@@ -76,7 +77,7 @@ export function notifyUser() {
 const DEVICE_CALLS = { 'notifications.recent': 'notifications', 'sms.search': 'smsSearch', 'sms.send': 'smsSend', 'contacts.search': 'contactsSearch',
   'calls.search': 'callLog', 'location.get': 'location', 'device.status': 'status' };
 
-const chiefOnly = tool => tool.startsWith('shared.') || ['team.status', 'team.update_bot', 'team.routines', 'team.routine_update', 'team.usage', 'team.overlap', 'profile.write', 'team.skills', 'team.enable_skill', 'team.install_skill', 'team.checklist', 'team.check', 'initiative.watch', 'initiative.unwatch', 'initiative.get', 'initiative.set'].includes(tool);
+const chiefOnly = tool => tool.startsWith('shared.') || ['team.status', 'team.update_bot', 'team.routines', 'team.routine_update', 'team.usage', 'team.overlap', 'profile.write', 'team.skills', 'team.enable_skill', 'team.install_skill', 'team.checklist', 'team.check', 'initiative.watch', 'initiative.unwatch', 'initiative.get', 'initiative.set', 'style.write'].includes(tool);
 export class Tools {
   constructor(db, { changed = () => {}, notify = notifyUser, approvalMs = 120000, email = null, device = null, approvalNotice = null } = {}) {
     this.approvalNotice = approvalNotice;
@@ -334,6 +335,14 @@ export class Tools {
       } else if (tool === 'team.routines') result = this.teamRoutines(args);
       else if (tool === 'team.usage') result = this.teamUsage();
       else if (tool === 'team.overlap') result = this.teamOverlap();
+      else if (tool === 'style.write') result = writeStyle(this.db, args.lines, { botId: run.botId });
+      else if (tool === 'message.react') {
+        // The message being answered: the person's own in the private chat, or the one the room turn answers.
+        const task = this.db.task(run.taskId), turn = this.db.roomTurn(run.taskId);
+        const target = turn ? turn.message_id : task?.message_id;
+        if (!target) throw new Error('Não há mensagem para reagir.');
+        this.db.reactMessage(target, args.emoji, run.botId); result = { reacted: args.emoji };
+      }
       else if (tool.startsWith('initiative.')) {
         if (!this.initiative) throw new Error('A iniciativa do Chefe não está disponível.');
         result = tool === 'initiative.watch' ? this.initiative.watch(args) : tool === 'initiative.unwatch' ? this.initiative.unwatch(args.id) : tool === 'initiative.set' ? this.initiative.set(args) : this.initiative.status();

@@ -73,6 +73,9 @@ const phoneLook = () => ({
 
 
 export const styles = themed(() => withPhone({
+  // A bot's emoji on the person's message (stage 3), sitting on the bubble's lower edge.
+  reaction: { position: 'absolute', bottom: -14, left: 10, minWidth: 30, height: 26, paddingHorizontal: 6, borderRadius: 13, alignItems: 'center', justifyContent: 'center', backgroundColor: C.surface2, borderWidth: 2, borderColor: C.bg },
+  reactionText: { fontSize: 14, lineHeight: 18 },
   app: { flex: 1, backgroundColor: C.bg },
   pressed: { opacity: 0.72, transform: [{ scale: 0.985 }] },
   // Buttons

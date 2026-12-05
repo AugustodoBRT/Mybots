@@ -37,6 +37,7 @@ import { destination } from './state/chief-home';
 import { notifyReply } from './desktop-notify';
 import { HomeScreen } from './screens/Home';
 import { PhoneTabs } from './components/PhoneTabs';
+import { ScreenFade } from './components/ScreenFade';
 import BotProfile from './BotProfile';
 import { FilePreview } from './components/FilePreview';
 import Canvas, { canvasEvent } from './components/Canvas';
@@ -102,7 +103,7 @@ function AppMain() {
   // On the computer's window the saved logins are the computer's own vault, asked through its supervisor (see native.js).
   useEffect(() => { if (desktop) useComputerVault((method, params) => supervisor.current.call(method, params)); }, []);
   const [route, navigate] = useState({ kind: 'home' });
-  const { selected, roomId, team } = destination(data, route, { chiefHome: Boolean(desktop) });
+  const { selected, roomId, team } = destination(data, route);
   const chiefId = data?.bots?.find(item => item.isChief && !item.deletedAt)?.id;
   const setSelected = id => navigate(old => id ? { kind: 'bot', id } : old.kind === 'bot' ? { kind: 'home' } : old);
   const setRoomId = id => navigate(old => id ? { kind: 'room', id } : old.kind === 'room' ? { kind: 'home' } : old);
@@ -208,8 +209,13 @@ function AppMain() {
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
       if (deskPage === 'memory' || deskPage === 'canvas') return false;
       if (deskPage === 'guide') { setDeskPage(null); return true; }
-      // The phone's Home is the list: back there leaves the app; from a conversation it comes back to the list.
-      if (!desktop && route.kind === 'home') return false;
+      // The phone opens on the Chefe's conversation: back there leaves the app, from the list it returns to it, and from any
+      // other conversation it goes to the list.
+      if (!desktop) {
+        if (route.kind === 'home') return false;
+        if (route.kind === 'team') goHome(); else openTeam();
+        return true;
+      }
       if (desktop && !roomId && !team && (!selected || selected === chiefId)) return false;
       goHome(); return true;
     });
@@ -739,12 +745,13 @@ function AppMain() {
   const roomText = room && desktop ? draftField(`room:${room.id}`, 'text', '') : null;
   const roomFiles = room && desktop ? draftField(`room:${room.id}`, 'files', []) : null;
   const botFiles = bot && desktop ? draftField(`bot:${bot.id}`, 'files', []) : null;
-  const roomView = data && room ? <RoomScreen savedDraft={roomText} savedFiles={roomFiles} onPin={pinMessage} room={{ ...room, messages: chatsRef.current[room.id]?.messages || [] }} data={data} phone={mode === 'phone' && nativeAvailable} call={(method, params) => supervisor.current.call(method, params)} more={Boolean(chatsRef.current[room.id]?.more)} onEarlier={() => loadChat({ roomId: room.id }, true).catch(error => setLoadError(nativeMessage(error)))} onBack={desktop ? null : goHome} onEdit={() => setRoomSheet({ room })} onRespond={respondApproval} approvalBusy={approvalBusy} onFile={openConversationFile} fileBusy={fileBusy}
+  const roomView = data && room ? <RoomScreen savedDraft={roomText} savedFiles={roomFiles} onPin={pinMessage} room={{ ...room, messages: chatsRef.current[room.id]?.messages || [] }} data={data} phone={mode === 'phone' && nativeAvailable} call={(method, params) => supervisor.current.call(method, params)} more={Boolean(chatsRef.current[room.id]?.more)} onEarlier={() => loadChat({ roomId: room.id }, true).catch(error => setLoadError(nativeMessage(error)))} onBack={desktop ? null : openTeam} onEdit={() => setRoomSheet({ room })} onRespond={respondApproval} approvalBusy={approvalBusy} onFile={openConversationFile} fileBusy={fileBusy}
           onSend={async (text, files = []) => { if (CLEAR.test(text.trim()) && !files.length) { await supervisor.current.call('room.newSession', { roomId: room.id }); await loadSupervisorState(); return; } const attachments = await uploadWebFiles((...args) => supervisor.current.call(...args), room.botIds[0], files); await supervisor.current.call('room.send', { roomId: room.id, requestId: createId(), text: text.trim(), ...(attachments.length ? { attachments } : {}) }); await loadSupervisorState(); }}
           onCancel={botId => { const task = data.tasks?.find(item => room.activeTasks?.includes(item.id) && item.bot_id === botId); if (task) cancelTask(task.id); }} /> : null;
   const chatView = data && bot && !room ? <ChatScreen connectionBusy={connectionBusy} onResume={async sessionId => { try { await supervisor.current.call('bot.resumeSession', { botId: bot.id, sessionId }); visitStarted.current = true; await loadSupervisorState(); } catch (error) { setLoadError(nativeMessage(error)); } }} savedFiles={botFiles} onPin={pinMessage} onQueuePause={async (botId, paused) => { await supervisor.current.call('queue.pause', { botId, paused }); await loadSupervisorState(); }} onSteer={async (botId, text) => { await supervisor.current.call('task.steer', { botId, requestId: createId(), text }); await loadSupervisorState(); }} onCancelTask={cancelTask} bot={mode === 'phone' ? { ...bot, messages: chatsRef.current[bot.id]?.messages || [] } : bot} data={data}
           more={mode === 'phone' && Boolean(chatsRef.current[bot.id]?.more)} onEarlier={() => loadChat({ botId: bot.id }, true).catch(error => setLoadError(nativeMessage(error)))} error={loadError} onLogs={openLogs} draft={draft} setDraft={setDraft} sending={sending} saving={savingSettings || maintenanceBusy} mode={mode}
-          onBack={desktop || bot.isChief ? null : goHome} onMemory={mode === 'phone' && !desktop ? () => setDeskPage('memory') : null} onTeam={openTeam} onTeamRoom={id => { setDeskPage(null); openDesktopRoom(id); }} onSend={send} onRetry={send} onSettings={saveSettings} onConnection={checkConnection} onProfile={() => { setProfileTab(null); setProfileId(bot.id); }} onRespond={respondApproval} approvalBusy={approvalBusy} onDelete={() => deleteBot(bot)}
+          onBack={desktop || bot.isChief ? null : openTeam}
+          nav={desktop ? null : { home: openTeam, canvas: () => setDeskPage('canvas'), memory: mode === 'phone' ? () => setDeskPage('memory') : null, settings: () => setMaintenanceVisible(true), bot: id => openDesktopBot(id) }} onMemory={mode === 'phone' && !desktop ? () => setDeskPage('memory') : null} onTeam={openTeam} onTeamRoom={id => { setDeskPage(null); openDesktopRoom(id); }} onSend={send} onRetry={send} onSettings={saveSettings} onConnection={checkConnection} onProfile={() => { setProfileTab(null); setProfileId(bot.id); }} onRespond={respondApproval} approvalBusy={approvalBusy} onDelete={() => deleteBot(bot)}
           onFile={openConversationFile} fileBusy={fileBusy} incoming={incoming?.botId === bot.id ? incoming : null} onIncoming={() => setIncoming(null)}
           passwordAsk={passwordAsk} onPasswordAnswer={async scope => { await passwordOfferAnswer(scope).catch(error => setLoadError(nativeMessage(error))); setPasswordAsk(null); }}
           onBrowserControl={async who => { await supervisor.current.call('browser.control', { botId: bot.id, who }); await loadSupervisorState(); }} browserCall={(method, params) => supervisor.current.call(method, params)} onCancel={() => { const task = data.tasks?.find(item => item.bot_id === bot.id && ['queued','running','waiting_approval'].includes(item.state)); if (task) cancelTask(task.id); }}
@@ -835,10 +842,10 @@ function AppMain() {
           onOpen={openDesktopBot} onRoom={openDesktopRoom} team={team} onTeam={openTeam} onCreateChief={canCreateChief ? startChief : null} onHome={goHome} onSearch={() => setSearchVisible(true)} onCreate={() => setCreateVisible(true)} onNewRoom={() => setRoomSheet({})}
           onProfile={(target, tab) => { setProfileTab(tab || null); setProfileId(target.id); }} onActivity={() => setActivityVisible(true)} onMaintenance={() => setMaintenanceVisible(true)} onWallet={nativeAvailable && !desktop && backend !== 'pc' ? () => setWalletVisible(true) : undefined} onRespond={respondApproval} approvalBusy={approvalBusy} onComplete={completeItem} call={(method, params) => supervisor.current.call(method, params)}>
           {roomView || chatView || teamView}</DesktopShell>
-      : <View style={{ flex: 1 }}><View style={{ flex: 1 }}>{guidePage || memoryView || canvasView || roomView || chatView || teamView}</View>
+      : <View style={{ flex: 1 }}><ScreenFade screen={deskPage || roomId || selected || 'team'}>{guidePage || memoryView || canvasView || roomView || chatView || teamView}</ScreenFade>
         {deskPage !== 'guide' && (deskPage === 'memory' || deskPage === 'canvas' || (!roomId && !selected)) ? <PhoneTabs current={deskPage === 'canvas' || deskPage === 'memory' ? deskPage : 'home'}
           dots={{ home: Boolean((data.approvals || []).length || (data.decisions || []).length) }}
-          onPick={key => key === 'home' ? goHome() : key === 'settings' ? setMaintenanceVisible(true) : setDeskPage(key)} /> : null}</View>}
+          onPick={key => key === 'home' ? openTeam() : key === 'settings' ? setMaintenanceVisible(true) : setDeskPage(key)} /> : null}</View>}
     {confirm ? <Modal transparent visible animationType="fade" onRequestClose={() => { setConfirm(null); confirm.buttons.find(item => item.style === 'cancel')?.onPress?.(); }}>
       <View style={styles.sheetBackdrop}><View style={[styles.sheet, { maxWidth: 440 }]}>
         <Text style={styles.optionLabel}>{confirm.title}</Text>{confirm.message ? <Text style={[styles.optionDetail, { marginTop: 6 }]}>{confirm.message}</Text> : null}

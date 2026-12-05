@@ -18,6 +18,7 @@ import BotBrowserPanel, { BrowserHelpCard, BrowserTimeline, PhoneLiveCard, Retur
 import { Message } from '../components/Message';
 import { FileChip } from '../RichMessage';
 import { QueuePanel } from '../components/QueuePanel';
+import { ChatTop } from '../components/ChatTop';
 import { Actionable, MessageActionSheet, quoteOf } from '../components/MessageActions';
 // Files in one message (the supervisor's attachments LIMITS.files says the same).
 const MAX_FILES = 20;
@@ -29,7 +30,7 @@ const readWebFile = file => ({ id: `${Date.now()}-${Math.random().toString(36).s
 const launchPast = new Map();
 // When this visit began: the team's replies from before it are not news on the empty start.
 const visitStart = new Date().toISOString();
-function ChatView({ connectionBusy, onResume, onMemory, onTeam, onTeamRoom, interactive = true, savedFiles, drafts, draftKeys, onQueuePause, onSteer, onCancelTask, onPin, bot, data, error, onLogs, draft, setDraft, sending, saving, mode, onBack, onSend, onRetry, onSettings, onConnection, onDelete, onCancel, onProfile, onRespond, approvalBusy, onBrowserControl, browserCall, onPhoneStop, onPhoneControl, onFile, fileBusy, incoming, onIncoming, passwordAsk, onPasswordAnswer, more, onEarlier }) {
+function ChatView({ nav, connectionBusy, onResume, onMemory, onTeam, onTeamRoom, interactive = true, savedFiles, drafts, draftKeys, onQueuePause, onSteer, onCancelTask, onPin, bot, data, error, onLogs, draft, setDraft, sending, saving, mode, onBack, onSend, onRetry, onSettings, onConnection, onDelete, onCancel, onProfile, onRespond, approvalBusy, onBrowserControl, browserCall, onPhoneStop, onPhoneControl, onFile, fileBusy, incoming, onIncoming, passwordAsk, onPasswordAnswer, more, onEarlier }) {
   const retryMessage = useLiveCallback(onRetry);
   const [draftTime] = useState(() => new Date().toISOString());
   const [held, setHeld] = useState(null);
@@ -76,7 +77,7 @@ function ChatView({ connectionBusy, onResume, onMemory, onTeam, onTeamRoom, inte
   const own = remote ? (presence?.online ? computer?.connections?.[selection?.provider || 'codex'] || { loggedIn: false, message: 'Esta IA não está conectada no computador.' } : null) : data.connections?.[selection?.provider || 'codex'];
   // The bot's IA is not on offer at all: said for as long as it lasts, not only in the moment a message fails.
   const absent = data.models?.length && selection?.provider && !data.models.some(item => (item.provider || 'codex') === selection.provider)
-    ? `O ${PROVIDER_NAMES[selection.provider] || selection.provider} não está conectado. Toque em "Escolha o modelo" para usar outra IA, ou conecte-o.` : null;
+    ? `O ${PROVIDER_NAMES[selection.provider] || selection.provider} não está conectado. ${desktop ? 'Toque em "Escolha o modelo"' : 'Toque em "IA", no topo,'} para usar outra IA, ou conecte-o.` : null;
   const status = error || absent || (own && !own.loggedIn ? own.message : !remote && !data.connection?.loggedIn ? data.connection?.message : data.modelsError);
   const phone = mode === 'phone' && nativeAvailable;
   // A bot answering from the computer browses in its own Chrome there, shown live here and in the computer's window.
@@ -158,8 +159,14 @@ function ChatView({ connectionBusy, onResume, onMemory, onTeam, onTeamRoom, inte
   const hue = HUE_OF(bot);
   const panel = desktop ? null : phoneView ? <PhoneBrowserLive bot={bot} assumed={assumed} call={browserCall} onControl={onBrowserControl} onClose={() => setBrowserOpen(false)} />
     : showBrowser ? <BotBrowserPanel key={browserKey} bot={bot} browser={data.browser} pc={pcBrowser} call={browserCall} onControl={onBrowserControl} onClose={() => setBrowserOpen(false)} side={side} onFile={onFile} color={hue} /> : null;
+  const toggleBrowser = () => assumed ? setBrowserKey(key => key + 1) : setBrowserOpen(value => !value);
   return <View style={styles.chatScreen} onLayout={event => setWidth(event.nativeEvent.layout.width)}>
-    <View style={styles.chatHeader}>
+    {!desktop ? <ChatTop bot={bot} faceless={showHero || (!bot.isChief && !bot.messageCount && !rows.length)} onProfile={onProfile} onBack={onBack} nav={bot.isChief ? nav : null}
+      avatarState={waiting ? 'waiting' : asleep ? 'sleeping' : working ? 'working' : 'idle'}
+      state={waiting ? 'esperando você' : working ? 'trabalhando' : asleep ? 'offline' : remote ? 'no computador' : ''} stateColor={waiting ? C.amber : working ? C.accent : C.muted}
+      modelsOpen={showModels && !working} onModels={() => setShowModels(value => !value)}
+      browser={browsing ? { open: browserOpen || assumed, onPress: toggleBrowser } : null} />
+    : <View style={styles.chatHeader}>
       {onBack ? <IconButton icon="back" label="Voltar ao início" onPress={onBack} size={40} /> : null}
       <Pressable accessibilityRole="button" accessibilityLabel={`Abrir perfil de ${bot.name}`} onPress={onProfile}><Avatar bot={bot} size={desktop ? 32 : 44} state={waiting ? 'waiting' : asleep ? 'sleeping' : working ? 'working' : 'idle'} /></Pressable>
       <View style={styles.chatTitleCopy}>
@@ -169,13 +176,9 @@ function ChatView({ connectionBusy, onResume, onMemory, onTeam, onTeamRoom, inte
           : <Pressable accessibilityRole="button" accessibilityLabel="Alterar modelo e raciocínio" onPress={() => setShowModels(value => !value)} style={styles.modelToggle}>
             <Text style={styles.chatSubtitle} numberOfLines={1}>{asleep ? `Offline · ${seenText(data.presence[bot.id], true)}` : `${bot.home === 'any' && data.presence?.[bot.id]?.where === 'pc' ? 'No computador · ' : ''}${findModel(data.models || [], selection)?.displayName || 'Escolha o modelo'} · ${EFFORT_NAMES[selection?.reasoningEffort] || 'Padrão'}`}</Text><Icon name="down" size={13} color={C.muted} /></Pressable>}
       </View>
-      {/* The bot's own settings open by touching its face; the memory map is on the start page. Only two buttons stay: its browser and
-          the start page (the team, rooms, memory and the app's settings). */}
-      {browsing && !desktop ? <IconButton icon="globe" label={browserOpen ? 'Esconder navegador do bot' : 'Ver navegador do bot'} active={browserOpen || assumed} onPress={() => assumed ? setBrowserKey(key => key + 1) : setBrowserOpen(value => !value)} size={40} /> : null}
-      {bot.isChief && !desktop ? <IconButton icon="apps" label="Início: equipe, salas, memória e ajustes" onPress={onTeam} size={40} /> : null}
-    </View>
+    </View>}
     {bot.isChief ? <ChiefStatus onTeam={onTeam} /> : null}
-    {status ? <Notice text={status} loading={connectionBusy} onRetry={onConnection} onConnect={native?.ai && (!(data.models || []).length || /não está conectad|Entre n|Instale o|Nenhuma IA/.test(status)) ? () => desktopBus.emit('open-guide') : null} onLogs={error ? onLogs : null} /> : null}
+    {status ? <View style={desktop ? null : { paddingHorizontal: 12 }}><Notice text={status} loading={connectionBusy} onRetry={onConnection} onConnect={native?.ai && (!(data.models || []).length || /não está conectad|Entre n|Instale o|Nenhuma IA/.test(status)) ? () => desktopBus.emit('open-guide') : null} onLogs={error ? onLogs : null} /></View> : null}
     {showModels && !working ? <View style={styles.modelPanel}><ModelSettings models={data.models || []} connections={remote && computer?.connections ? computer.connections : data.connections} selection={selection} disabled={busy} onChange={onSettings} aiAccounts={data.aiAccounts} home={bot.home || 'phone'} account={bot.aiAccount} /></View> : null}
     {/* While the person drives, the browser cannot be lost: the globe brings the full screen back. */}
     {side ? null : panel}
@@ -234,7 +237,7 @@ function ChatView({ connectionBusy, onResume, onMemory, onTeam, onTeamRoom, inte
       <Composer value={draft} setValue={setDraft} editable={mode === 'phone' || !typing} canSend={Boolean(canSend)} phone={phone} call={browserCall} onError={setComposerError}
         onSend={async () => { if (await onSend(draft, files)) { setFiles([]); toEnd(); } }} accessibilityLabel="Sua mensagem"
         onStop={working ? onCancel : null}
-        placeholder={mode !== 'phone' && typing ? 'Aguarde a resposta…' : busy ? 'Mande mais, ele lê na sequência…' : `Converse com ${bot.name}…`}
+        placeholder={mode !== 'phone' && typing ? 'Aguarde a resposta…' : busy ? (desktop ? 'Mande mais, ele lê na sequência…' : 'Mande mais…') : !desktop ? (bot.isChief ? 'Peça qualquer coisa' : 'Mensagem') : `Converse com ${bot.name}…`}
         onAttach={pwa ? pickWebFile : phone ? attach : desktop ? pickWebFile : null} attachDisabled={typing || files.length >= MAX_FILES} />
     </View>
     </KeyboardArea>

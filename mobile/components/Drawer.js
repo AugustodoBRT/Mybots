@@ -35,7 +35,7 @@ export function Drawer({ visible, onClose, items, footer }) {
         <ScrollView>
           {items.map(item => item.rule ? <View key={item.key} style={s.rule} /> : <Pressable key={item.key} accessibilityRole="button" accessibilityLabel={item.label} accessibilityState={{ selected: Boolean(item.on) }}
             onPress={() => { onClose(); item.onPress?.(); }} style={({ pressed }) => [s.item, item.on && s.itemOn, pressed && { opacity: 0.7 }]}>
-            <Icon name={item.icon} size={22} color={item.on ? C.accent : C.muted} />
+            {item.bot ? <Avatar bot={item.bot} size={28} animated={false} /> : <Icon name={item.icon} size={22} color={item.on ? C.accent : C.muted} />}
             <Text style={[s.itemText, item.on && s.itemTextOn]}>{item.label}</Text>
             {item.dot ? <View style={s.dot} accessibilityLabel="precisa de você" /> : item.count ? <Text style={s.count}>{item.count}</Text> : null}
           </Pressable>)}

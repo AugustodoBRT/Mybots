@@ -33,12 +33,12 @@ export function DecisionCard({ decision }) {
     try { await decisionHandler.current(decision.id, answer); setWriting(false); } catch (e) { setError(e.message); } finally { setBusy(false); }
   };
   const pill = (label, chosen, onPress, key) => <Pressable key={key} accessibilityRole="button" accessibilityState={{ selected: chosen, disabled: closed || busy }} disabled={closed || busy} onPress={onPress}
-    style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 10, paddingHorizontal: 14, borderRadius: 14, borderWidth: 1, borderColor: chosen ? C.accent : C.line2, backgroundColor: chosen ? C.accent + '22' : C.surface2 }, pressed && { opacity: 0.7 }, closed && !chosen && { opacity: 0.45 }]}>
-    {chosen ? <Icon name="check" size={15} color={C.accent} /> : null}<Text style={{ flex: 1, color: chosen ? C.accent : C.text, fontFamily: F.s, fontSize: 14.5 }}>{label}</Text></Pressable>;
-  return <View style={{ gap: 8, marginTop: 10 }}>
+    style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 10, paddingHorizontal: 14, borderRadius: desktop ? 14 : 22, maxWidth: '100%', borderWidth: 1, borderColor: chosen ? C.accent : C.line2, backgroundColor: chosen ? C.accent + '22' : C.surface2 }, pressed && { opacity: 0.7 }, closed && !chosen && { opacity: 0.45 }]}>
+    {chosen ? <Icon name="check" size={15} color={C.accent} /> : !desktop ? <Icon name="reply" size={14} color={C.muted} /> : null}<Text style={{ flex: desktop ? 1 : undefined, flexShrink: 1, color: chosen ? C.accent : C.text, fontFamily: F.s, fontSize: 14.5 }}>{label}</Text></Pressable>;
+  return <View style={desktop ? { gap: 8, marginTop: 10 } : { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 }}>
     {decision.options.map((option, index) => pill(option, done && !decision.written && decision.answer === option, () => send({ option: index + 1 }), option))}
     {done && decision.written ? pill(decision.answer, true, null, 'written') : null}
-    {!closed ? (writing ? <View style={{ gap: 8 }}>
+    {!closed ? (writing ? <View style={{ gap: 8, width: '100%' }}>
       <TextInput value={text} onChangeText={setText} autoFocus multiline maxLength={4000} placeholder="Sua resposta…" placeholderTextColor={C.faint}
         style={{ minHeight: 44, borderRadius: 14, borderWidth: 1, borderColor: C.line2, backgroundColor: C.surface2, color: C.text, fontFamily: F.m, fontSize: 14.5, paddingHorizontal: 14, paddingVertical: 10 }} />
       <View style={{ flexDirection: 'row', gap: 8, justifyContent: 'flex-end' }}>
@@ -85,7 +85,8 @@ export function MessageView({ message, bot, models, onRetry, busy, onFile, fileB
     {group ? <Avatar bot={bot} size={30} animated={false} tile={false} /> : null}
     <View style={[styles.messageBubble, styles.assistantBubble]}>
       {desktop ? <View style={styles.messageMeta}>{group || desktop ? <Text style={styles.messageSpeaker}>{bot.name}</Text> : null}<Text style={styles.messageTime}>{time}{model ? ` · ${model}` : ''}{message.usage ? ` · ${tokensLabel(message.usage.input + message.usage.output)} tokens` : ''}</Text>{desktop ? <View style={{ flex: 1, minWidth: 8 }} /> : null}<CopyButton text={message.text} /></View>
-        : <View style={styles.messageMeta}>{group || desktop ? <Text style={styles.messageSpeaker}>{bot.name}</Text> : null}<Text style={styles.messageTime}>{time}{model ? ` · ${model}` : ''}{message.usage ? ` · ${tokensLabel(message.usage.input + message.usage.output)} tokens` : ''}</Text></View>}
+        : group ? <View style={styles.messageMeta}><Text style={styles.messageSpeaker}>{bot.name}</Text><Text style={styles.messageTime}>{time}</Text></View>
+        : message.fallback ? <View style={styles.messageMeta}><Text style={styles.messageTime}>Respondido pela IA reserva</Text></View> : null}
       {files}
       <RichText files={message.attachments} botId={bot.id} onFile={desktop ? onFile : undefined} id={message.id} text={message.text} textStyle={styles.messageText} />
       {message.decision ? <><DecisionCard decision={message.decision} />{error}</> : error}

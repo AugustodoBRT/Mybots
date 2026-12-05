@@ -13,7 +13,9 @@ const desktopColors = { chrome: '#0D0E10', bg: '#151619', bg2: '#151619', surfac
 // The light window: a slightly deeper frame than the content, like the dark one. Every key of desktopColors needs its light value
 // here, or switching to light keeps the dark one (the frame and the side bar stayed black with dark text on them).
 const desktopLight = { chrome: '#ECE8E0' };
-const colorsFor = name => ({ ...PALETTES[name], ...(desktop ? (name === 'dark' ? desktopColors : desktopLight) : {}) });
+// The phone's accent is the logo's green (the redesign approved on 05/12/2026); delete these two lines to go back to the orange.
+const phoneAccent = { dark: { accent: '#7EE2B8', accentInk: '#06231A' }, light: { accent: '#0E7A55', accentInk: '#FFFFFF' } };
+const colorsFor = name => ({ ...PALETTES[name], ...(desktop ? (name === 'dark' ? desktopColors : desktopLight) : phoneAccent[name]) });
 export const C = colorsFor('dark');
 let themeName = 'dark', themeVersion = 0; const listeners = new Set();
 export const currentTheme = () => themeName;

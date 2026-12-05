@@ -13,26 +13,7 @@
               "assistantBubble"
             ],
             "children": [
-              {
-                "type": "View",
-                "props": {
-                  "style": "messageMeta",
-                  "children": [
-                    null,
-                    {
-                      "type": "Text",
-                      "props": {
-                        "style": "messageTime",
-                        "children": [
-                          "12:00",
-                          "",
-                          ""
-                        ]
-                      }
-                    }
-                  ]
-                }
-              },
+              null,
               null,
               {
                 "type": "RichText",
@@ -157,26 +138,7 @@
               "assistantBubble"
             ],
             "children": [
-              {
-                "type": "View",
-                "props": {
-                  "style": "messageMeta",
-                  "children": [
-                    null,
-                    {
-                      "type": "Text",
-                      "props": {
-                        "style": "messageTime",
-                        "children": [
-                          "12:00",
-                          "",
-                          ""
-                        ]
-                      }
-                    }
-                  ]
-                }
-              },
+              null,
               null,
               {
                 "type": "RichText",
@@ -253,26 +215,7 @@
               "assistantBubble"
             ],
             "children": [
-              {
-                "type": "View",
-                "props": {
-                  "style": "messageMeta",
-                  "children": [
-                    null,
-                    {
-                      "type": "Text",
-                      "props": {
-                        "style": "messageTime",
-                        "children": [
-                          "12:00",
-                          " · Modelo · Baixo",
-                          " · 10 tokens"
-                        ]
-                      }
-                    }
-                  ]
-                }
-              },
+              null,
               {
                 "type": "View",
                 "props": {

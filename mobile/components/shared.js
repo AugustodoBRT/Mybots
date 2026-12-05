@@ -909,9 +909,11 @@ export function Composer({ value, setValue, onSend, onStop, canSend, placeholder
   const commands = voice ? [] : commandsFor(value || '');
   const complete = commands.length && !commands.some(item => [item.name, ...item.aliases].includes((value || '').toLowerCase()));
   const field = <TextInput ref={inputRef} accessibilityLabel={accessibilityLabel} value={value} onChangeText={setValue} editable={editable}
-      placeholder={placeholder} placeholderTextColor={C.faint} multiline rows={desktop ? 1 : undefined} maxLength={8000} textAlignVertical="top" style={styles.composerInput} selectionColor={C.accent}
+      placeholder={placeholder} placeholderTextColor={C.faint} multiline rows={desktop ? 1 : undefined} maxLength={8000} textAlignVertical="top" style={[styles.composerInput, !desktop && styles.composerInline]} selectionColor={C.accent}
       // On the computer, Enter sends and Shift+Enter breaks the line.
       onKeyPress={desktop ? event => { if ((event.nativeEvent.key === 'Enter' || event.nativeEvent.key === 'Tab') && !event.nativeEvent.shiftKey && complete) { event.preventDefault(); setValue(commands[0].name); } else if (event.nativeEvent.key === 'Enter' && !event.nativeEvent.shiftKey) { event.preventDefault(); if (canSend) onSend(); } } : undefined} />;
+  // One line on the phone; the computer's window uses it too when it is wide enough.
+  const oneRow = !voice && (!desktop || !compact);
   const attachTool = <>{voice ? <Pressable accessibilityRole="button" accessibilityLabel="Cancelar ditado" disabled={voice.busy} onPress={dictation.cancel} style={({ pressed }) => [styles.composerTool, pressed && styles.pressed]}><Icon name="close" size={20} color={C.text2} /></Pressable>
         : onAttach ? <Pressable accessibilityRole="button" accessibilityLabel="Anexar arquivo ou foto" disabled={attachDisabled} onPress={onAttach} style={({ pressed }) => [styles.composerTool, attachDisabled && styles.sendDisabled, pressed && styles.pressed]}><Icon name="plus" size={21} color={C.text2} stroke={2} /></Pressable> : null}</>;
   const actions = <>{voice ? <Pressable accessibilityRole="button" accessibilityLabel="Parar ditado e colocar o texto na mensagem" disabled={voice.busy} onPress={dictation.stop} style={({ pressed }) => [styles.sendButton, voice.busy && styles.sendDisabled, pressed && styles.pressed]}><Icon name="check" size={20} color={C.accentInk} stroke={2.6} /></Pressable>
@@ -928,8 +930,8 @@ export function Composer({ value, setValue, onSend, onStop, canSend, placeholder
       <View style={styles.voiceLevels}>{[0.5, 0.8, 1, 0.7, 0.4].map((weight, index) => <View key={index} style={[styles.voiceLevel, { height: 4 + Math.round(18 * Math.max(0.15, (voice.level || 0) * weight)) }]} />)}</View>
       <Text style={[styles.voiceText, !voice.text && { color: C.muted }]} numberOfLines={4}>{dictation.label}</Text>
     </View>
-    : desktop && !compact ? null : field}
-    {desktop && !compact && !voice ? <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 6 }}>{attachTool}{field}{actions}</View>
+    : oneRow ? null : field}
+    {oneRow ? <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 6 }}>{attachTool}{field}{actions}</View>
     : <View style={styles.composerRow}>
       {attachTool}
       <View style={{ flex: 1 }} />

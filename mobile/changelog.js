@@ -2,6 +2,12 @@
 // ainda não viu. A primeira entrada precisa ser a versão do app (versionName): um teste confere a cada entrega.
 // kind: 'novo' (algo que não existia), 'melhoria' (algo que ficou melhor) ou 'correcao' (algo que estava errado).
 export const CHANGELOG = [
+  { version: '0.94.37', date: '2026-12-05', items: [
+    ['novo', 'No celular, o app abre direto na conversa com o Chefe. O menu no canto de cima leva ao Início, ao Canvas, à Memória, aos Ajustes e aos seus outros bots.'],
+    ['melhoria', 'Conversa mais limpa no celular: o bot no centro do topo, balões sem bordas, campo de mensagem em uma linha, opções em botões e a cor verde do logo.'],
+    ['melhoria', 'Para trocar a IA, toque em "IA" no topo. O horário, o modelo e os tokens de uma resposta aparecem ao segurar a mensagem.'],
+    ['melhoria', 'A troca de telas no celular agora tem uma transição suave.']
+  ] },
   { version: '0.94.36', date: '2026-12-02', items: [
     ['correcao', 'Um bot não fica mais em ciclo quando para uma tarefa em fundo: o aviso de fim só chega para o que ele não parou.'],
     ['correcao', 'No computador, o bot não tenta mais entrar no GitHub sozinho. Sem a permissão "Usar o seu GitHub", ele pede para você ligar.']

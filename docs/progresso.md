@@ -2559,3 +2559,11 @@ Pedido: segurar APK/release e corrigir telas vazias ao enviar ao Chefe, saltos n
 - Android: `https://github.com/AugustodoBRT/Mybots/releases/tag/v231`; APK e `.sha256` baixados idênticos aos locais.
 - PC: CI `https://github.com/AugustodoBRT/Mybots/actions/runs/47498090420` (commit `a25b36f`), Linux, Windows e Mac com `success`, publicado em `pc-latest`.
 - iPhone: `scripts/publish-pwa.sh` publicado (HTTP 200).
+
+## 05/12/2026 — 0.94.40 (v232): redesign, etapa 3
+
+- O Chefe aprende o jeito da pessoa falar (`style_write`, nota `chefe/jeito.md`); todos os bots recebem a lista nas instruções (conversa e salas). Meu bot → O seu jeito mostra e deixa apagar linhas.
+- Reação com emoji (`message_react`, liberada para todos os bots) na mensagem da pessoa que está sendo respondida; aparece no canto do balão.
+- Diário à noite (21h30, só se a pessoa conversou no dia): `chefe/diario/AAAA-MM-DD.md` com Ajudou, Errei, Em andamento e Para amanhã; silencioso; o resumo da manhã lê o de ontem. Meu bot → Diário.
+- Campo "Personalidade e função" virou "O que ele faz".
+- Entrega: APK SHA-256 1120f32d987b867aff9a02ed6a2d177e092cb7325d827194ef65d4ce1c0c35e3, Release v232 conferida, CI do PC 47502247209 ok, PWA HTTP 200.

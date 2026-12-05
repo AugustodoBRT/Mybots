@@ -2517,3 +2517,11 @@ Pedido: segurar APK/release e corrigir telas vazias ao enviar ao Chefe, saltos n
 - Job parado pelo próprio bot não acorda mais o bot. No computador, `job_start` recusa `gh auth login/refresh`, as instruções dizem se o GitHub está liberado e o sandbox usa `GH_PROMPT_DISABLED=1` (o gh não fica esperando resposta de terminal).
 - Não coberto: Parar não limpa avisos de job já na fila. Não testado em celular real.
 - Entrega 0.94.36 (v228): APK ARM64 com o mesmo certificado, Release (baixado igual ao local), push, CI do PC (run 46945922233) e web app do iPhone. Suíte: 591 passam, 1 pulado.
+
+## Redesign do celular, etapa 1 (0.94.37, 05/12/2026)
+
+- Pedido do dono: visual no estilo de agente pessoal (tela limpa, bichinho no centro). O desenho do mascote ficou para depois; por enquanto o avatar continua o bot 3D.
+- Celular: abre na conversa com o Chefe; menu ☰ (Início, Canvas, Memória, Ajustes e bots); topo com o bot no centro e botão "IA"; balões sem bordas; campo em uma linha; opções de decisão em botões; horário, modelo e tokens ao segurar a mensagem; verde do logo; transição entre telas. A janela do PC não mudou.
+- Não coberto: barra nova e tela Hoje (etapa 2), Computador e Meu bot (etapa 3), PC (etapa 4), vibração ao toque e gesto interativo de voltar. Botões de decisão, tema claro, sala e web app do iPhone não foram conferidos na tela. Não testado em celular real.
+- Testes: na suíte em paralelo falharam testes que usam o Chrome (um deles travou com o emulador ligado); os arquivos passam rodando um de cada vez.
+- Entrega 0.94.37 (v229): APK ARM64 com o mesmo certificado, Release (baixado igual ao local), push, CI do PC (run 47487471998) e web app do iPhone.

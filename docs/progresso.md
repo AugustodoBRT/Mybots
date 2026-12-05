@@ -2552,3 +2552,10 @@ Pedido: segurar APK/release e corrigir telas vazias ao enviar ao Chefe, saltos n
 - App: cartão "<Chefe> de olho para você" na tela Hoje com interruptores e a lista do que é vigiado; mensagens do Chefe aparecem como "Resumo da manhã", "Ronda" ou "Aviso".
 - Limites: sem nuvem, depende do celular ou do PC ligado; as notificações do celular só existem no celular, então quando o Chefe roda no PC a ronda dele não vê as notificações.
 - Testes: `tests/initiative.test.mjs` (aviso na hora, ronda vazia sem IA, ronda silenciosa sem rastro, silêncio guardando para a manhã, limite do dia, ferramentas só do Chefe). Suíte inteira com o emulador desligado: 595 de 598, e as duas falhas restantes passam sozinhas (Meu Chrome; o pacote do supervisor faltava o arquivo novo, corrigido em `scripts/package-supervisor.mjs`). Emulador: cartão e interruptores conferidos; o turno com IA de verdade não foi testado (o emulador não tem IA conectada).
+
+### Entrega da 0.94.39 (v231)
+
+- APK ARM64 por `scripts/build-apk.sh --offline`, 0.94.39/231, só `arm64-v8a`, sem `debuggable`, certificado `fac61745dc0903786fb9ede62a962b399f7348f0bb6f899b8332667591033b9c`, com `supervisor/initiative.mjs` dentro do pacote do supervisor. SHA-256 `a60e3953a79f2bb35a24fbe96a93f9daf047f6deb9c5aa03e171ffbae7617d62`, 62.956.589 bytes.
+- Android: `https://github.com/AugustodoBRT/Mybots/releases/tag/v231`; APK e `.sha256` baixados idênticos aos locais.
+- PC: CI `https://github.com/AugustodoBRT/Mybots/actions/runs/47498090420` (commit `a25b36f`), Linux, Windows e Mac com `success`, publicado em `pc-latest`.
+- iPhone: `scripts/publish-pwa.sh` publicado (HTTP 200).

@@ -34,6 +34,7 @@ import { Routines } from './routines.mjs';
 import { RoutineConversation } from './routine-conversation.mjs';
 import { goalsRpc, listGoals } from './goals.mjs';
 import { Initiative } from './initiative.mjs';
+import { formatNotification, listNotices, markNoticeRead, notificationPrefs, recordNotice, setNotificationPrefs, shouldNotify, unreadNoticeCount } from './notifications.mjs';
 import { styleLines, writeStyle, latestDiary } from './style.mjs';
 import { Attachments } from './attachments.mjs';
 import { Apps } from './apps.mjs';
@@ -183,22 +184,29 @@ export async function createSupervisor({ directory = join(homedir(), '.mybots'),
       // An open app shows it right away; the listener's long-poll covers the app being closed.
       broadcast('bot.notify', item);
     });
-    const fallback = notify || (process.env.MYBOTS_EMBEDDED ? async ({ title, body }, { id, botId }) => { await browser.deviceApi('notification', [], { notice: { id, title, text: body, ...(botId ? { botId } : {}) } }); return { notified: true }; } : notifyUser);
+    const fallback = notify || (process.env.MYBOTS_EMBEDDED ? async (args, options, formatted) => { await browser.deviceApi('notification', [], { notice: formatted || { id: options.id, title: args.title, text: args.body, ...(options.botId ? { botId: options.botId } : {}) } }); return { notified: true }; } : notifyUser);
     // Notifications show plain text: the bots' replies use Markdown (**bold**, `code`, # titles).
     const plain = value => String(value || '').replace(/\*\*|__|`/g, '').replace(/^#{1,6}\s+/gm, '');
     const deliver = async (raw, options = {}) => {
+      const owner = options.botId ? db.bot(options.botId) : null;
+      const initConfig = initiative?.config?.() || null;
+      const tz = routines?.timeZone?.() || 'UTC';
+      const nowMs = clock ? Number(clock()) : Date.now();
+      const policy = shouldNotify(db, options, initConfig, tz, nowMs);
       const args = { ...raw, title: plain(raw.title), body: plain(raw.body) };
-      const botName = options.botName || '';
-      // A pending approval carries its hash so Aprovar/Recusar can answer it; a bot's notice can be answered with "Responder".
-      const extra = options.dismiss ? { dismiss: true } : options.approval ? { approvalId: options.approval.id, actionHash: options.approval.hash } : uuid(options.botId) ? { canReply: true } : {};
-      const item = { id: randomUUID(), tag: options.id || '', botId: options.botId || '', ...extra, title: botName || args.title || 'MyBots', text: botName && args.title && args.title.trim().toLowerCase() !== botName.trim().toLowerCase() ? `${args.title}: ${args.body}` : args.body };
+      const item = formatNotification(args, options, owner, { timeZone: tz, quiet: policy.silent });
+      if (!options.dismiss && (policy.allowed || policy.silenced)) {
+        recordNotice(db, item, { silenced: !policy.allowed, at: new Date(nowMs).toISOString() });
+        broadcast('notices.changed', { unreadNotices: unreadNoticeCount(db) });
+      }
+      if (!policy.allowed) return { notified: false, silenced: Boolean(policy.silenced) };
       if (await toApp(item)) return { notified: true, via: 'MyBots' };
       // Buttons exist only in the MyBots notification: without the app, an approval simply waits on its card.
       if (options.approval || options.dismiss) return { notified: false };
-      return fallback(args, options);
+      return fallback(args, options, item);
     };
     const approvalNotice = {
-      show: ({ approvalId, actionHash, botId, title, summary }) => { deliver({ title, body: summary.slice(0, 600) || 'Toque para ver.' }, { id: 'mybots-approval-' + approvalId, botId, botName: db.bot(botId)?.name, approval: { id: approvalId, hash: actionHash } }).catch(() => {}); },
+      show: ({ approvalId, actionHash, botId, title, summary, expiresAt, canAlways }) => { deliver({ title, body: summary.slice(0, 600) || 'Toque para ver.' }, { id: 'mybots-approval-' + approvalId, botId, botName: db.bot(botId)?.name, approval: { id: approvalId, hash: actionHash, canAlways }, expiresAt, reason: summary.slice(0, 600) }).catch(() => {}); },
       dismiss: (approvalId, botId) => { deliver({ title: '', body: '' }, { id: 'mybots-approval-' + approvalId, botId, dismiss: true }).catch(() => {}); }
     };
     tools = new Tools(db, { changed: broadcast, notify: deliver, approvalMs, email, device, approvalNotice }); queue.tools = tools;
@@ -526,9 +534,12 @@ export async function createSupervisor({ directory = join(homedir(), '.mybots'),
     };
     const widgetSummary = () => {
       const active = db.activeTasks();
-      const pending = db.all("SELECT body FROM approvals WHERE state='pending'").map(row => JSON.parse(row.body).botId);
+      const pendingRows = db.all("SELECT body FROM approvals WHERE state='pending'").map(row => JSON.parse(row.body));
+      const pending = pendingRows.map(row => row.botId);
+      const openDecisions = decisions ? decisions.open() : [];
       const plain = text => String(text || '').replace(/```[\s\S]*?```/g, ' ').replace(/[*`#>_]+/g, '').replace(/\s+/g, ' ').trim().slice(0, 90);
-      const bots = db.bots().filter(bot => !bot.deletedAt).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, 4).map(bot => {
+      const liveBots = db.bots().filter(bot => !bot.deletedAt);
+      const bots = [...liveBots].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, 4).map(bot => {
         const latest = db.chatSummary('bot', bot.id).lastMessage;
         const busy = active.some(task => task.bot_id === bot.id);
         // A bot of the computer sleeps while it is off; a message sent to it waits.
@@ -537,9 +548,40 @@ export async function createSupervisor({ directory = join(homedir(), '.mybots'),
         return { id: bot.id, name: bot.name, color: bot.color || 'green', avatar: bot.avatar || '', state, still: stillOf(bot, state, { px: 112, dp: 44 }), big: stillOf(bot, state, { px: 192, dp: 78 }),
           preview: state === 'waiting' ? 'Esperando sua decisão' : state === 'sleeping' ? (busy ? 'Mensagem esperando o computador' : 'Dormindo até o computador ligar') : state === 'working' ? 'Trabalhando…' : latest?.origin === 'routine' ? `Rotina · ${latest.routineTitle || ''}` : plain(latest?.text) || 'Pronto para começar' };
       });
+      const chiefBot = liveBots.find(bot => bot.isChief) || liveBots[0] || null;
+      let chief = null;
+      if (chiefBot) {
+        const waitingChief = pending.includes(chiefBot.id) || openDecisions.some(item => item.botId === chiefBot.id || item.bot === chiefBot.name);
+        const runningChief = active.find(task => task.bot_id === chiefBot.id);
+        const onlineChief = nodes.presence(chiefBot).online;
+        const step = runningChief && queue.steps.get(runningChief.id);
+        const chiefState = waitingChief ? 'waiting' : !onlineChief ? 'sleeping' : runningChief ? 'working' : 'idle';
+        const statusText = waitingChief ? 'Esperando você'
+          : !onlineChief ? (runningChief ? 'Esperando o computador' : 'Dormindo')
+            : runningChief ? (step ? `Trabalhando em ${String(step).replace(/\s+/g, ' ').trim().slice(0, 48)}` : 'Trabalhando em…')
+              : 'Tudo em dia';
+        const colorHex = String(stillOf(chiefBot, chiefState, { px: 192, dp: 78 }).spec?.hue ?? '');
+        const botSummaryEntry = bots.find(item => item.id === chiefBot.id);
+        const preview = botSummaryEntry?.preview || 'Tudo em dia';
+        const colorKey = (chiefBot.face?.color || '').slice(1).toLowerCase();
+        const mascotHex = ['34c9a8', '8fa6ff', 'b58cff', 'ffb27a', 'ff8fb1', 'b7c86a', 'f2c14e', 'ff7b67'].includes(colorKey)
+          ? colorKey
+          : ({ green: '34c9a8', blue: '8fa6ff', purple: 'b58cff', orange: 'ffb27a' }[chiefBot.color] || '34c9a8');
+        const pose = chiefState === 'waiting' ? 'acenando' : chiefState === 'working' ? 'trabalhando' : chiefState === 'sleeping' ? 'dormindo' : 'parado';
+        chief = {
+          id: chiefBot.id,
+          name: chiefBot.name,
+          color: mascotHex,
+          pose,
+          state: chiefState,
+          statusText,
+          preview,
+          still: stillOf(chiefBot, chiefState, { px: 192, dp: 78 })
+        };
+      }
       const open = db.all("SELECT * FROM pending_items WHERE state='open'").map(row => items.row(row)).filter(item => db.bot(item.botId) && !db.bot(item.botId).deletedAt);
       const next = open.filter(item => item.due).sort((a, b) => a.due.localeCompare(b.due))[0];
-      const body = { brand: stillOf({ name: 'MyBots', face: { seed: 'MyBots', color: '#FF9F1C' } }, 'idle', { px: 66, dp: 30 }), bots, approvals: pending.length, openItems: open.length, next: next ? { title: next.title.slice(0, 80), due: next.dueLabel || next.due, course: (next.course || '').slice(0, 60) } : null };
+      const body = { brand: stillOf({ name: 'MyBots', face: { seed: 'MyBots', color: '#FF9F1C' } }, 'idle', { px: 66, dp: 30 }), chief, bots, approvals: pending.length, openItems: open.length, next: next ? { title: next.title.slice(0, 80), due: next.dueLabel || next.due, course: (next.course || '').slice(0, 60) } : null };
       return { version: createHash('sha256').update(JSON.stringify(body)).digest('hex').slice(0, 16), ...body };
     };
     // The account's connector names, learned from `claude mcp list` and from each Claude reply, kept across restarts.
@@ -574,7 +616,7 @@ export async function createSupervisor({ directory = join(homedir(), '.mybots'),
           const resolved = item.provider === 'claude' ? db.get('SELECT value FROM metadata WHERE key=?', 'claude.model.' + item.model)?.value || item.modelId : null; const version = Claude.version(resolved);
           return version ? { ...item, displayName: `${item.displayName} ${version}`, modelId: resolved } : item;
         }), modelsError, defaultSelection: catalog().length ? selectionFor(catalog()) : null,
-        botNotices: { lastPoll: lastPoll ? new Date(lastPoll).toISOString() : null }, browser: browser.status(), phone: phone.status(), apps: apps.status(), routines: routines.all().filter(item => kept.has(item.botId)), timeZone: routines.timeZone(),
+        botNotices: { lastPoll: lastPoll ? new Date(lastPoll).toISOString() : null, prefs: notificationPrefs(db) }, unreadNotices: unreadNoticeCount(db), browser: browser.status(), phone: phone.status(), apps: apps.status(), routines: routines.all().filter(item => kept.has(item.botId)), timeZone: routines.timeZone(),
         initiative: initiative.status(), memory: memorySettings(db), goals: listGoals(db), style: styleLines(db),
         pendingItems: db.all('SELECT * FROM pending_items ORDER BY created_at DESC').map(row => items.row(row)).filter(row => kept.has(row.botId)),
         negotiations: negotiations.list(),
@@ -952,8 +994,11 @@ export async function createSupervisor({ directory = join(homedir(), '.mybots'),
         case 'activity.timeline': return activityTimeline(db);
         case 'activity.list': return db.all('SELECT * FROM activity ORDER BY id DESC LIMIT 100');
         case 'grants.set': return tools.grant(params.botId, params.tool, params.allowed);
-        case 'approval.respond': return tools.respond(params.approvalId, params.approved, params.actionHash, params.always ?? false, params.reason ?? '');
+        case 'approval.respond': { const res = tools.respond(params.approvalId, params.approved, params.actionHash, params.always ?? false, params.reason ?? ''); markNoticeRead(db, { approvalId: params.approvalId }); broadcast('notices.changed', { unreadNotices: unreadNoticeCount(db) }); return res; }
         case 'approval.permission.revoke': return tools.revokeApprovalPermission(params.id);
+        case 'notices.list': return listNotices(db, params);
+        case 'notices.read': { const res = markNoticeRead(db, params); broadcast('notices.changed', res); return res; }
+        case 'notices.prefs': return Object.keys(params || {}).length ? setNotificationPrefs(db, params) : notificationPrefs(db);
         // "Consultar agora" in Atividade → Uso: Codex reads its windows directly; Claude needs one tiny reply.
         case 'room.create': return rooms.create(params);
         case 'room.update': return rooms.update(params.roomId, params);
@@ -1261,7 +1306,11 @@ export async function createSupervisor({ directory = join(homedir(), '.mybots'),
           if (body.type === 'reply') {
             if (!uuid(body.botId) || typeof body.text !== 'string' || !body.text.trim()) throw new Error('Escreva a resposta.');
             result = await rpc('chat.send', { botId: body.botId, requestId: randomUUID(), text: body.text.trim().slice(0, 8000) });
-          } else if (body.type === 'approve' || body.type === 'reject') result = tools.noticeDecision(body.approvalId, body.actionHash, body.type === 'approve');
+          } else if (body.type === 'approve' || body.type === 'reject') {
+            result = tools.noticeDecision(body.approvalId, body.actionHash, body.type === 'approve');
+            markNoticeRead(db, { approvalId: body.approvalId });
+            broadcast('notices.changed', { unreadNotices: unreadNoticeCount(db) });
+          }
           else throw new Error('Ação inválida.');
           response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ ok: true }));
         } catch (error) { response.writeHead(400, { 'Content-Type': 'application/json' }).end(JSON.stringify({ error: String(error.message || 'Não deu certo.').slice(0, 200) })); }
@@ -1432,6 +1481,7 @@ export async function createSupervisor({ directory = join(homedir(), '.mybots'),
       clearInterval(timer); clearInterval(pingTimer); clearInterval(viewTimer); clearInterval(decisionTimer); clearInterval(itemTimer); clearInterval(pruneTimer); clearInterval(aiTimer); email.stop(); routines.stop(); link.close(); jobs?.close();
       for (const ws of [...sockets.clients, ...frameSockets.clients]) ws.terminate();
       // Open long-polls and keep-alive sockets would hold server.close() forever, and with it the lock.
+      for (const { done } of outbox.values()) done();
       for (const poller of pollers) poller([]); pollers.clear(); browser.close();
       for (const poller of [...widgetPollers]) poller(true);
       await queue.close();

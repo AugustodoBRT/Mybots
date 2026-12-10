@@ -51,7 +51,7 @@ const time = iso => new Date(iso).toLocaleString('pt-BR', { weekday: 'short', ho
  * Hoje (redesign, stage 1): the day in one place, with what the app already knows. What waits for the person first (decisions and
  * approvals), then what is being done, the deadlines and the routines ahead. The Chefe greets from the top.
  */
-export function TodayScreen({ onInitiative, onUnwatch, onMenu, menuDot, onActivity, onRespond, approvalBusy, onCancelTask, onComplete, onRoutines, onWeekly, onOpenChat, error, onRetry, onLogs, onConnection, update, onUpdate, onUpdateDismiss }) {
+export function TodayScreen({ onInitiative, onUnwatch, onMenu, menuDot, onActivity, onNotifications, unreadNotices = 0, onRespond, approvalBusy, onCancelTask, onComplete, onRoutines, onWeekly, onOpenChat, error, onRetry, onLogs, onConnection, update, onUpdate, onUpdateDismiss }) {
   const data = useStore(selectHome);
   const [weekly, setWeekly] = useState(''); const [hidden, setHidden] = useState({});
   if (!data) return null;
@@ -69,7 +69,10 @@ export function TodayScreen({ onInitiative, onUnwatch, onMenu, menuDot, onActivi
   const showWeekly = onWeekly && chief && !hidden.weekly && !(data.routines || []).some(item => item.origin === 'weekly');
   return <View style={{ flex: 1, backgroundColor: C.bg }}>
     <TopBar title="Hoje" left={<RoundButton icon="menu" label={menuDot ? 'Abrir o menu, algo espera você' : 'Abrir o menu'} onPress={onMenu} dot={menuDot} />}
-      right={<RoundButton icon="activity" label="Tudo o que aconteceu" onPress={onActivity} />} />
+      right={<View style={{ flexDirection: 'row', gap: 8 }}>
+        {onNotifications ? <RoundButton icon="bell" label={unreadNotices ? 'Notificações, há avisos não lidos' : 'Notificações'} dot={unreadNotices > 0} onPress={onNotifications} /> : null}
+        <RoundButton icon="activity" label="Tudo o que aconteceu" onPress={onActivity} />
+      </View>} />
     <Page>
       <Pressable accessibilityRole="button" accessibilityLabel={chief ? `Conversar com ${chief.name}` : 'Conversa'} onPress={onOpenChat} style={s.hello}>
         {chief ? <Avatar bot={chief} size={58} state={waiting ? 'waiting' : 'idle'} mood={waiting ? 'acenando' : undefined} animated={false} /> : null}

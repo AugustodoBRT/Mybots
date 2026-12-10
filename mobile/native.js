@@ -37,6 +37,7 @@ export const shrinkImage = data => typeof native?.shrinkImage === 'function' ? n
 export const copyText = async value => { if (native) await native.copyText(String(value)); else await globalThis.navigator?.clipboard?.writeText(String(value)); };
 export const dictate = () => native.dictate();
 export const takeLaunchBot = () => native?.takeLaunchBot();
+export const takeLaunchIntent = () => typeof native?.takeLaunchIntent === 'function' ? native.takeLaunchIntent() : takeLaunchBot()?.then(botId => botId ? { botId } : null);
 export const onOpenBot = listener => native.addListener('onOpenBot', listener);
 // "Compartilhar → MyBots": what another app shared, and the bots offered as Direct Share targets.
 export const takeShare = () => native?.takeShare();

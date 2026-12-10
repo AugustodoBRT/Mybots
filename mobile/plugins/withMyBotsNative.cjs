@@ -73,11 +73,16 @@ module.exports = function withMyBotsNative(config) {
     if (!application.receiver.some(item => item.$['android:name'] === 'expo.modules.termuxbridge.AppUpdateReceiver')) {
       application.receiver.push({ $: { 'android:name': 'expo.modules.termuxbridge.AppUpdateReceiver', 'android:exported': 'false' } });
     }
-    // Home-screen widget with the bots' animated faces.
+    // Home-screen widget with the Chefe mascot, state and quick actions.
     if (!application.receiver.some(item => item.$['android:name'] === 'expo.modules.termuxbridge.MyBotsWidget')) {
       application.receiver.push({ $: { 'android:name': 'expo.modules.termuxbridge.MyBotsWidget', 'android:exported': 'false', 'android:label': '@string/mybots_widget_label' },
         'intent-filter': [{ action: [{ $: { 'android:name': 'android.appwidget.action.APPWIDGET_UPDATE' } }] }],
         'meta-data': [{ $: { 'android:name': 'android.appwidget.provider', 'android:resource': '@xml/mybots_widget_info' } }] });
+    }
+    // Quick actions on bot notifications: Aprovar, Recusar and direct reply.
+    if (!application.receiver.some(item => item.$['android:name'] === 'expo.modules.termuxbridge.NoticeActionReceiver')) {
+      application.receiver.push({ $: { 'android:name': 'expo.modules.termuxbridge.NoticeActionReceiver', 'android:exported': 'false' },
+        'intent-filter': [{ action: ['APPROVE', 'REJECT', 'REPLY'].map(name => ({ $: { 'android:name': 'com.mybots.app.NOTICE_' + name } })) }] });
     }
     // Parar and Assumir in the notice shown while a bot controls the phone.
     if (!application.receiver.some(item => item.$['android:name'] === 'expo.modules.termuxbridge.PhoneControlReceiver')) {

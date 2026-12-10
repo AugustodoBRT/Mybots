@@ -731,7 +731,7 @@ export function WidgetRow() {
   return <View style={[styles.modeOption, styles.rowOption]}>
     <View style={styles.rowIcon}><Icon name="bots" size={19} color={C.accent} /></View>
     <View style={{ flex: 1 }}><Text style={styles.optionLabel}>Widget na tela inicial</Text>
-      <Text style={styles.optionDetail}>{status?.placed ? `${status.placed > 1 ? status.placed + ' widgets' : 'Um widget'} na tela inicial, com seus bots ao vivo.` : 'Seus bots animados na tela inicial: quem trabalha, quem espera você e o próximo prazo.'}</Text>
+      <Text style={styles.optionDetail}>{status?.placed ? `${status.placed > 1 ? status.placed + ' widgets' : 'Um widget'} na tela inicial, com o seu Chefe.` : 'O seu Chefe na tela inicial, com o estado dele, conversa e voz a um toque.'}</Text>
       {note ? <Text style={[styles.optionDetail, { color: C.amber }]}>{note}</Text> : null}</View>
     {status?.canPin !== false ? <Pressable accessibilityRole="button" onPress={add} style={styles.stopButton}><Icon name="plus" size={13} color={C.accent} /><Text style={[styles.stopText, { color: C.accent }]}>{status?.placed ? 'Outro' : 'Adicionar'}</Text></Pressable> : null}
   </View>;
@@ -965,10 +965,17 @@ export const commandsFor = text => {
   const typed = fold(text);
   return COMMANDS.filter(item => [item.name, ...item.aliases].some(name => name.startsWith(typed)));
 };
-export function Composer({ value, setValue, onSend, onStop, canSend, placeholder, editable = true, inputRef, onAttach, attachDisabled, phone, call, onError, accessibilityLabel, bot }) {
+export function Composer({ value, setValue, onSend, onStop, canSend, placeholder, editable = true, inputRef, onAttach, attachDisabled, phone, call, onError, accessibilityLabel, bot, voiceTrigger = 0 }) {
   const [compact, setCompact] = useState(false);
   const dictation = useDictation({ phone, call, value, setValue, onSend, onError });
   const { voice } = dictation;
+  const lastVoiceTrigger = useRef(0);
+  useEffect(() => {
+    if (!voiceTrigger || voiceTrigger === lastVoiceTrigger.current) return;
+    if (!dictation.available || !editable || voice) return;
+    lastVoiceTrigger.current = voiceTrigger;
+    dictation.start();
+  }, [voiceTrigger, dictation.available, editable, Boolean(voice)]);
   const commands = voice ? [] : commandsFor(value || '');
   const complete = commands.length && !commands.some(item => [item.name, ...item.aliases].includes((value || '').toLowerCase()));
   const field = <TextInput ref={inputRef} accessibilityLabel={accessibilityLabel} value={value} onChangeText={setValue} editable={editable}

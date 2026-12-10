@@ -45,16 +45,16 @@ class MyBotsNativeModule : Module() {
     }
     Events("onSpeech", "onOpenBot", "onShare", "onUpdate", "onPasswordOffer", "onRuntimeTerminal")
 
-    // Tapping a bot notification opens MyBots on that bot; the app may be closed (launch intent) or running (new intent).
+    // Tapping a bot notification or widget opens MyBots on that bot; the app may be closed (launch intent) or running (new intent).
     OnActivityEntersForeground {
       appContext.reactContext?.let { BotNotifier.start(it.applicationContext); BotBrowser.start(it.applicationContext); WidgetSync.start(it.applicationContext) }
       appContext.currentActivity?.intent?.let { intent ->
-        intent.getStringExtra("mybotsBotId")?.takeIf { it.isNotEmpty() }?.let { launchBot = it; intent.removeExtra("mybotsBotId") }
+        captureLaunchIntent(intent)
         receiveShare(intent)
       }
     }
     OnNewIntent { intent ->
-      intent.getStringExtra("mybotsBotId")?.takeIf { it.isNotEmpty() }?.let { launchBot = it; sendEvent("onOpenBot", mapOf("botId" to it)) }
+      captureLaunchIntent(intent)?.let { payload -> sendEvent("onOpenBot", payload) }
       receiveShare(intent)
     }
     // Something shared from another app; the conversation shows it in the composer before anything is sent.
@@ -162,10 +162,15 @@ class MyBotsNativeModule : Module() {
       true
     }
     AsyncFunction("takeLaunchBot") {
-      appContext.currentActivity?.intent?.let { intent ->
-        intent.getStringExtra("mybotsBotId")?.takeIf { it.isNotEmpty() }?.let { launchBot = it; intent.removeExtra("mybotsBotId") }
-      }
+      captureLaunchIntent(appContext.currentActivity?.intent)
       val bot = launchBot; launchBot = null; bot
+    }
+    AsyncFunction("takeLaunchIntent") {
+      captureLaunchIntent(appContext.currentActivity?.intent)
+      val bot = launchBot; val action = launchAction; val noticeId = launchNoticeId
+      launchBot = null; launchAction = null; launchNoticeId = null
+      if (bot == null && action == null && noticeId == null) null
+      else mapOf("botId" to bot, "action" to action, "noticeId" to noticeId)
     }
 
     // When the app is open the supervisor hands notices over the WebSocket and the app shows them here.
@@ -709,6 +714,19 @@ class MyBotsNativeModule : Module() {
     @Volatile private var dictating = false
     private val spoken = StringBuilder()
     @Volatile private var launchBot: String? = null
+    @Volatile private var launchAction: String? = null
+    @Volatile private var launchNoticeId: String? = null
+    private fun captureLaunchIntent(intent: Intent?): Map<String, String?>? {
+      intent ?: return null
+      val bot = intent.getStringExtra("mybotsBotId")?.takeIf { it.isNotEmpty() }
+      val action = intent.getStringExtra("mybotsAction")?.takeIf { it.isNotEmpty() }
+      val noticeId = intent.getStringExtra("mybotsNoticeId")?.takeIf { it.isNotEmpty() }
+      if (bot == null && action == null && noticeId == null) return null
+      if (bot != null) { launchBot = bot; intent.removeExtra("mybotsBotId") }
+      if (action != null) { launchAction = action; intent.removeExtra("mybotsAction") }
+      if (noticeId != null) { launchNoticeId = noticeId; intent.removeExtra("mybotsNoticeId") }
+      return mapOf("botId" to bot, "action" to action, "noticeId" to noticeId)
+    }
     @Volatile private var sharing = false
     private const val PICK_FILE = 41_017
     private const val DICTATE = 41_018

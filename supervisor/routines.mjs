@@ -268,9 +268,9 @@ export class Routines {
     return current?.trigger?.type || routine.trigger.type;
   }
   mayNotify(routine) { return routine.notify !== false && (routine.evenQuiet || !this.quietUntil?.()); }
-  announce(routine, title, body, taskId) {
+  announce(routine, title, body, taskId, extra = {}) {
     if (!this.mayNotify(routine)) return;
-    Promise.resolve(this.notify({ title: clip(title, 80), body: clip(body, 500) }, { id: 'mybots-routine-' + routine.id, botId: routine.botId }))
+    Promise.resolve(this.notify({ title: clip(title, 80), body: clip(body, 500) }, { id: 'mybots-routine-' + routine.id, botId: routine.botId, ...(routine.evenQuiet ? { ignoreQuiet: true } : {}), ...extra }))
       .catch(error => this.db.record('routine_notify_failed', error.message, routine.botId, taskId));
   }
   skip(routine, reason, advance) {
@@ -412,6 +412,6 @@ export class Routines {
     }
     if (task.state === 'done' && this.all().some(item => item.pending && item.trigger.type === 'after')) setTimeout(() => this.tick(), 0);
     if (task.state === 'done') this.announce(routine, `${bot.name} · ${routine.title}`, reply.replace(/\s+/g, ' ') || 'Rotina concluída.', taskId);
-    else if (task.state !== 'cancelled') this.announce(routine, `Rotina falhou: ${routine.title}`, `${bot.name}: ${task.error || 'a execução não terminou.'}`, taskId);
+    else if (task.state !== 'cancelled') this.announce(routine, `Rotina falhou: ${routine.title}`, `${bot.name}: ${task.error || 'a execução não terminou.'}`, taskId, { kind: 'routine_failed' });
   }
 }

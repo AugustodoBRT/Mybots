@@ -1,0 +1,282 @@
+import { useEffect, useMemo, useState } from 'react';
+import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { desktop } from '../desktop';
+import { C, F, Icon, themed } from '../theme';
+import { Avatar } from '../components/shared';
+import { Card, Note, Page, RoundButton, TopBar } from '../components/kit';
+
+const s = themed(() => ({
+  screen: { flex: 1, backgroundColor: C.bg },
+  filters: { flexDirection: 'row', gap: 8, paddingBottom: 12 },
+  chip: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 36, paddingHorizontal: 14, borderRadius: 18, backgroundColor: C.surface2 },
+  chipOn: { backgroundColor: C.accent },
+  chipText: { color: C.text, fontFamily: F.s, fontSize: 13.5 },
+  chipTextOn: { color: C.accentInk },
+  chipCount: { minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 5, alignItems: 'center', justifyContent: 'center', backgroundColor: C.accent + '26' },
+  chipCountOn: { backgroundColor: C.accentInk + '22' },
+  chipCountText: { color: C.accent, fontFamily: F.b, fontSize: 11 },
+  chipCountTextOn: { color: C.accentInk },
+  card: { backgroundColor: C.surface, borderRadius: 22, padding: 14, marginBottom: 10 },
+  row: { flexDirection: 'row', alignItems: 'flex-start', gap: 11 },
+  metaRow: { flexDirection: 'row', alignItems: 'center', gap: 7 },
+  title: { flex: 1, color: C.text, fontFamily: F.b, fontSize: 14, lineHeight: 19 },
+  dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: C.accent },
+  body: { color: C.text2, fontFamily: F.m, fontSize: 13.5, lineHeight: 19, marginTop: 2 },
+  status: { color: C.muted, fontFamily: F.m, fontSize: 12, marginTop: 4 },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingTop: 10 },
+  pill: { minHeight: 34, borderRadius: 17, paddingHorizontal: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: C.surface2 },
+  pillPrimary: { backgroundColor: C.accent },
+  pillText: { color: C.text, fontFamily: F.s, fontSize: 13 },
+  pillPrimaryText: { color: C.accentInk },
+  replyRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingTop: 10 },
+  replyInput: { flex: 1, minHeight: 38, borderRadius: 19, paddingHorizontal: 14, backgroundColor: C.surface2, color: C.text, fontFamily: F.m, fontSize: 13.5 },
+  empty: { paddingVertical: 28, alignItems: 'center', gap: 8 }
+}));
+
+export function noticeTimeLabel(iso, now = Date.now()) {
+  if (!iso) return '';
+  const ts = Date.parse(iso);
+  if (!Number.isFinite(ts)) return '';
+  const diff = Math.max(0, now - ts);
+  if (diff < 60_000) return 'agora';
+  if (diff < 3_600_000) return `há ${Math.floor(diff / 60_000)} min`;
+  const nowDate = new Date(now);
+  const date = new Date(ts);
+  if (date.toDateString() === nowDate.toDateString()) return `há ${Math.floor(diff / 3_600_000)} h`;
+  const yesterday = new Date(now - 86_400_000);
+  if (date.toDateString() === yesterday.toDateString()) return 'ontem';
+  return date.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
+}
+
+export function filterNotices(items = [], botId = null) {
+  if (!botId) return items;
+  return items.filter(item => item.botId === botId);
+}
+
+/**
+ * Histórico de notificações (maquete 25): mostra o que cada bot avisou,
+ * com filtro por bot, marcar como lido e ações rápidas (Aprovar/Recusar/Responder/Abrir).
+ */
+export function NotificationsScreen({ data = {}, call, version = 0, onBack, onOpenBot, onRespond, initialItems = null, initialFilter = null }) {
+  const [items, setItems] = useState(() => initialItems || []);
+  const [loading, setLoading] = useState(!initialItems && Boolean(call));
+  const [filter, setFilter] = useState(initialFilter);
+  const [busyId, setBusyId] = useState(null);
+  const [replyOpen, setReplyOpen] = useState(null);
+  const [replyText, setReplyText] = useState('');
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (!call) return undefined;
+    let alive = true;
+    call('notices.list', { limit: 150 })
+      .then(result => { if (alive && Array.isArray(result?.items)) setItems(result.items); })
+      .catch(failure => { if (alive) setError(failure?.message || 'Não consegui carregar as notificações.'); })
+      .finally(() => { if (alive) setLoading(false); });
+    return () => { alive = false; };
+  }, [call, version]);
+
+  const bots = data?.bots || [];
+  const botOf = item => bots.find(bot => bot.id === item.botId) || {
+    id: item.botId,
+    name: item.botName || 'MyBots',
+    face: item.mascot?.color ? { color: '#' + item.mascot.color } : undefined
+  };
+
+  const botFilters = useMemo(() => {
+    const map = new Map();
+    for (const item of items) {
+      if (!item.botId) continue;
+      const entry = map.get(item.botId) || { id: item.botId, name: botOf(item).name, unread: 0, total: 0 };
+      entry.total++;
+      if (!item.readAt) entry.unread++;
+      map.set(item.botId, entry);
+    }
+    return [...map.values()];
+  }, [items, bots]);
+
+  const shown = useMemo(() => filterNotices(items, filter), [items, filter]);
+  const unreadTotal = useMemo(() => items.filter(item => !item.readAt).length, [items]);
+  const unreadShown = useMemo(() => shown.filter(item => !item.readAt).length, [shown]);
+
+  const markReadLocal = ids => {
+    const stamp = new Date().toISOString();
+    const set = new Set(ids);
+    setItems(old => old.map(item => (set.has(item.id) && !item.readAt ? { ...item, readAt: stamp } : item)));
+  };
+
+  const markOne = async id => {
+    setError('');
+    markReadLocal([id]);
+    if (call) {
+      try { await call('notices.read', { id }); }
+      catch (failure) { setError(failure?.message || 'Não consegui marcar como lida.'); }
+    }
+  };
+
+  const markAll = async () => {
+    setError('');
+    const targetIds = shown.filter(item => !item.readAt).map(item => item.id);
+    if (!targetIds.length) return;
+    markReadLocal(targetIds);
+    if (call) {
+      try { await call('notices.read', filter ? { botId: filter } : { all: true }); }
+      catch (failure) { setError(failure?.message || 'Não consegui marcar tudo como lido.'); }
+    }
+  };
+
+  const openNotice = async item => {
+    if (!item.readAt) await markOne(item.id);
+    if (item.botId && onOpenBot) onOpenBot(item.botId);
+  };
+
+  const answerApproval = async (item, approved) => {
+    setBusyId(item.id);
+    setError('');
+    try {
+      if (onRespond) {
+        await onRespond({ id: item.approvalId, actionHash: item.actionHash, botId: item.botId }, approved);
+      } else if (call) {
+        await call('approval.respond', { approvalId: item.approvalId, actionHash: item.actionHash, approved, always: false });
+      }
+      setItems(old => old.map(entry => entry.id === item.id ? { ...entry, approvalState: approved ? 'consumed' : 'denied', readAt: entry.readAt || new Date().toISOString() } : entry));
+    } catch (failure) {
+      setError(failure?.message || 'Não consegui responder agora.');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const sendReply = async item => {
+    const clean = replyText.trim();
+    if (!clean || !item.botId) return;
+    setBusyId(item.id);
+    setError('');
+    try {
+      if (call) {
+        const requestId = globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(16).slice(2, 10)}`;
+        await call('chat.send', { botId: item.botId, requestId, text: clean });
+      }
+      setReplyOpen(null);
+      setReplyText('');
+      await markOne(item.id);
+    } catch (failure) {
+      setError(failure?.message || 'Não consegui enviar a resposta.');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const activeFilterName = botFilters.find(entry => entry.id === filter)?.name;
+
+  return <View style={s.screen}>
+    <TopBar
+      title="Notificações"
+      sub={unreadTotal ? `${unreadTotal} ${unreadTotal === 1 ? 'não lida' : 'não lidas'}` : 'Tudo lido'}
+      left={desktop ? null : <RoundButton icon="back" label="Voltar" onPress={onBack} />}
+      right={unreadShown ? <RoundButton icon="check" label="Marcar tudo como lido" onPress={markAll} /> : null}
+    />
+    <Page tabs={false}>
+      {botFilters.length ? <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.filters}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Filtrar por todos os bots" accessibilityState={{ selected: !filter }}
+          onPress={() => setFilter(null)} style={[s.chip, !filter && s.chipOn]}>
+          <Text style={[s.chipText, !filter && s.chipTextOn]}>Todos</Text>
+          {unreadTotal ? <View style={[s.chipCount, !filter && s.chipCountOn]}>
+            <Text style={[s.chipCountText, !filter && s.chipCountTextOn]}>{unreadTotal}</Text>
+          </View> : null}
+        </Pressable>
+        {botFilters.map(entry => {
+          const on = filter === entry.id;
+          return <Pressable key={entry.id} accessibilityRole="button" accessibilityLabel={`Filtrar por ${entry.name}`} accessibilityState={{ selected: on }}
+            onPress={() => setFilter(on ? null : entry.id)} style={[s.chip, on && s.chipOn]}>
+            <Text style={[s.chipText, on && s.chipTextOn]}>{entry.name}</Text>
+            {entry.unread ? <View style={[s.chipCount, on && s.chipCountOn]}>
+              <Text style={[s.chipCountText, on && s.chipCountTextOn]}>{entry.unread}</Text>
+            </View> : null}
+          </Pressable>;
+        })}
+      </ScrollView> : null}
+
+      {error ? <Note style={{ color: C.red, textAlign: 'left', paddingHorizontal: 4 }}>{error}</Note> : null}
+
+      {loading ? <Note>Carregando notificações…</Note> : shown.length ? shown.map(item => {
+        const bot = botOf(item);
+        const pendingApproval = Boolean(item.approvalId && item.actionHash && item.approvalState === 'pending');
+        const unread = !item.readAt;
+        const when = noticeTimeLabel(item.createdAt);
+        const header = when ? `${item.title || bot.name} · ${when}` : (item.title || bot.name);
+        const approvalInfo = item.approvalId ? (
+          pendingApproval ? (item.expiresLabel || 'Aguardando sua aprovação')
+            : item.approvalState === 'consumed' ? 'Aprovada'
+              : item.approvalState === 'denied' ? 'Recusada'
+                : 'Expirada'
+        ) : null;
+        return <View key={item.id} style={s.card}>
+          <View style={s.row}>
+            <Avatar bot={bot} size={38} animated={false} state={pendingApproval ? 'waiting' : 'idle'} />
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <View style={s.metaRow}>
+                <Text style={s.title} numberOfLines={2}>{header}</Text>
+                {unread ? <View accessibilityLabel="Não lida" style={s.dot} /> : null}
+              </View>
+              {item.text ? <Text style={s.body}>{item.text}</Text> : null}
+              {approvalInfo ? <Text style={[s.status, pendingApproval && { color: C.amber }]}>{approvalInfo}</Text> : null}
+              {item.silent && !approvalInfo ? <Text style={s.status}>Chegou no silêncio</Text> : null}
+            </View>
+          </View>
+
+          {replyOpen === item.id ? <View style={s.replyRow}>
+            <TextInput
+              accessibilityLabel={`Responder para ${bot.name}`}
+              value={replyText}
+              onChangeText={setReplyText}
+              placeholder={`Responder para ${bot.name}…`}
+              placeholderTextColor={C.faint}
+              editable={busyId !== item.id}
+              onSubmitEditing={() => sendReply(item)}
+              style={s.replyInput}
+            />
+            <Pressable accessibilityRole="button" accessibilityLabel="Enviar resposta" disabled={busyId === item.id || !replyText.trim()}
+              onPress={() => sendReply(item)} style={[s.pill, s.pillPrimary, (!replyText.trim() || busyId === item.id) && { opacity: 0.45 }]}>
+              <Text style={[s.pillText, s.pillPrimaryText]}>Enviar</Text>
+            </Pressable>
+            <Pressable accessibilityRole="button" accessibilityLabel="Cancelar resposta" onPress={() => { setReplyOpen(null); setReplyText(''); }} style={s.pill}>
+              <Text style={s.pillText}>Cancelar</Text>
+            </Pressable>
+          </View> : <View style={s.actions}>
+            {pendingApproval ? <>
+              <Pressable accessibilityRole="button" accessibilityLabel={`Aprovar ${item.title || bot.name}`} disabled={busyId === item.id}
+                onPress={() => answerApproval(item, true)} style={[s.pill, s.pillPrimary, busyId === item.id && { opacity: 0.5 }]}>
+                <Text style={[s.pillText, s.pillPrimaryText]}>Aprovar</Text>
+              </Pressable>
+              <Pressable accessibilityRole="button" accessibilityLabel={`Recusar ${item.title || bot.name}`} disabled={busyId === item.id}
+                onPress={() => answerApproval(item, false)} style={[s.pill, busyId === item.id && { opacity: 0.5 }]}>
+                <Text style={s.pillText}>Recusar</Text>
+              </Pressable>
+            </> : null}
+            {!pendingApproval && item.canReply && item.botId ? <Pressable accessibilityRole="button" accessibilityLabel={`Responder ${bot.name}`}
+              onPress={() => { setReplyOpen(item.id); setReplyText(''); }} style={s.pill}>
+              <Text style={s.pillText}>Responder</Text>
+            </Pressable> : null}
+            {item.botId && onOpenBot ? <Pressable accessibilityRole="button" accessibilityLabel={`Abrir ${bot.name}`}
+              onPress={() => openNotice(item)} style={s.pill}>
+              <Text style={s.pillText}>Abrir</Text>
+            </Pressable> : null}
+            {unread ? <Pressable accessibilityRole="button" accessibilityLabel={`Marcar aviso de ${bot.name} como lido`}
+              onPress={() => markOne(item.id)} style={s.pill}>
+              <Text style={s.pillText}>Marcar como lida</Text>
+            </Pressable> : null}
+          </View>}
+        </View>;
+      }) : <Card style={s.empty}>
+        <Icon name="bell" size={28} color={C.muted} />
+        <Text style={[s.title, { textAlign: 'center', flex: 0 }]}>
+          {activeFilterName ? `Nenhum aviso de ${activeFilterName}` : 'Nenhum aviso por enquanto'}
+        </Text>
+        <Note style={{ paddingVertical: 0 }}>
+          Quando um bot pedir sua aprovação, terminar uma rotina ou mandar um lembrete, o histórico aparece aqui.
+        </Note>
+      </Card>}
+    </Page>
+  </View>;
+}

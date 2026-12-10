@@ -263,7 +263,7 @@ export class Initiative {
     if (!said || !chief) return;
     this.db.record(kind === 'morning' ? 'initiative_morning' : kind === 'diary' ? 'initiative_diary' : 'initiative_round', clip(said, 300), chief.id, taskId);
     this.changed('activity.new');
-    try { await this.notify({ title: clip(`${chief.name} · ${TITLES[kind]}`, 80), body: clip(said, 500) }, { id: 'mybots-initiative-' + kind, botId: chief.id }); }
+    try { await this.notify({ title: clip(`${chief.name} · ${TITLES[kind]}`, 80), body: clip(said, 500) }, { id: 'mybots-initiative-' + kind, botId: chief.id, ...(kind === 'morning' ? { ignoreQuiet: true } : {}) }); }
     catch (error) { this.db.record('initiative_notify_failed', error.message, chief.id, taskId); }
   }
 }

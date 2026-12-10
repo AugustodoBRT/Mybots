@@ -557,7 +557,7 @@ export class Tools {
         if (!this.device) throw new Error('As capacidades do celular não estão disponíveis.');
         result = await this.device[DEVICE_CALLS[tool]](args);
       } else {
-        result = await this.notify(args, { id: 'mybots-' + run.taskId, botId: run.botId, botName: bot.name });
+        result = await this.notify(args, { id: 'mybots-' + run.taskId, botId: run.botId, botName: bot.name, source: 'notify_user' });
         if (tool === 'notify.user' && result?.notified) run.noticeDelivery = true;
       }
       this.db.record('tool_done', label + ': concluído.', run.botId, run.taskId); this.changed('activity.new'); return result;
@@ -1164,7 +1164,7 @@ export class Tools {
       this.waiting.set(id, { run, tool, hash, scope, key, timer, resolve });
       this.changed('approval.request', { approvalId: id });
       const summary = approvalNoticeText(body);
-      if (noticeable(tool, summary, args)) this.approvalNotice?.show({ approvalId: id, actionHash: hash, botId: run.botId, title: text.title, summary });
+      if (noticeable(tool, summary, args)) this.approvalNotice?.show({ approvalId: id, actionHash: hash, botId: run.botId, title: text.title, summary, expiresAt, canAlways: Boolean(scope) });
     });
   }
   settleApproval(row, state, reason = '', always = false) {

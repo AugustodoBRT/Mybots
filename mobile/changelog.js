@@ -2,6 +2,11 @@
 // ainda não viu. A primeira entrada precisa ser a versão do app (versionName): um teste confere a cada entrega.
 // kind: 'novo' (algo que não existia), 'melhoria' (algo que ficou melhor) ou 'correcao' (algo que estava errado).
 export const CHANGELOG = [
+  { version: '0.94.44', date: '2026-12-10', items: [
+    ['melhoria', 'A conversa com o Chefe continua de onde parou: abrir o app mostra a última mensagem, com os dias separados, e rolar para cima traz as anteriores. Acabou a tela vazia a cada visita.'],
+    ['melhoria', 'A tela de início não tem mais o mapa de bolinhas, que deixava o app lento. Quando ainda não há conversa, aparecem o bichinho, a saudação e sugestões: tocar numa deixa o pedido escrito para você enviar.'],
+    ['novo', 'Resetar o MyBots, em Ajustes → Dados e backup: apaga bots, conversas, salas, rotinas, metas, memória e arquivos no celular e no computador pareado, e mantém as contas, os conectores, o pareamento, as senhas e a carteira. O app salva um backup antes e pede que você digite RESETAR.']
+  ] },
   { version: '0.94.43', date: '2026-12-10', items: [
     ['novo', 'Metas: crie uma meta por área (saúde, finanças, carreira…) e acompanhe o que aconteceu, o próximo passo e a próxima data. O Chefe atualiza a situação quando encontra novidade na ronda ou no diário.'],
     ['novo', 'Ideias: sugestões feitas a partir do que o app já sabe (prazos perto, uma rotina que ajudaria, uma conta sem uso) e um catálogo do que os bots sabem fazer. Tocar numa ideia deixa o pedido escrito na conversa do Chefe para você revisar e enviar.'],

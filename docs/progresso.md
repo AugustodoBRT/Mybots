@@ -2598,3 +2598,11 @@ Pedido: segurar APK/release e corrigir telas vazias ao enviar ao Chefe, saltos n
 - PC: CI `https://github.com/AugustodoBRT/Mybots/actions/runs/48645643136` (commit `d71944a`), Linux, Windows e Mac com `success`, publicado em `pc-latest` (`latest-linux.yml` na 0.94.43).
 - iPhone: `scripts/publish-pwa.sh` publicado (HTTP 200).
 - A 0.94.42 (v234) não teve Release própria: o primeiro APK dela parou na conferência do certificado (o `apksigner` do CI escreve "V2 Signer:", corrigido no workflow) e a 0.94.43 já a inclui.
+
+## 10/12/2026 — 0.94.44 (v236): rodada 1 do plano Muse/Duet
+
+Plano em `docs/planos/paridade-muse-duet.md`. Rodada 1 com os dois agentes no PC, cada um na sua branch, juntadas em `agentes/r1-juncao`:
+- Antigravity (`agentes/r1-agy-conversa`): conversa contínua do Chefe (abre na última mensagem, dias, mensagens anteriores ao rolar), sem sessão nova por visita nem "Continuar"/"Ver sessões"; o início sem mensagens perdeu o mapa de bolinhas (`GraphCanvas`, `notes.graph`) e ganhou bichinho, saudação e 4 sugestões que escrevem o pedido. Medido no web: com 80 mensagens, a última mensagem aparece em 172 ms (antes 1758 ms, passando pelo início e pelo "Continuar").
+- Codex (`agentes/r1-codex-reset`): `app.reset` (só pela tela, com `RESETAR`; fora do MCP e das ferramentas), backup antes, para turnos, trabalhos e habilidades, apaga numa transação e marca a geração do reset em `metadata`, que a sincronização leva ao outro aparelho (o atrasado faz backup e reseta antes de trocar dados). Mantém logins, Google, conectores, pareamento, cofre, carteira, nome, tema e limites.
+- Junção: o reset ainda zerava `visitStarted`, que a conversa contínua removeu (corrigido). `npm test`: 638 testes, 637 passam, 1 pulado. Capturas da janela do PC conferidas (início, conversa reaberta, folha do reset).
+- Falta conferir num celular e no PC de verdade: a parte Kotlin do reset compila só no build do APK.

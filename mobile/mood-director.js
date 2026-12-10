@@ -12,7 +12,7 @@ function feed() {
   let changed = false;
   for (const bot of data.bots) {
     if (bot.deletedAt) continue;
-    const asleep = data.presence?.[bot.id]?.online === false, waiting = Boolean(data.approvals?.some(item => item.botId === bot.id)), working = Boolean(data.active?.includes(bot.id)) && !asleep;
+    const asleep = data.presence?.[bot.id]?.online === false, waiting = Boolean(data.approvals?.some(item => item.botId === bot.id) || data.decisions?.some(item => item.botId === bot.id || item.bot === bot.name)), working = Boolean(data.active?.includes(bot.id)) && !asleep;
     let draft = drafts?.[bot.id]?.length || 0; for (const key in drafts || {}) if (key.endsWith(':' + bot.id)) draft = Math.max(draft, drafts[key].length);
     const last = bot.lastMessage ? { id: bot.lastMessage.id, role: bot.lastMessage.role, status: bot.lastMessage.status, origin: bot.lastMessage.origin } : null;
     const before = director.moodOf(bot.id); if (director.observe(bot.id, { working, waiting, asleep, draft, last }) !== before) changed = true;

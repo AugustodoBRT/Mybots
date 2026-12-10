@@ -41,7 +41,7 @@ export function ActivityColumns({ data, call, reload, cancelTask, completeItem }
       {!approvals.length && !open.length ? <Text style={s.empty}>Nenhuma decisão nem prazo por perto.</Text> : null}
       <View style={s.head}><Text style={s.title}>Em andamento</Text><Text style={s.count}>{running.length}</Text></View>
       {running.map(task => <View key={task.id} style={s.task}>
-        <Avatar bot={bots.find(item => item.id === task.bot_id) || { name: 'Bot' }} size={36} state={task.state === 'waiting_approval' ? 'waiting' : 'working'} />
+        <Avatar bot={bots.find(item => item.id === task.bot_id) || { name: 'Bot' }} size={36} state={task.state === 'waiting_approval' ? 'waiting' : 'working'} animated={false} />
         <View style={{ flex: 1 }}><Text style={s.who}>{name(task.bot_id) || 'Bot'}</Text><Text style={s.what}>{({ queued: 'Na fila', running: 'Respondendo', waiting_approval: 'Aguardando decisão' })[task.state]}</Text></View>
         <Pressable accessibilityRole="button" onPress={() => cancelTask(task.id)} style={styles.stopButton}><Icon name="stop" size={13} color={C.muted} /><Text style={styles.stopText}>Parar</Text></Pressable>
       </View>)}

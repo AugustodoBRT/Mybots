@@ -1,6 +1,7 @@
 import { memoryMenu, useConversationMemory } from '../state/conversation-memory';
 import { ChiefStatus, DelegationCards } from '../components/ChiefTeam';
 import { ChiefHero } from '../components/ChiefHero';
+import { botStateInfo } from '../mascot-state';
 import { openedLine } from '../state/sessions';
 import { KeyboardArea } from '../keyboard';
 import { useMemo } from 'react';
@@ -145,9 +146,11 @@ export function ChatView({ onNewRoutine, memoryVersion, nav, connectionBusy, onM
   // The latest tool step of the running task, so the person sees what the bot is doing right now.
   const running = data.tasks?.find(task => task.bot_id === bot.id && ['queued', 'running', 'waiting_approval'].includes(task.state));
   const step = running && data.activity?.find(item => item.task_id === running.id && /^tool_|^approval_/.test(item.kind));
-  const waiting = data.approvals?.some(item => item.botId === bot.id);
+  const waiting = Boolean(data.approvals?.some(item => item.botId === bot.id) || data.decisions?.some(item => item.botId === bot.id || item.bot === bot.name));
   const asleep = offline(data, bot.id);
   const working = data.active?.includes(bot.id) && !asleep;
+  const mascotStatus = botStateInfo(bot, data, { stepDetail: running?.step || step?.detail });
+  const mascotTone = { amber: C.amber, accent: C.accent, good: C.good, muted: C.muted }[mascotStatus.toneKey] || C.muted;
   const trail = useStepTrail(running?.id, running?.step || step?.detail);
   // "Editar" on a question, or a message written while one waits ("Ou diga o que mudar"): the action is refused and the words go to the bot.
   const pendingHere = (data.approvals || []).filter(item => item.botId === bot.id);
@@ -174,17 +177,18 @@ export function ChatView({ onNewRoutine, memoryVersion, nav, connectionBusy, onM
   const toggleBrowser = () => assumed ? setBrowserKey(key => key + 1) : setBrowserOpen(value => !value);
   return <View style={styles.chatScreen} onLayout={event => setWidth(event.nativeEvent.layout.width)}>
     {!desktop ? <ChatTop bot={bot} faceless={showHero || (!bot.isChief && !bot.messageCount && !rows.length)} onProfile={onProfile} onBack={onBack} nav={bot.isChief ? nav : null}
-      avatarState={waiting ? 'waiting' : asleep ? 'sleeping' : working ? 'working' : 'idle'}
-      state={waiting ? 'esperando você' : working ? 'trabalhando' : asleep ? 'offline' : limit ? 'pausado' : remote ? 'no computador' : ''} stateColor={waiting ? C.amber : working ? C.accent : C.muted}
+      avatarState={mascotStatus.state}
+      state={mascotStatus.chatLabel || (limit ? 'pausado' : remote ? 'no computador' : '')} stateColor={mascotTone}
       modelsOpen={showModels && !working} onModels={() => setShowModels(value => !value)}
       browser={browsing ? { open: browserOpen || assumed, onPress: toggleBrowser } : null} />
     : <View style={styles.chatHeader}>
       {onBack ? <IconButton icon="back" label="Voltar ao início" onPress={onBack} size={40} /> : null}
-      <Pressable accessibilityRole="button" accessibilityLabel={`Abrir perfil de ${bot.name}`} onPress={onProfile}><Avatar bot={bot} size={desktop ? 32 : 44} state={waiting ? 'waiting' : asleep ? 'sleeping' : working ? 'working' : 'idle'} /></Pressable>
+      <Pressable accessibilityRole="button" accessibilityLabel={`Abrir perfil de ${bot.name}`} onPress={onProfile}><Avatar bot={bot} size={desktop ? 32 : 44} state={mascotStatus.state} animated={false} /></Pressable>
       <View style={styles.chatTitleCopy}>
         <Text style={styles.chatTitle} numberOfLines={1}>{bot.name}</Text>
         {waiting ? <Text style={[styles.chatSubtitle, { color: C.amber }]}>Esperando sua decisão</Text>
-          : working ? <View style={styles.botWorking}><Text style={[styles.chatSubtitle, { color: hue }]}>Trabalhando</Text><Dots color={hue} /></View>
+          : working ? <View style={styles.botWorking}><Text style={[styles.chatSubtitle, { color: hue }]} numberOfLines={1}>{mascotStatus.headline}</Text><Dots color={hue} /></View>
+          : mascotStatus.state === 'sleeping' && !asleep ? <Text style={styles.chatSubtitle} numberOfLines={1}>{mascotStatus.headline}</Text>
           : <Pressable accessibilityRole="button" accessibilityLabel="Alterar modelo e raciocínio" onPress={() => setShowModels(value => !value)} style={styles.modelToggle}>
             <Text style={styles.chatSubtitle} numberOfLines={1}>{asleep ? `Offline · ${seenText(data.presence[bot.id], true)}` : `${bot.home === 'any' && data.presence?.[bot.id]?.where === 'pc' ? 'No computador · ' : ''}${findModel(data.models || [], selection)?.displayName || 'Escolha o modelo'} · ${EFFORT_NAMES[selection?.reasoningEffort] || 'Padrão'}`}</Text><Icon name="down" size={13} color={C.muted} /></Pressable>}
       </View>
@@ -204,7 +208,12 @@ export function ChatView({ onNewRoutine, memoryVersion, nav, connectionBusy, onM
       onEndReached={more ? () => onEarlier().catch(() => {}) : undefined} onEndReachedThreshold={0.25}
       ListFooterComponent={more ? <EarlierButton onPress={onEarlier} /> : null}
       ListEmptyComponent={<View>
-      {!bot.messageCount && !bot.isChief && <View style={styles.chatEmpty}><Avatar bot={bot} size={96} state={asleep ? 'sleeping' : 'idle'} /><Text style={styles.chatEmptyTitle}>Diga oi para {bot.name}.</Text>
+      {!bot.messageCount && !bot.isChief && <View style={styles.chatEmpty}><Avatar bot={bot} size={96} state={mascotStatus.state} animated />
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 4, borderRadius: 14, backgroundColor: C.surface }}>
+          <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: mascotTone }} />
+          <Text style={{ color: mascotStatus.state === 'idle' ? C.muted : mascotTone, fontFamily: F.s, fontSize: 12.5 }}>{mascotStatus.headline}</Text>
+        </View>
+        <Text style={styles.chatEmptyTitle}>Diga oi para {bot.name}.</Text>
         <Text style={styles.chatEmptyText}>Conte o que você precisa. Em Perfil você vê e muda o que este bot pode fazer.</Text>
         {['Oi! Vamos nos conhecer?', 'O que você consegue fazer por mim?'].map(text => <Pressable key={text} accessibilityRole="button" disabled={busy} onPress={() => onSend(text)} style={({ pressed }) => [styles.greetingButton, pressed && styles.pressed]}><Text style={styles.greetingText}>{text}</Text><Icon name="send" size={15} color={C.accent} /></Pressable>)}
       </View>}
@@ -241,7 +250,7 @@ export function ChatView({ onNewRoutine, memoryVersion, nav, connectionBusy, onM
       </View>}
       </View>} />
     {/* The start screen fades away under the first message instead of being cut. */}
-    {bot.isChief ? <FadePresence show={showHero} style={FILL}><ChiefHero bot={bot} state={waiting ? 'waiting' : asleep ? 'sleeping' : working ? 'working' : 'idle'} onPick={prompt => { setDraft(prompt); input.current?.focus?.(); }} /></FadePresence> : null}
+    {bot.isChief ? <FadePresence show={showHero} style={FILL}><ChiefHero bot={bot} state={mascotStatus.state} active={showHero} onPick={prompt => { setDraft(prompt); input.current?.focus?.(); }} /></FadePresence> : null}
     {desktop ? (away ? <ToEndButton onPress={toEnd} /> : null) : <FadePresence show={away} style={FILL}><ToEndButton onPress={toEnd} count={newBelow} /></FadePresence>}
     </View>
     {dragging ? <View pointerEvents="none" style={styles.dropOverlay}><View style={styles.dropBox}><Icon name="plus" size={28} color={C.accent} /><Text style={styles.dropText}>Solte para anexar à mensagem</Text></View></View> : null}

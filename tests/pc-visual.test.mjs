@@ -149,6 +149,8 @@ function loadWithTheme(themeName = 'dark', data = {}) {
       '../lib/mimo.mjs': { botColor: () => '#34c9a8', moodFor: () => 'normal', FACE_COLORS: [['#34c9a8', 'Verde']] },
       ...extraDeps
     };
+    const mascotStateMod = file === 'components/DesktopBotPanel.js' || file === 'components/DesktopShell.js' ? load('mascot-state.js') : null;
+    if (mascotStateMod) deps['../mascot-state'] = mascotStateMod;
     const kitMod = file !== 'components/kit.js' ? load('components/kit.js') : null;
     if (kitMod) deps['./kit'] = kitMod;
     const panelMod = file === 'components/DesktopShell.js' ? load('components/DesktopBotPanel.js') : null;

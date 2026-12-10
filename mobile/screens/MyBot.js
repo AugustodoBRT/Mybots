@@ -3,7 +3,8 @@ import { View, Text } from 'react-native';
 import { StyleSheetView, DiarySheet } from '../components/MindSheets';
 import { useStore } from '../state/useStore';
 import { selectHome } from '../state/store';
-import { Avatar, offline } from '../components/shared';
+import { Avatar } from '../components/shared';
+import { botStateInfo } from '../mascot-state';
 import { TopBar, RoundButton, Group, Pill, Note, Page } from '../components/kit';
 import { C, F, themed } from '../theme';
 import { claudeName } from '../components/shared';
@@ -34,14 +35,14 @@ export function MyBotScreen({ onStyleSave, loadDiary, onMenu, menuDot, onProfile
     {onCreateChief ? <Pill icon="plus" title="Criar o meu bot" onPress={onCreateChief} disabled={!data.models?.length} style={{ marginTop: 12 }} /> : null}
   </Page></View>;
   const days = Math.max(1, Math.round((Date.now() - Date.parse(chief.createdAt || Date.now())) / 86400000));
-  const state = offline(data, chief.id) ? 'dormindo' : data.active?.includes(chief.id) ? 'trabalhando' : 'conectado';
+  const status = botStateInfo(chief, data);
   const routines = (data.routines || []).filter(item => item.botId === chief.id && item.enabled).length;
   const others = bots.filter(bot => !bot.isChief).length;
   return <View style={{ flex: 1, backgroundColor: C.bg }}>{top}<Page>
     <View style={s.hero}>
-      <Avatar bot={chief} size={190} state={data.active?.includes(chief.id) ? 'working' : offline(data, chief.id) ? 'sleeping' : 'idle'} />
+      <Avatar bot={chief} size={190} state={status.state} animated />
       <Text style={s.name}>{chief.name}</Text>
-      <Text style={s.since}>com você há {days} {days > 1 ? 'dias' : 'dia'} · {state}</Text>
+      <Text style={s.since}>com você há {days} {days > 1 ? 'dias' : 'dia'} · {status.label}</Text>
     </View>
     <Group rows={[
       { icon: 'face', title: 'Perfil e visual', sub: 'Nome, cor e o que ele faz', onPress: () => onProfile(chief) },

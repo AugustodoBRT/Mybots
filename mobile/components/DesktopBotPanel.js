@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { View, Text, Pressable, ScrollView } from 'react-native';
 import { C, F, Icon, themed } from '../theme';
-import { Avatar, ApprovalCard, IconButton, RoomFaces, findModel, offline, shortTime } from './shared';
+import { Avatar, ApprovalCard, IconButton, RoomFaces, findModel, shortTime } from './shared';
+import { botStateInfo } from '../mascot-state';
 import { DecisionCard } from './Message';
 import { Card, Note, Pill } from './kit';
 
@@ -50,17 +51,9 @@ const TASK_WORDS = { queued: 'na fila', running: 'trabalhando', waiting_approval
 
 /** Written status of a bot for the desktop right panel: trabalhando, esperando você, conectado (or dormindo). */
 export function botPanelStatus(bot, data) {
-  if (!bot) return { state: 'idle', label: 'conectado', tone: C.good };
-  const waiting = Boolean(
-    data?.approvals?.some(item => item.botId === bot.id) ||
-    data?.decisions?.some(item => item.botId === bot.id || item.bot === bot.name)
-  );
-  const working = Boolean(data?.active?.includes(bot.id));
-  const asleep = offline(data, bot.id);
-  if (waiting) return { state: 'waiting', label: 'esperando você', tone: C.amber };
-  if (asleep) return { state: 'sleeping', label: working ? 'esperando o computador' : 'dormindo', tone: C.muted };
-  if (working) return { state: 'working', label: 'trabalhando', tone: C.accent };
-  return { state: 'idle', label: 'conectado', tone: C.good };
+  const info = botStateInfo(bot, data);
+  const tones = { amber: C.amber, accent: C.accent, good: C.good, muted: C.muted };
+  return { state: info.state, label: info.label, tone: tones[info.toneKey] || C.muted };
 }
 
 function dayLabel(iso) {
@@ -162,7 +155,7 @@ export function DesktopBotPanel({ bot, room, data, call, onClose, onProfile, onB
 
     <View style={s.hero}>
       {bot
-        ? <Avatar bot={bot} size={84} state={status.state} animated={status.state !== 'sleeping'} />
+        ? <Avatar bot={bot} size={100} state={status.state} animated />
         : <RoomFaces bots={members} size={44} />}
       <View style={s.nameRow}>
         <Text style={s.name} numberOfLines={1}>{bot ? bot.name : room.name}</Text>
@@ -170,7 +163,7 @@ export function DesktopBotPanel({ bot, room, data, call, onClose, onProfile, onB
       </View>
       <View style={s.statusRow}>
         <View style={[s.statusDot, { backgroundColor: status.tone }]} />
-        <Text style={[s.statusText, { color: status.tone }]}>{status.label}</Text>
+        <Text style={[s.statusText, { color: status.tone }]} numberOfLines={1}>{status.label}</Text>
       </View>
     </View>
 

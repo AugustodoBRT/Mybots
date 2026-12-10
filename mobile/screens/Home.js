@@ -61,7 +61,7 @@ function BotRow({ bot, data, onPress, onProfile }) {
   const word = state === 'waiting' ? ['espera você', C.amber] : state === 'sleeping' ? [data.active?.includes(bot.id) ? 'esperando o computador' : 'dormindo', C.muted] : state === 'working' ? ['trabalhando', hue] : null;
   const facts = [routines ? `${routines} ${routines > 1 ? 'rotinas' : 'rotina'}` : '', items ? `${items} ${items > 1 ? 'pendências' : 'pendência'}` : ''].filter(Boolean).join(' · ');
   return <Pressable accessibilityRole="button" accessibilityLabel={`Conversar com ${bot.name}`} onPress={onPress} style={({ pressed }) => [s.row, pressed && { opacity: 0.7 }]}>
-    <Avatar bot={bot} size={52} state={state} />
+    <Avatar bot={bot} size={52} state={state} animated={false} />
     <View style={s.rowCopy}>
       <View style={s.rowTop}>
         <Text style={s.name} numberOfLines={1}>{bot.name}</Text>

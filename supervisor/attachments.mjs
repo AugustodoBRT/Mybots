@@ -170,15 +170,15 @@ export class Attachments {
         if (text === null && (TEXT.test(file.mime) || TEXT_NAMES.test(file.name))) text = bytes.toString('utf8');
         if (text === null && this.pdf && (file.mime === 'application/pdf' || /\.pdf$/i.test(file.name))) {
           const data = bytes.toString('base64');
-          let pages = 1;
+          let pages = 1, incomplete = false;
           for (let firstPage = 1; firstPage <= pages; firstPage += LIMITS.pdfPages) {
             signal?.throwIfAborted();
             const result = await this.pdf({ data, firstPage, maxPages: LIMITS.pdfPages, images: 'none' });
             pages = result.pages;
             if (match(result.text.map(page => page.text).join('\n'))) { text = result.text.map(page => page.text).join('\n'); break; }
-            if (result.text.some(page => !page.text.trim())) unreadable++;
+            if (result.text.some(page => !page.text.trim())) incomplete = true;
           }
-          if (text === null) text = '';
+          if (text === null) { text = ''; if (incomplete) unreadable++; }
         }
         if (text === null) unreadable++;
         else if (match(text)) files.push(file);
@@ -186,7 +186,7 @@ export class Attachments {
     }
     return { files, unreadable };
   }
-  discard(items) { for (const item of items) { rmSync(this.path(item.id), { force: true }); this.db.run('DELETE FROM room_files WHERE attachment_id=?', item.id); this.db.run('DELETE FROM attachments WHERE id=?', item.id); } }
+  discard(items) { for (const item of items) { rmSync(this.path(item.id), { force: true }); rmSync(this.path(item.id) + '.sync', { force: true }); this.db.run('DELETE FROM room_files WHERE attachment_id=?', item.id); this.db.run('DELETE FROM attachments WHERE id=?', item.id); } }
   async read(botId, id, { offset = 0, page = 1, asImage = false } = {}) {
     const row = this.meta(botId, id);
     // A big file (a video, a long recording) is not read here: it is for the person, who gets it with Open, Share and Save.

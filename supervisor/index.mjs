@@ -862,6 +862,11 @@ export async function createSupervisor({ directory = join(homedir(), '.mybots'),
             await resetApp(reset);
           }
           const result = db.applyChanges(params.changes, { from: params.from, delivered: Number.isSafeInteger(params.delivered) ? params.delivered : 0 });
+          for (const change of params.changes) {
+            if (change?.table === 'attachments' && change.deleted && uuid(change.key) && !db.get('SELECT 1 FROM attachments WHERE id=?', change.key)) {
+              try { attachments.discard([{ id: change.key }]); } catch {}
+            }
+          }
           for (const routine of routines.all()) if (routine.enabled && routine.trigger.type !== 'notification' && !routine.nextRunAt) db.run('UPDATE routines SET next_run_at=? WHERE id=?', routines.next(routine.trigger), routine.id);
           if (result.conflicts.length) broadcast('activity.new');
           routines.tick();
@@ -1029,7 +1034,7 @@ export async function createSupervisor({ directory = join(homedir(), '.mybots'),
         // "O seu jeito" and the Chefe's diary in Meu bot: the person takes lines out; the latest diary is read whole.
         case 'goal.list': case 'goal.create': case 'goal.edit': case 'goal.update': case 'goal.complete': case 'goal.delete':
           return goalsRpc(db, method, params);
-        case 'style.set': { if ((params?.lines || []).some(line => typeof line === 'string' && memoryRisk(line))) throw new Error('Use os tópicos de memória para informações sensíveis.'); const result = writeStyle(db, params?.lines ?? null); broadcast('activity.new'); return result; }
+        case 'style.set': { if (Array.isArray(params?.lines) && params.lines.some(line => typeof line === 'string' && memoryRisk(line))) throw new Error('Use os tópicos de memória para informações sensíveis.'); const result = writeStyle(db, params?.lines ?? null); broadcast('activity.new'); return result; }
         case 'diary.latest': return latestDiary(db);
         case 'initiative.set': { const result = initiative.set(params || {}); broadcast('activity.new'); return result; }
         case 'initiative.unwatch': { if (typeof params?.id !== 'string') throw new Error('Item inválido.'); const result = initiative.unwatch(params.id); broadcast('activity.new'); return result; }

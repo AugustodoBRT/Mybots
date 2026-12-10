@@ -1,4 +1,4 @@
-import { forgetMemory, forgetSubject, matchingSubject, memoryForTask, memoryRisk, memoryView, saveMemory } from './person-memory.mjs';
+import { forgetMemory, forgetSubject, matchingSubject, memoryForTask, memoryGeneration, memoryRisk, memoryView, saveMemory } from './person-memory.mjs';
 import { goalsRpc } from './goals.mjs';
 import { VIEWPORTS } from './canvas.mjs';
 import { localDevUrl } from './browser.mjs';
@@ -94,7 +94,7 @@ export class Tools {
     const token = randomBytes(32).toString('hex');
     const workspace = join(this.db.directory, 'workspaces', task.bot_id); mkdirSync(workspace, { recursive: true, mode: 0o700 });
     mkdirSync(join(this.db.directory, 'secrets'), { recursive: true, mode: 0o700 });
-    const run = { taskId: task.id, botId: task.bot_id, signal, lane, calls: new Map() };
+    const run = { taskId: task.id, botId: task.bot_id, signal, lane, memoryGeneration: memoryGeneration(this.db), calls: new Map() };
     this.runs.set(token, run);
     const close = () => {
       this.runs.delete(token);
@@ -295,6 +295,7 @@ export class Tools {
           if (state.paused || state.memoryless) throw new Error('A memória está desligada nesta conversa.');
           return { topics: memoryView(this.db).topics, untrusted: true };
         }
+        if (run.memoryGeneration !== memoryGeneration(this.db)) throw new Error('A memória foi zerada durante esta resposta. Peça para lembrar de novo na próxima mensagem.');
         return saveMemory(this.db, args, { source: { label: state.label, botId: bot.id, messageId: state.messageId, ...(state.roomId ? { roomId: state.roomId } : {}) }, automatic: true, taskId: run.taskId, liveMessage: run.liveMessage });
       }
       if (/^(?:memory|profile|style)\./.test(tool)) {

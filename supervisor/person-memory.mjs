@@ -21,7 +21,7 @@ const read = (db, key) => db.get('SELECT value FROM metadata WHERE key=?', key)?
 const put = (db, key, value) => db.run('INSERT INTO metadata VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', key, value);
 const remove = (db, key) => db.run('DELETE FROM metadata WHERE key=?', key);
 const normalized = text => fold(text).normalize('NFKC').toLowerCase();
-const epoch = db => read(db, PREFIX + 'epoch') || '';
+export const memoryGeneration = db => read(db, PREFIX + 'epoch') || '';
 const notify = db => db.notify('memory.changed', {});
 const idOK = id => typeof id === 'string' && /^[a-f0-9-]{36,64}$/.test(id);
 const validTime = value => typeof value === 'string' && Number.isFinite(Date.parse(value));
@@ -55,7 +55,7 @@ export function memorySettings(db) {
 }
 
 function lines(db) {
-  const generation = epoch(db);
+  const generation = memoryGeneration(db);
   return db.all("SELECT value FROM metadata WHERE key GLOB 'person.memory.line.*'")
     .map(({ value }) => JSON.parse(value)).filter(row => row.epoch === generation)
     .sort((a, b) => b.at.localeCompare(a.at) || a.id.localeCompare(b.id));
@@ -72,15 +72,17 @@ export function memoryView(db, now = Date.now()) {
   };
 }
 
-export function memoryMarkdown(db, { context = false } = {}) {
-  const { paused, topics } = memoryView(db);
-  if (context && paused) return '';
-  const usable = id => topics.some(topic => topic.lines.some(row => row.id === id));
-  return topics.filter(topic => topic.lines.length).map(topic => [
+function memoryMarkdown(db, now) {
+  const { topics, history } = memoryView(db, now);
+  const usable = new Set(topics.flatMap(topic => topic.lines.map(row => row.id)));
+  const line = row => `- ${row.text} — ${row.source.label}, ${new Date(row.at).toLocaleDateString('pt-BR')}`;
+  const sections = topics.filter(topic => topic.lines.length).map(topic => [
     '## ' + topic.title,
-    ...topic.lines.map(row => '- ' + row.text + (context ? '' : ` — ${row.source.label}, ${new Date(row.at).toLocaleDateString('pt-BR')}` +
-      (row.related?.some(usable) ? ' (ligada a outras lembranças)' : '')))
-  ].join('\n')).join('\n\n');
+    ...topic.lines.map(row => line(row) + (row.related?.some(id => usable.has(id)) ? ' (ligada a outras lembranças)' : ''))
+  ].join('\n'));
+  if (history.length) sections.push(['## Histórico', ...history.map(row => line(row) +
+    ` · ${TOPICS[row.topic]}, revisto em ${new Date(row.archivedAt).toLocaleDateString('pt-BR')}`)].join('\n'));
+  return sections.join('\n\n');
 }
 
 export function memoryContext(db, blocked = false) {
@@ -153,7 +155,7 @@ export function saveMemory(db, args, { source = { label: 'Você' }, automatic = 
   if (args.id && !prior) throw new Error('Essa lembrança não está mais no tópico.');
   const same = rows.find(row => row.topic === args.topic && normalized(row.text) === normalized(text));
   if (same && (!prior || same.id === prior.id && same.sensitive === sensitive)) return { saved: false, id: same.id, message: 'Essa lembrança já estava salva.' };
-  const row = { id: prior?.id || randomUUID(), topic: args.topic, text, sensitive, at: date(now), source, epoch: epoch(db) };
+  const row = { id: prior?.id || randomUUID(), topic: args.topic, text, sensitive, at: date(now), source, epoch: memoryGeneration(db) };
   writeLine(db, row); notify(db);
   const warning = sensitive ? 'Guardei uma informação sensível na memória.' : undefined;
   if (warning && taskId) db.progressMessage(taskId, warning);
@@ -206,7 +208,7 @@ export function memoryRpc(db, method, params = {}, now = Date.now()) {
   switch (method) {
     case 'memory.get': return memoryView(db, now);
     case 'memory.export': {
-      const markdown = '# Minha memória\n\n' + (memoryMarkdown(db) || 'Ainda não há lembranças.') + '\n';
+      const markdown = '# Minha memória\n\n' + (memoryMarkdown(db, now) || 'Ainda não há lembranças.') + '\n';
       return { markdown, base64: Buffer.from(markdown).toString('base64') };
     }
     case 'chat.memory': return params.memoryless === undefined ? conversationMemoryStatus(db, params) : setConversationMemory(db, params, params.memoryless);
@@ -276,7 +278,7 @@ export function migrateMemory(db, { restore = false } = {}) {
         if (!facts.includes(line)) return;
         const id = hash(legacyId + ':' + index + ':' + line);
         if (!restore && db.get("SELECT 1 FROM changes WHERE tbl='metadata' AND key=?", LINE + id)) return;
-        writeLine(db, { id, topic: guessTopic(line), text: line, source: { label }, at, epoch: epoch(db), sensitive: false,
+        writeLine(db, { id, topic: guessTopic(line), text: line, source: { label }, at, epoch: memoryGeneration(db), sensitive: false,
           ...(archived ? { archivedAt: stamp } : {}) });
       });
       return true;
@@ -318,12 +320,12 @@ export function memoryReview(db, now = Date.now()) {
   const current = active(db);
   const signature = hash(JSON.stringify(current));
   if (!current.length || signature === read(db, 'memory.reviewed')) return null;
-  return { signature, rows: current.slice(0, 120), generation: epoch(db) };
+  return { signature, rows: current.slice(0, 120), generation: memoryGeneration(db) };
 }
 
 export function finishMemoryReview(db, review, proposal, now = Date.now()) {
   if (!proposal || typeof proposal !== 'object' || memorySettings(db).paused ||
-      epoch(db) !== review.generation || hash(JSON.stringify(active(db))) !== review.signature) return false;
+      memoryGeneration(db) !== review.generation || hash(JSON.stringify(active(db))) !== review.signature) return false;
   const rows = new Map(review.rows.map(row => [row.id, row]));
   const duplicates = new Set(), changed = new Set(), seen = new Set();
   for (const row of rows.values()) {

@@ -915,7 +915,9 @@ export class Database {
   }
   /** Everything, with every message: backups and export. The app's state is lighter (see the supervisor's state()). */
   snapshot() { return { schema: 1, googleAccounts: this.googleAccounts(), mode: 'phone', supervisorMigrated: true, bots: this.bots().map(bot => ({ ...bot, messages: this.messages(bot.id) })), roomsState: { schema: 1, rooms: this.rooms().map(room => ({ ...room, messages: this.roomMessages(room.id) })) }, skillsState: { schema: 1, skills: this.all('SELECT * FROM skills') }, toolsState: {
-    schema: 1, personMemory: this.all("SELECT key,value FROM metadata WHERE key GLOB 'person.memory.*' OR key GLOB 'chat.memoryless.*'"), goals: listGoals(this), notes: this.all('SELECT * FROM notes'), memory: this.all('SELECT * FROM memory'), pendingItems: this.all('SELECT * FROM pending_items'), grants: this.all('SELECT * FROM grants')
+    schema: 1, personMemory: this.all(`SELECT key,value FROM metadata
+      WHERE key GLOB 'chat.memoryless.*' OR (key GLOB 'person.memory.*' AND (key NOT GLOB 'person.memory.line.*' OR
+        json_extract(value,'$.epoch')=coalesce((SELECT value FROM metadata WHERE key='person.memory.epoch'),'')))`), goals: listGoals(this), notes: this.all('SELECT * FROM notes'), memory: this.all('SELECT * FROM memory'), pendingItems: this.all('SELECT * FROM pending_items'), grants: this.all('SELECT * FROM grants')
   } }; }
   validateTools(snapshot) {
     if (snapshot.toolsState === undefined) return;

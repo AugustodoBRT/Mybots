@@ -10,6 +10,7 @@ import { Database, SCHEMA } from '../supervisor/database.mjs';
 import { Attachments } from '../supervisor/attachments.mjs';
 import { Tools } from '../supervisor/tools.mjs';
 import { Queue } from '../supervisor/queue.mjs';
+import { DESKTOP_METHODS } from '../supervisor/link.mjs';
 import { Initiative } from '../supervisor/initiative.mjs';
 import { notesRpc } from '../supervisor/notes.mjs';
 import { finishMemoryReview, memoryReview, memoryRpc, migrateMemory, saveMemory } from '../supervisor/person-memory.mjs';
@@ -57,6 +58,8 @@ function setup(t, db, execute) {
 
 test('a ferramenta guarda e corrige durante a conversa e o próximo turno recebe os tópicos', async t => {
   const db = open(t, await database(t));
+  assert.ok(DESKTOP_METHODS.includes('chat.memory'));
+  assert.ok(DESKTOP_METHODS.includes('memory.get'));
   const prompts = [];
   let id;
   const f = setup(t, db, async (bot, prompt, { tools }) => {
@@ -209,9 +212,16 @@ test('sincronização e backup incluem as linhas, configurações e conversas se
   assert.equal(memoryRpc(restore, 'chat.memory', { botId: bot.id }).memoryless, true);
   assert.match(memoryRpc(restore, 'memory.export').markdown, /## Sobre você[\s\S]+Faço cerâmica/);
   assert.throws(() => memoryRpc(phone, 'memory.clear', { confirm: true }), /ZERAR/);
+  memoryRpc(pc, 'memory.settings', { paused: false });
+  const base = pc.syncState().counter;
+  saveMemory(pc, { topic: 'projects', text: 'Projeto anotado no PC sem conexão.' });
+  const offline = pc.changesSince(base).changes;
   memoryRpc(phone, 'memory.clear', { confirm: 'ZERAR' });
   pc.applyChanges(phone.changesSince().changes);
   assert.deepEqual(rows(pc), []);
+  phone.applyChanges(offline);
+  assert.deepEqual(rows(phone), []);
+  assert.doesNotMatch(JSON.stringify(phone.snapshot().toolsState.personMemory), /sem conexão/);
   assert.equal(pc.messages(bot.id).length, 1);
   assert.equal(notesRpc(pc, 'notes.read', { path: 'chefe/manual.md' }).body, 'Manual.');
   assert.equal(phone.person().name, 'Ana');

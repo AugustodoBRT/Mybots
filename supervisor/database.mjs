@@ -322,7 +322,7 @@ export class Database {
     this.db.exec(`INSERT INTO changes(tbl,key,seq,lamport,origin,at,deleted)
       SELECT '${table}', ${spec.key}, ${base}+row_number() OVER (ORDER BY rowid), ${base}+row_number() OVER (ORDER BY rowid), (SELECT device FROM sync_state WHERE id=1), coalesce(${spec.at || 'NULL'}, '${EPOCH}'), 0
       FROM ${table} WHERE 1=1${filter} AND ${spec.key} NOT IN (SELECT key FROM changes WHERE tbl='${table}')`);
-    this.db.exec('UPDATE sync_state SET counter=(SELECT coalesce(max(seq),0) FROM changes) WHERE id=1');
+    this.db.exec('UPDATE sync_state SET counter=max(counter,(SELECT coalesce(max(seq),0) FROM changes)) WHERE id=1');
   }
   /** This device's id in the change log and how far its counter has gone. */
   syncState() { const row = this.get('SELECT device, counter FROM sync_state WHERE id=1'); return { device: row.device, counter: row.counter }; }
@@ -380,10 +380,24 @@ export class Database {
     const floor = this.resetFloor();
     const newer = (a, b) => (a.at > b.at) - (a.at < b.at) || (a.lamport - b.lamport) || (a.origin > b.origin) - (a.origin < b.origin);
     const columns = table => (this.columnCache ||= {})[table] ||= this.all(`PRAGMA table_info(${table})`).map(row => row.name);
-    const label = table => ({ bots: 'bot', rooms: 'sala', memory: 'memória', notes: 'nota', routines: 'rotina', pending_items: 'pendência', metadata: 'ajuste', attachments: 'anexo' }[table] || table);
+    const label = (table, key) => {
+      if (table === 'metadata' && key.startsWith('goal.')) return 'meta';
+      if (table === 'metadata' && key.startsWith('person.memory.')) return 'memória';
+      return { bots: 'bot', rooms: 'sala', memory: 'memória', notes: 'nota', routines: 'rotina', pending_items: 'pendência', metadata: 'ajuste', attachments: 'anexo' }[table] || table;
+    };
     // What a record says apart from the bookkeeping that changes at every write (the edit time).
-    const material = row => { try { const body = JSON.parse(row?.body ?? row?.value ?? 'null'); if (body && typeof body === 'object') delete body.updatedAt; return JSON.stringify(body ?? row?.value ?? null); } catch { return String(row?.body ?? row?.value ?? ''); } };
-    const name = (table, data) => { try { const body = JSON.parse(data?.body || '{}'); return String(body.name || body.title || body.text || '').slice(0, 60); } catch { return ''; } };
+    const material = (table, row) => {
+      try {
+        const body = JSON.parse(row?.body ?? row?.value ?? 'null');
+        if (body && typeof body === 'object') delete body.updatedAt;
+        if (table === 'routines' && body) {
+          delete body.scheduleVersion;
+          return JSON.stringify([row.bot_id, row.enabled, body]);
+        }
+        return JSON.stringify(body ?? row?.value ?? null);
+      } catch { return String(row?.body ?? row?.value ?? ''); }
+    };
+    const name = data => { try { const body = JSON.parse(data?.body ?? data?.value ?? '{}'); return String(body?.name || body?.title || '').slice(0, 60); } catch { return ''; } };
     this.db.exec('PRAGMA foreign_keys=OFF');
     try {
       this.transaction(() => this.withoutLogging(() => {
@@ -408,12 +422,13 @@ export class Database {
           const local = this.get(`SELECT seq,lamport,origin,at FROM changes WHERE tbl=? AND key=? AND (seq>? OR NOT ${RESET_CHANGES})`, change.table, change.key, floor);
           const existing = this.get(`SELECT * FROM ${change.table} WHERE ${spec.key}=?`, change.key);
           // Both sides changed it since they last met (ours is not read by the other side yet) and the content really differs: a conflict, whoever wins.
-          const concurrent = Boolean(local && local.origin === me && local.seq > delivered && existing && !['messages', 'room_messages'].includes(change.table) && material(existing) !== material(change.data));
+          const concurrent = Boolean(local && local.origin === me && local.seq > delivered && !['messages', 'room_messages'].includes(change.table) &&
+            (Boolean(existing) !== !change.deleted || material(change.table, existing) !== material(change.table, change.data)));
           const note = outcome => {
             if (!concurrent || result.conflicts.length >= 20) return;
-            const who = name(change.table, existing) || name(change.table, change.data);
+            const who = name(existing) || name(change.data);
             result.conflicts.push({ table: change.table, key: change.key, name: who });
-            this.record('sync_conflict', `Conflito em ${label(change.table)}${who ? ` “${who}”` : ''}: o outro aparelho editou ao mesmo tempo e a versão mais recente ficou (${outcome}).`, change.table === 'bots' ? change.key : null);
+            this.record('sync_conflict', `Conflito em ${label(change.table, change.key)}${who ? ` “${who}”` : ''}: o outro aparelho editou ao mesmo tempo e a versão mais recente ficou (${outcome}).`, change.table === 'bots' ? change.key : null);
           };
           if (local && newer(remote, local) <= 0) { note('a deste aparelho'); result.skipped++; continue; }
           note('a do outro aparelho');

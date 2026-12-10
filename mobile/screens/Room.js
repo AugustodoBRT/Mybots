@@ -107,7 +107,7 @@ function RoomView({ memoryVersion, savedDraft, savedFiles, drafts, draftKeys, on
     <KeyboardArea>
     <View style={styles.messagesWrap}>
     <FlatList showsVerticalScrollIndicator={!desktop} ref={scroll} style={[styles.messages, readingColumn]} contentContainerStyle={styles.messagesContent} keyboardShouldPersistTaps="handled"
-      inverted data={messages} keyExtractor={messageKey} initialNumToRender={15} windowSize={7} maxToRenderPerBatch={4}
+      inverted data={messages} keyExtractor={messageKey} initialNumToRender={10} windowSize={5} maxToRenderPerBatch={4}
       {...scrollProps} removeClippedSubviews={false} maintainVisibleContentPosition={away ? { minIndexForVisible: 0 } : undefined}
       onEndReached={more ? () => onEarlier().catch(() => {}) : undefined} onEndReachedThreshold={0.25}
       ListFooterComponent={more ? <EarlierButton onPress={onEarlier} /> : null}

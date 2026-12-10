@@ -100,8 +100,8 @@ export function Dots({ color = C.accent }) {
   const values = useRef([0, 1, 2].map(() => new Animated.Value(0))).current;
   useEffect(() => {
     const loop = Animated.loop(Animated.stagger(160, values.map(value => Animated.sequence([
-      Animated.timing(value, { toValue: 1, duration: 280, easing: Easing.out(Easing.quad), useNativeDriver: true }),
-      Animated.timing(value, { toValue: 0, duration: 280, easing: Easing.in(Easing.quad), useNativeDriver: true }), Animated.delay(200)]))));
+      Animated.timing(value, { toValue: 1, duration: 280, easing: Easing.out(Easing.quad), useNativeDriver: true, isInteraction: false }),
+      Animated.timing(value, { toValue: 0, duration: 280, easing: Easing.in(Easing.quad), useNativeDriver: true, isInteraction: false }), Animated.delay(200)]))));
     loop.start(); return () => loop.stop();
   }, []);
   return <View style={styles.dots}>{values.map((value, index) => <Animated.View key={index} style={[styles.dot, { backgroundColor: color, opacity: value.interpolate({ inputRange: [0, 1], outputRange: [0.35, 1] }), transform: [{ translateY: value.interpolate({ inputRange: [0, 1], outputRange: [0, -3] }) }] }]} />)}</View>;

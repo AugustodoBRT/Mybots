@@ -123,19 +123,20 @@ export function dayLabel(iso, now = Date.now()) {
 export function withDays(rows, now = Date.now()) {
   if (!rows.length) return rows;
   const out = [];
-  const days = new Set(rows.map(row => { const date = new Date(row.createdAt); return Number.isNaN(date.getTime()) ? null : dayKey(date); }).filter(Boolean));
-  const onlyToday = days.size === 1 && days.has(dayKey(new Date(now)));
-  for (let index = 0; index < rows.length; index++) {
-    const row = rows[index]; out.push(row);
-    if (onlyToday) continue;
-    const date = new Date(row.createdAt); if (Number.isNaN(date.getTime())) continue;
-    let older = null;
-    for (let next = index + 1; next < rows.length; next++) {
-      if (!Number.isNaN(new Date(rows[next].createdAt).getTime())) { older = rows[next]; break; }
+  let older = null, hasOtherDay = false;
+  const today = dayKey(new Date(now));
+  for (let index = rows.length - 1; index >= 0; index--) {
+    const row = rows[index];
+    const date = new Date(row.createdAt);
+    if (Number.isFinite(date.getTime())) {
+      const day = dayKey(date);
+      hasOtherDay ||= day !== today;
+      if (day !== older) out.push({ id: `day:${day}`, role: 'day', text: dayLabel(row.createdAt, now), createdAt: row.createdAt });
+      older = day;
     }
-    if (!older || dayKey(new Date(older.createdAt)) !== dayKey(date)) out.push({ id: `day:${dayKey(date)}`, role: 'day', text: dayLabel(row.createdAt, now), createdAt: row.createdAt });
+    out.push(row);
   }
-  return out;
+  return hasOtherDay ? out.reverse() : rows;
 }
 
 /** Counts the bot's messages that arrived while the person was reading further up; zero again once they come back down. */

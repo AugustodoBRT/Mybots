@@ -33,8 +33,8 @@ function Mascot({ bot, size = 54, state = 'idle', mood: forced, animated = false
   useEffect(() => {
     if (!animated || round || reduceMotion) return undefined;
     const loop = Animated.loop(Animated.sequence([
-      Animated.timing(breath, { toValue: 1, duration: 1800, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
-      Animated.timing(breath, { toValue: 0, duration: 1800, easing: Easing.inOut(Easing.sin), useNativeDriver: true })]));
+      Animated.timing(breath, { toValue: 1, duration: 1800, easing: Easing.inOut(Easing.sin), useNativeDriver: true, isInteraction: false }),
+      Animated.timing(breath, { toValue: 0, duration: 1800, easing: Easing.inOut(Easing.sin), useNativeDriver: true, isInteraction: false })]));
     loop.start(); return () => loop.stop();
   }, [animated, round]);
   const label = `${bot?.name || 'Bot'}${NAMES[pose] ? `, ${NAMES[pose]}` : ''}`;

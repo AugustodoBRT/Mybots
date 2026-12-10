@@ -49,9 +49,10 @@ export function ChatView({ tourTip, onNewRoutine, onDeliveryStep, memoryVersion,
     return onDeliveryStep(step, message);
   });
   // Continuous conversation: all messages stay in chronological order (newest at the bottom), hiding legacy session-open markers.
-  const messages = useMemo(() => [...bot.messages].filter(item => !item.feedOnly && !openedLine(item)).reverse(), [bot.messages]);
+  const messages = useMemo(() => bot.messages.filter(item => !item.feedOnly && !openedLine(item)).reverse(), [bot.messages]);
   const liveText = drafts?.[bot.id];
-  const rows = useMemo(() => liveText ? [{ id: draftKeys?.[bot.id] || 'draft:' + bot.id, role: 'assistant', text: liveText, status: 'complete', streaming: true, createdAt: draftTime }, ...messages] : messages, [messages, liveText, draftKeys, bot.id, draftTime]);
+  const liveId = liveText ? draftKeys?.[bot.id] || 'draft:' + bot.id : null;
+  const rows = useMemo(() => liveId ? [{ id: liveId, role: 'assistant', status: 'complete', streaming: true, createdAt: draftTime }, ...messages] : messages, [messages, liveId, draftTime]);
   const shown = useMemo(() => withDays(rows), [rows]);
   // What arrives while the screen is open slides in; what was already there just shows.
   const played = useRef(null);
@@ -209,7 +210,7 @@ export function ChatView({ tourTip, onNewRoutine, onDeliveryStep, memoryVersion,
     <KeyboardArea>
     <View style={styles.messagesWrap}>
     <FlatList showsVerticalScrollIndicator={!desktop} ref={scroll} style={[styles.messages, readingColumn]} contentContainerStyle={styles.messagesContent} keyboardShouldPersistTaps="handled"
-      inverted data={shown} keyExtractor={messageKey} initialNumToRender={15} windowSize={7} maxToRenderPerBatch={4}
+      inverted data={shown} keyExtractor={messageKey} initialNumToRender={10} windowSize={5} maxToRenderPerBatch={4}
       {...scrollProps} removeClippedSubviews={false} maintainVisibleContentPosition={away ? { minIndexForVisible: 0 } : undefined}
       onEndReached={more ? () => onEarlier().catch(() => {}) : undefined} onEndReachedThreshold={0.25}
       ListFooterComponent={more ? <EarlierButton onPress={onEarlier} /> : null}
@@ -219,8 +220,12 @@ export function ChatView({ tourTip, onNewRoutine, onDeliveryStep, memoryVersion,
         {['Oi! Vamos nos conhecer?', 'O que você consegue fazer por mim?'].map(text => <Pressable key={text} accessibilityRole="button" disabled={busy} onPress={() => onSend(text)} style={({ pressed }) => [styles.greetingButton, pressed && styles.pressed]}><Text style={styles.greetingText}>{text}</Text><Icon name="send" size={15} color={C.accent} /></Pressable>)}
       </View>}
       </View>}
-      renderItem={({ item }) => item.role === 'day' ? <DayLine text={item.text} /> : item.role === 'system' ? <Text style={styles.roomGone}>{item.text}</Text>
-        : <Appear skip={desktop || !fresh.has(messageKey(item))} inverted><Actionable message={item} onHold={hold}><Message message={item} bot={bot} models={data.models || []} busy={busy} onRetry={retryMessage} onFile={openFile} fileBusy={fileBusy} onNextStep={onDeliveryStep ? nextStep : undefined} hasChief={Boolean(onNewRoutine)} /></Actionable></Appear>}
+      renderItem={({ item }) => {
+        if (item.role === 'day') return <DayLine text={item.text} />;
+        if (item.role === 'system') return <Text style={styles.roomGone}>{item.text}</Text>;
+        const message = item.streaming ? { ...item, text: liveText } : item;
+        return <Appear skip={desktop || !fresh.has(messageKey(item))} inverted><Actionable message={message} onHold={hold}><Message message={message} bot={bot} models={data.models || []} busy={busy} onRetry={retryMessage} onFile={openFile} fileBusy={fileBusy} onNextStep={onDeliveryStep ? nextStep : undefined} hasChief={Boolean(onNewRoutine)} /></Actionable></Appear>;
+      }}
       ListHeaderComponent={<View style={{ gap: 16 }}>
       {bot.isChief && !showHero ? <DelegationCards onRoom={onTeamRoom} since={messages[0]?.createdAt || visitStart} /> : null}
       {phone && passwordAsk?.botId === bot.id ? <PasswordOfferCard offer={passwordAsk} bot={bot} onAnswer={onPasswordAnswer} /> : null}

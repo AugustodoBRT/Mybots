@@ -8,7 +8,7 @@ import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { appStore, selectShell } from './state/store';
 import { useStore } from './state/useStore';
 import { useFonts, PlusJakartaSans_400Regular, PlusJakartaSans_500Medium, PlusJakartaSans_600SemiBold, PlusJakartaSans_700Bold, PlusJakartaSans_800ExtraBold } from '@expo-google-fonts/plus-jakarta-sans';
-import { useColorScheme, View, BackHandler, Linking, AppState, Alert, useWindowDimensions, StatusBar, Text, Pressable, Modal, ScrollView, ActivityIndicator } from 'react-native';
+import { useColorScheme, View, BackHandler, Linking, AppState, Alert, useWindowDimensions, StatusBar, Text, Pressable, Modal, ScrollView, ActivityIndicator, InteractionManager } from 'react-native';
 import { styles } from './styles';
 import { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
 import { nativeMessage, formatRunLog, shareText, DesktopNetwork, Avatar, PrimaryButton, DesktopPair, RoomSheet, ModelSettings, FallbackSettings, SheetHeader, PersonName, ThemeChoice, ScreenOff, ComputerPanel, WidgetRow, PhoneAccess, PhoneControlAccess, WalletPanel, UpdateCard, ApprovalCard, ShareSheet, ShareTargets, RunLogModal } from './components/shared';
@@ -165,6 +165,8 @@ function AppMain() {
   const [backupNames, setBackupNames] = useState([]);
   const [activityVisible, setActivityVisible] = useState(false); const [deskPage, setDeskPage] = useState(null); const [searchVisible, setSearchVisible] = useState(false);
   const [walletVisible, setWalletVisible] = useState(false);
+  const needsStateDetails = Boolean(pageTab || deskPage || maintenanceVisible || activityVisible || profileId || walletVisible);
+  const stateDetails = useRef(needsStateDetails); stateDetails.current = needsStateDetails;
   // A file in the conversation: fetched from the supervisor in parts, then opened, shared or saved.
   const [fileSheet, setFileSheet] = useState(null);
   const [fileBusy, setFileBusy] = useState(null);
@@ -193,7 +195,6 @@ function AppMain() {
   // The supervisor's state has no messages: the open conversations are loaded by page (chat.page) and kept up to date
   // by the message events. `seq` is the number of the last applied event; a gap reloads the state and these pages.
   const chatsRef = { get current() { return appStore.getSnapshot().chats; } };
-  const lastSeq = useRef(null);
   const loadingPages = useRef(new Map());
   const lastReset = useRef('');
   useLayoutEffect(() => {
@@ -214,7 +215,8 @@ function AppMain() {
   const phoneConnecting = useRef(null);
   const resyncing = useRef(null);
   useEffect(() => {
-    let timer; let writing = Promise.resolve();
+    let timer, idle; let writing = Promise.resolve();
+    let previous = appStore.getSnapshot();
     const persist = () => {
       const { data, chats } = appStore.getSnapshot();
       if (phoneMode.current !== 'phone' || !data?.supervisorConnected || desktop || pwa) return;
@@ -222,8 +224,14 @@ function AppMain() {
       localCacheRef.current = cache;
       writing = writing.catch(() => {}).then(() => writeLocalStore(cache)).catch(() => setLoadError('Não consegui atualizar a cópia local. Os dados continuam salvos no supervisor.'));
     };
-    const stop = appStore.subscribe(() => { clearTimeout(timer); timer = setTimeout(persist, 200); });
-    return () => { stop(); clearTimeout(timer); persist(); };
+    const stop = appStore.subscribe(() => {
+      const next = appStore.getSnapshot();
+      if (next.data === previous.data && next.chats === previous.chats) return;
+      previous = next;
+      clearTimeout(timer); idle?.cancel();
+      timer = setTimeout(() => { idle = InteractionManager.runAfterInteractions(persist); }, 200);
+    });
+    return () => { stop(); clearTimeout(timer); idle?.cancel(); persist(); };
   }, []);
 
 
@@ -264,16 +272,18 @@ function AppMain() {
   const stateRequest = useRef(0);
   const loadSupervisorState = useCallback(async () => {
     const request = ++stateRequest.current;
-    const next = await supervisor.current.call('state.get');
+    const next = await supervisor.current.call('state.get', stateDetails.current ? {} : { view: 'startup' });
     if (phoneMode.current !== 'phone') return next;
     if (request !== stateRequest.current) return appStore.getSnapshot().data || next;
-    lastSeq.current = typeof next.seq === 'number' ? next.seq : null;
     // The conversation on screen is being read: its new messages are not unseen.
     const seen = item => item.id === openChat.current ? { ...item, unread: 0 } : item;
     const applied = appStore.snapshot({ ...next, bots: next.bots.map(seen), rooms: (next.rooms || []).map(seen) }); setLoadError('');
 
     return applied ? next : appStore.getSnapshot().data || next;
   }, []);
+  useEffect(() => {
+    if (needsStateDetails && supervisor.current?.authenticated) loadSupervisorState().catch(error => setLoadError(error.message));
+  }, [needsStateDetails, loadSupervisorState]);
   // Every (re)connection hands the supervisor the secrets key and, once per release, the connector bundle.
   const prepareSupervisor = useCallback(async () => {
     // The window on the computer only talks to the phone; secrets, connectors and the time zone are the phone's.
@@ -285,7 +295,11 @@ function AppMain() {
     notificationPermission().catch(() => {});
     // Daily routines run on the phone's wall clock; the Node of the phone's Linux may not know the Android time zone.
     try { await supervisor.current.call('device.timezone', { timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone }); } catch {}
-    if (!(await supervisor.current.call('connectors.status')).installed) await supervisor.current.call('connectors.install', { data: await readConnectorBundle() });
+    if (!(await supervisor.current.call('connectors.status')).installed) {
+      await new Promise(resolve => InteractionManager.runAfterInteractions(resolve));
+      if (supervisor.current.authenticated && backendRef.current !== 'pc')
+        await supervisor.current.call('connectors.install', { data: await readConnectorBundle() });
+    }
     // Notifications queued while the supervisor was down are delivered now.
     flushNotifications().catch(() => {});
     // Keeps routines and notices working with the screen off (only if the person did not turn it off).
@@ -314,9 +328,9 @@ function AppMain() {
     resyncing.current = (async () => {
     const next = await loadSupervisorState();
     const known = [...(next.bots || []).map(bot => bot.id), ...(next.rooms || []).map(room => room.id)];
-    const loaded = Object.keys(chatsRef.current);
     setChats(old => Object.fromEntries(Object.entries(old).filter(([key]) => known.includes(key))));
-    for (const key of loaded.filter(key => known.includes(key))) await loadChat((next.rooms || []).some(room => room.id === key) ? { roomId: key } : { botId: key }).catch(() => {});
+    const key = viewingKey.current;
+    if (key && known.includes(key)) await loadChat((next.rooms || []).some(room => room.id === key) ? { roomId: key } : { botId: key }).catch(() => {});
     })().finally(() => { resyncing.current = null; });
     return resyncing.current;
   }, []);
@@ -358,7 +372,10 @@ function AppMain() {
       if (phoneMode.current !== 'phone') return;
       // A supervisor that restarted counts its events from zero again.
       if (connected) appStore.sequence(null);
-      if (connected) prepareSupervisor().catch(error => setLoadError(error.message)).finally(() => resync().catch(error => setLoadError(error.message)));
+      if (connected) {
+        void resync().catch(error => setLoadError(error.message));
+        void prepareSupervisor().catch(error => setLoadError(error.message));
+      }
       else setData(current => current ? { ...current, supervisorConnected: false, connection: { available: false, loggedIn: false, message: desktop ? 'O MyBots do computador reiniciou. Reconectando…' : backendRef.current === 'pc' ? 'Sem conexão com o computador. Ele precisa estar ligado. Reconectando…' : 'A conexão com o MyBots deste celular caiu. Reconectando…' } } : current);
     }
   }), {
@@ -424,8 +441,7 @@ function AppMain() {
         await pairPc(link); return;
       }
       {
-        const saved = canStore ? await readLocalStore() : null;
-        const pc = canStore ? await loadLink() : null;
+        const [saved, pc] = canStore ? await Promise.all([readLocalStore(), loadLink()]) : [null, null];
         // The person's choice wins; before any choice, a pairing with a computer means the computer's MyBots, and a phone that
         // already ran its own supervisor keeps it.
         let chosen = saved?.backend || (saved?.supervisorMigrated || saved?.mode === 'phone' ? 'embedded' : pc ? 'pc' : null);
@@ -1040,7 +1056,7 @@ function AppMain() {
       : desktop ? <DesktopShell key={data.reset || 'initial'} onSendTo={canvasSend} fileKey={fileSheet} onFile={openConversationFile} profileOpen={Boolean(profileId)} profilePanel={profileSheet} onProfileClose={() => { setCreateVisible(false); setProfileId(null); }} onBrowserControl={async (botId, who) => { await supervisor.current.call('browser.control', { botId, who }); await loadSupervisorState(); }} onSend={send} fileOpen={!inLibrary && Boolean(fileSheet)} onFileClose={() => { setFileSheet(null); setFileNote(''); }}
           filePanel={fileSheet ? <FilePreview file={fileSheet} call={(method, params) => supervisor.current.call(method, params)} onClose={() => { setFileSheet(null); setFileNote(''); }} onAction={fileAct} busy={fileBusy} note={fileNote} /> : null} page={deskPage} onPage={nextPage => { setRoutineId(null); setDeskPage(nextPage); }} pages={deskPages} data={data} error={loadError} selected={room ? null : selected} roomId={roomId} onConnection={checkConnection}
           onOpen={openDesktopBot} onRoom={openDesktopRoom} team={team} onTeam={openTeam} onCreateChief={canCreateChief ? startChief : null} onHome={goHome} onSearch={() => setSearchVisible(true)} onCreate={() => setCreateVisible(true)} onNewRoom={() => setRoomSheet({})}
-          onProfile={(target, tab) => { setProfileTab(tab || null); setProfileId(target.id); }} onActivity={() => setActivityVisible(true)} onMaintenance={() => setMaintenanceVisible(true)} onWallet={nativeAvailable && !desktop && backend !== 'pc' ? () => setWalletVisible(true) : undefined} onRespond={respondApproval} approvalBusy={approvalBusy} onComplete={completeItem} call={(method, params) => supervisor.current.call(method, params)}>
+          onProfile={(target, tab) => { setProfileTab(tab || null); setProfileId(target.id); }} onActivity={() => setActivityVisible(true)} onMaintenance={() => setMaintenanceVisible(true)} onWallet={nativeAvailable && !desktop && backend !== 'pc' ? () => setWalletVisible(true) : undefined} onRespond={respondApproval} approvalBusy={approvalBusy} onComplete={completeItem} call={callNotes}>
           {roomView || chatView || teamView}</DesktopShell>
       : <View style={{ flex: 1, backgroundColor: C.bg }}><ScreenFade screen={deskPage || roomId || selected || pageTab || 'team'} order={!deskPage && !roomId && (pageTab || route.kind === 'home') ? PHONE_TABS.findIndex(([key]) => key === (pageTab || 'chat')) : 9}>{guidePage || libraryView || feedView || ideasView || goalsView || memoryView || canvasView || tabPage || roomView || chatView || phoneTeam}</ScreenFade>
         {!deskPage && !roomId && (pageTab || route.kind === 'home') ? <PhoneTabs current={pageTab || 'chat'} dots={{ today: waitingAny }}

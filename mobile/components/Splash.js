@@ -13,7 +13,7 @@ const MIN_MS = 1000, MAX_MS = 90000, FADE_MS = 380;
 function Walker({ color, lane, width, seconds, delay, carry, think }) {
   const x = useRef(new Animated.Value(0)).current, face = useRef(new Animated.Value(1)).current, step = useRef(new Animated.Value(0)).current, blink = useRef(new Animated.Value(1)).current;
   useEffect(() => {
-    const span = Math.max(40, width - 80), native = { useNativeDriver: true };
+    const span = Math.max(40, width - 80), native = { useNativeDriver: true, isInteraction: false };
     const walk = Animated.loop(Animated.sequence([
       Animated.delay(delay),
       Animated.timing(x, { toValue: span, duration: seconds * 1000, easing: Easing.inOut(Easing.quad), ...native }),

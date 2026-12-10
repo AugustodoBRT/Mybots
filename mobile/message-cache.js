@@ -16,7 +16,7 @@ export function sameMessage(a, b) {
   const x = a.message, y = b.message;
   // Length is the fast path; compare text too so corrections of equal length still appear.
   if (x.id !== y.id || x.status !== y.status || x.text?.length !== y.text?.length || x.text !== y.text) return false;
-  for (const key of new Set([...Object.keys(x), ...Object.keys(y)])) if (x[key] !== y[key]) return false;
+  if (x !== y) for (const key of new Set([...Object.keys(x), ...Object.keys(y)])) if (x[key] !== y[key]) return false;
   return ['id', 'name', 'avatar', 'color'].every(key => a.bot?.[key] === b.bot?.[key]) && JSON.stringify(a.bot?.face) === JSON.stringify(b.bot?.face) && a.models === b.models &&
     (x.status !== 'error' || a.busy === b.busy) && a.onRetry === b.onRetry && a.onFile === b.onFile &&
     a.onNextStep === b.onNextStep && a.hasChief === b.hasChief &&

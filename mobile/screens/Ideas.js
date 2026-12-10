@@ -12,7 +12,7 @@ const s = themed(() => ({
   note: { textAlign: 'left', paddingHorizontal: 0 }
 }));
 
-export function IdeasScreen({ data = {}, onBack, onDraft, onCreateChief }) {
+export function IdeasScreen({ data = {}, onBack, onDraft, onCreateChief, onFeature }) {
   const offers = offersFor(data);
   const rows = ideas => ideas.map(({ prompt, ...row }) => ({ ...row, onPress: onDraft ? () => onDraft(prompt) : undefined }));
   return <View style={s.screen}>
@@ -32,6 +32,13 @@ export function IdeasScreen({ data = {}, onBack, onDraft, onCreateChief }) {
         <Note style={s.note}>As sugestões aparecem quando houver prazos próximos, espaço para uma rotina ou uma conta sem uso.</Note>
         {onDraft ? <Pill ghost title="Organizar minhas pendências" onPress={() => onDraft(ideaCatalog[0].ideas[0].prompt)} style={{ marginBottom: 12 }} /> : null}
       </Card>}
+      {data.tour?.features.length ? <>
+        <Heading>O que o MyBots sabe fazer</Heading>
+        <Group rows={data.tour.features.map(feature => ({
+          key: feature.id, icon: feature.icon, title: feature.title, sub: [feature.used && 'Já usa', feature.seen && 'Dica vista'].filter(Boolean).join(' · ') || feature.text,
+          onPress: onFeature ? () => onFeature(feature.id) : undefined
+        }))} />
+      </> : null}
       <Heading>Outras coisas que posso fazer</Heading>
       {ideaCatalog.map(category => <View key={category.title} style={s.section}>
         <Heading>{category.title}</Heading>

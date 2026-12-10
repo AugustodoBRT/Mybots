@@ -1,3 +1,4 @@
+import { validFeedSetting } from './feed.mjs';
 import { validMemorySetting, memoryRisk } from './person-memory.mjs';
 import { GOALS_FILTER, listGoals, readGoal } from './goals.mjs';
 import { uuid } from './validation.mjs';
@@ -59,7 +60,7 @@ export const SYNCED = {
   canvas_items: { key: 'id', at: 'updated_at' },
   attachments: { key: 'id', at: 'created_at' },
   // The person's own settings; limits, models, queue pauses and link data are per device.
-  metadata: { key: 'key', where: `(${GOALS_FILTER} OR key IN ('person.name','person.theme','person.chief','person.profile','google.accounts','time_zone') OR key GLOB 'person.memory.*' OR key GLOB 'chat.memoryless.*' OR key LIKE 'chat.session.%' OR key LIKE 'budget.%' OR key LIKE 'table.access.%' OR key LIKE 'team.checklist.%' OR key='initiative.config' OR key GLOB 'routine.history.*' OR key GLOB 'routine.manual.*')` }
+  metadata: { key: 'key', where: `(${GOALS_FILTER} OR key IN ('person.name','person.theme','person.chief','person.profile','google.accounts','time_zone') OR key GLOB 'person.memory.*' OR key GLOB 'chat.memoryless.*' OR key LIKE 'chat.session.%' OR key LIKE 'budget.%' OR key LIKE 'table.access.%' OR key LIKE 'team.checklist.%' OR key='initiative.config' OR key GLOB 'tour.seen.*' OR key GLOB 'feed.*' OR key GLOB 'routine.history.*' OR key GLOB 'routine.manual.*')` }
 };
 const EPOCH = '1970-01-01T00:00:00.000Z';
 export const SCHEMA = 25;
@@ -70,7 +71,7 @@ const RESET_TABLES = [
   'browser_steps', 'browser_downloads', 'negotiation_offers', 'negotiations', 'skills', 'usage', 'events', 'activity'
 ];
 const RESET_METADATA = `key IN ('person.chief','person.profile','initiative.config','initiative.local')
-  OR key GLOB 'person.memory.*' OR key='memory.reviewed' OR key GLOB 'goal.*' OR key GLOB 'chat.*' OR key GLOB 'session.*' OR key GLOB 'read.*'
+  OR key GLOB 'tour.seen.*' OR key GLOB 'feed.*' OR key GLOB 'person.memory.*' OR key='memory.reviewed' OR key GLOB 'goal.*' OR key GLOB 'chat.*' OR key GLOB 'session.*' OR key GLOB 'read.*'
   OR key GLOB 'team.*' OR key GLOB 'queue.paused.*' OR key GLOB 'table.access.*'
   OR key GLOB 'approval.permission.*' OR key GLOB 'routine.*' OR key GLOB 'usage.session.*' OR key GLOB 'budget.warned.*'`;
 const RESET_CHANGES = `(tbl IN (${['bots', ...RESET_TABLES.filter(table => SYNCED[table])].map(table => "'"+table+"'").join(',')}) OR (tbl='metadata' AND (${RESET_METADATA})))`;
@@ -301,7 +302,7 @@ export class Database {
       this.db.exec('PRAGMA user_version=25;');
     });
     // Existing databases already at schema 25 need the expanded metadata filter too.
-    if (![GOALS_FILTER.replace('key', 'new.key'), "new.key GLOB 'person.memory.*'", "new.key GLOB 'routine.history.*'"].every(filter =>
+    if (![GOALS_FILTER.replace('key', 'new.key'), "new.key GLOB 'person.memory.*'", "new.key GLOB 'routine.history.*'", "new.key GLOB 'tour.seen.*'", "new.key GLOB 'feed.*'"].every(filter =>
       this.get("SELECT sql FROM sqlite_master WHERE name='metadata_log_insert'")?.sql.includes(filter)))
       this.transaction(() => this.installSyncLog('metadata', SYNCED.metadata));
   }
@@ -396,6 +397,9 @@ export class Database {
           if (change.table === 'metadata' && !change.deleted && /^(person\.memory\.|chat\.memoryless\.)/.test(change.key)) {
             try { validMemorySetting(change.key, change.data?.value); } catch { result.skipped++; continue; }
           }
+          if (change.table === 'metadata' && !change.deleted && change.key.startsWith('feed.')) {
+            try { validFeedSetting(change.key, change.data?.value); } catch { result.skipped++; continue; }
+          }
           if (change.table === 'notes' && !change.deleted) {
             try { checkNote(change.data); } catch { result.skipped++; continue; }
           }
@@ -445,6 +449,8 @@ export class Database {
           this.run('INSERT INTO changes(tbl,key,seq,lamport,origin,at,deleted) VALUES(?,?,?,?,?,?,?) ON CONFLICT(tbl,key) DO UPDATE SET seq=excluded.seq, lamport=excluded.lamport, origin=excluded.origin, at=excluded.at, deleted=excluded.deleted',
             change.table, change.key, counter, change.lamport, change.origin, change.at, change.deleted ? 1 : 0);
           if (change.table === 'metadata' && /^(person\.memory\.|chat\.memoryless\.)/.test(change.key)) this.notify('memory.changed', {});
+          if (change.table === 'metadata' && /^feed\.(?:instructions|post\.)/.test(change.key)) this.notify('feed.changed', {});
+          if (change.table === 'metadata' && /^tour\.seen\./.test(change.key)) this.notify('tour.changed', {});
           if (change.table === 'notes') this.notify('notes.changed', { path: change.key });
           if (change.table === 'canvas_items') result.canvas = true;
           result.applied++;
@@ -1241,15 +1247,15 @@ export class Database {
       const delivery = source?.routineId && source?.origin === 'routine'
         ? { routineDelivery: { id: source.routineId, title: source.routineTitle, delayed: source.delayed }, replyTo: task.message_id }
         : source?.via === 'chief' ? { replyTo: task.message_id } : {};
-      const silent = !turn && state === 'done' && source?.initiative && SILENT_REPLY.test(String(reply?.text || ''));
+      const silent = !turn && (source?.feedOnly || (state === 'done' && source?.initiative && SILENT_REPLY.test(String(reply?.text || ''))));
       if (silent) {
         const from = this.get('SELECT rowid AS seq FROM messages WHERE id=?', task.message_id).seq;
         this.run("DELETE FROM messages WHERE bot_id=? AND (id=? OR (rowid>? AND json_extract(body,'$.progress')=1))", bot.id, task.message_id, from);
         this.notify('chat.reset', { botId: bot.id });
       } else if (!turn) this.updateMessage(task.message_id, { status: state === 'done' ? 'complete' : 'error', error: error || undefined, limit: state === 'failed' && PROVIDER_IDS.includes(reply?.limit) ? reply.limit : undefined });
       if (!turn && state === 'done' && !silent) this.appendMessage(bot.id, { id: randomUUID(), role: 'assistant', text: reply.text, status: 'complete', model: reply.model, ...(reply.fallback ? { fallback: true } : {}), ...(typeof reply.modelId === 'string' ? { modelId: reply.modelId.slice(0, 80) } : {}), reasoningEffort: reply.reasoningEffort, ...files, ...nextSteps, ...(usage ? { usage: { input: usage.input, output: usage.output } } : {}), ...delivery, ...(source?.initiative ? { initiativeDelivery: source.initiative } : {}), createdAt: now() });
-      else if (!turn && files.attachments) this.appendMessage(bot.id, { id: randomUUID(), role: 'assistant', text: 'Estes arquivos ficaram prontos antes da interrupção.', status: 'complete', ...files, createdAt: now() });
-      if (!turn) this.putBot({ ...bot, ...(reply?.codexSessionId ? { codexSessionId: reply.codexSessionId } : {}), updatedAt: now() });
+      else if (!turn && !source?.feedOnly && files.attachments) this.appendMessage(bot.id, { id: randomUUID(), role: 'assistant', text: 'Estes arquivos ficaram prontos antes da interrupção.', status: 'complete', ...files, createdAt: now() });
+      if (!turn) this.putBot({ ...bot, ...(!source?.feedOnly && reply?.codexSessionId ? { codexSessionId: reply.codexSessionId } : {}), updatedAt: now() });
       if (usage) this.addUsage(bot, id, reply, usage);
       if (reply?.limits && ['codex', 'claude', 'agy'].includes(reply.provider || bot.provider || 'codex')) this.setLimits(reply.provider || bot.provider || 'codex', reply.limits);
       // What each Claude alias resolves to now, so the model picker can say "Claude Opus 5.5".

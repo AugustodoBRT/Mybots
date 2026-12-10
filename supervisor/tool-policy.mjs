@@ -1,3 +1,4 @@
+import { feedArguments } from './feed.mjs';
 import { goalArguments } from './goals.mjs';
 import { validGoogleAccount } from '../mobile/local.js';
 import { routineArguments } from '../mobile/routine-text.js';
@@ -8,6 +9,7 @@ import { validPath, checkBody } from './notes.mjs';
 import { validWatch, validInitiative } from './initiative.mjs';
 import { validStyle } from './style.mjs';
 export const TOOL_DEFINITIONS = [
+  { name: 'feed.publish', label: 'Publicar no Feed pessoal', description: 'Guarda publicações no Feed da pessoa durante a ronda do Chefe.', internal: true },
   { name: 'team.status', label: 'Consultar estado da equipe', description: 'Mostra ao Chefe as pendências, rotinas e última atividade dos bots.', readOnly: true },
   { name: 'team.update_bot', label: 'Alterar outro bot', description: 'O Chefe propõe mudar o nome, a função ou as instruções de um bot; a pessoa aprova antes.' },
   { name: 'team.routines', label: 'Ver rotinas da equipe', description: 'O Chefe vê as rotinas de cada bot com o resultado das últimas execuções.', readOnly: true },
@@ -187,6 +189,7 @@ export function validateProfile(data) {
 }
 export function toolArguments(tool, args) {
   if (!args || typeof args !== 'object' || Array.isArray(args)) throw new Error('Argumentos inválidos.');
+  if (tool === 'feed.publish') return feedArguments(args);
   if (['goal.list', 'goal.create', 'goal.update', 'goal.complete'].includes(tool)) return goalArguments(tool, args);
   const fields = { 'person_memory.read': [], 'person_memory.save': ['topic','text','id','sensitive'], 'person_memory.forget': ['subject'], 'delivery.write': ['topic','text','project'], 'shared.index_read': [], 'shared.note_read': ['path','list','prefix'],
     'shared.note_write': ['path','text','overwrite'], 'shared.archive': ['path','summary'], 'memory.read': ['key','query','list'], 'memory.write': ['key','text'], 'memory.delete': ['key'], 'task.create_item': ['title','details','course','due','source'], 'task.list_items': ['state','limit'],

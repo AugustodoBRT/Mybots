@@ -151,7 +151,7 @@ test('the bot makes PDF, Word and spreadsheet files and sends them with its repl
   assert.equal(word.next, null);
   // The spreadsheet was made but not sent; it is still one of the bot's files.
   assert.ok((await f.open()('files_list')).files.some(file => file.name === 'notas.xlsx'));
-  assert.ok(app.state().activity.some(item => item.kind === 'file_created' && /Resolução Lista 3\.pdf/.test(item.detail)));
+  assert.ok((await app.rpc('activity.timeline')).some(item => item.type === 'files' && item.action === 'criou o arquivo “Resolução Lista 3.pdf”'));
   await assert.rejects(app.rpc('file.read', { id: randomUUID() }), /não encontrado/);
 });
 

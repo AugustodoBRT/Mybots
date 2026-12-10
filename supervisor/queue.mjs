@@ -149,6 +149,7 @@ export class Queue extends EventEmitter {
     const next = this.next();
     if (!next) return;
     const task = this.db.start(next.id);
+    const source = this.db.message(task.message_id), feedOnly = source?.feedOnly === true;
     const controller = new AbortController();
     const current = { id: task.id, lane: next.lane, controller, done: null }; this.running.set(task.id, current);
     const execute = next.lane === 'phone' ? this.execute : this.nodes.executor(next.lane);
@@ -156,23 +157,30 @@ export class Queue extends EventEmitter {
     this.emit('changed', { event: 'task.progress', taskId: task.id });
     current.done = (async () => {
       try {
+        const initiative = this.tools?.initiative;
+        const feedPrompt = source?.initiative === 'round' && this.tools?.feed && initiative && !initiative.quiet()
+          ? this.tools.feed.promptForTask(task.id, initiative.wall().day) : '';
+        if (feedOnly && !feedPrompt) {
+          this.db.finish(task.id, 'cancelled', null, 'O horário reservado para o Feed passou.');
+          return;
+        }
         // A room turn: the bot answers in the room with its own permissions, in the IA session it keeps for that room.
         const turn = this.db.roomTurn(task.id);
         // An IA session lives on the machine that made it: a bot that changed device starts a new one, with the history.
         const marker = 'session.lane.' + (turn ? turn.room_id + '.' : '') + task.bot_id;
         const laneMode = next.lane === 'pc' && (browserMode(this.db.requireBot(task.bot_id)) === 'claude') ? 'pc:claude-chrome' : next.lane === 'pc' && browserMode(this.db.requireBot(task.bot_id)) === 'mine' ? 'pc:mine' : next.lane;
         const memory = memoryForTask(this.db, task.id);
-        const blocked = memory.paused || memory.memoryless;
+        const blocked = memory.paused || memory.memoryless || feedOnly;
         const context = memoryContext(this.db, blocked);
         const sessionLane = laneMode + (this.db.requireBot(task.bot_id).isChief ? ':chief' : '') +
           (blocked || context.text ? ':' + context.stamp : '');
-        if ((this.db.get('SELECT value FROM metadata WHERE key=?', marker)?.value || 'phone') !== sessionLane) {
+        if (!feedOnly && (this.db.get('SELECT value FROM metadata WHERE key=?', marker)?.value || 'phone') !== sessionLane) {
           if (turn) this.db.run('DELETE FROM room_sessions WHERE room_id=? AND bot_id=?', turn.room_id, task.bot_id); else this.db.run('DELETE FROM codex_sessions WHERE bot_id=?', task.bot_id);
           this.db.run('DELETE FROM metadata WHERE key IN (?,?)', 'session.compact.' + (turn ? turn.room_id + '.' : '') + task.bot_id, 'session.handoff.' + (turn ? turn.room_id + '.' : '') + task.bot_id);
           this.db.run('INSERT INTO metadata VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', marker, sessionLane);
         }
         // Too big a session is replaced before this turn (not while it is running, never for a routine's one-off), with the latest messages only.
-        if (process.env.MYBOTS_CONTEXT_AUTO !== '0' && (turn ? this.db.roomSession(turn.room_id, task.bot_id) : this.db.requireBot(task.bot_id).codexSessionId)) {
+        if (!feedOnly && process.env.MYBOTS_CONTEXT_AUTO !== '0' && (turn ? this.db.roomSession(turn.room_id, task.bot_id) : this.db.requireBot(task.bot_id).codexSessionId)) {
           const load = this.db.contextLoad(task.bot_id, turn?.room_id || null);
           if (tooBig(load)) this.db.newSession(task.bot_id, `Nova sessão da IA, iniciada sozinha para economizar contexto (${why(load)}). A conversa, as memórias e as pendências continuam; só as mensagens mais recentes vão para a sessão nova. Para recomeçar quando quiser, escreva /clear.`, { roomId: turn?.room_id || null });
         }
@@ -180,35 +188,35 @@ export class Queue extends EventEmitter {
         const handoff = !blocked && this.db.get('SELECT 1 FROM metadata WHERE key=?', compactKey) ? this.db.handoff(task.bot_id, turn?.room_id || null) : null;
         const compact = handoff ? HANDOFF_TAIL : this.db.get('SELECT 1 FROM metadata WHERE key=?', compactKey) ? COMPACT_CHARS : undefined;
         const owner = this.db.requireBot(task.bot_id);
-        const bot = turn ? { ...owner, codexSessionId: this.db.roomSession(turn.room_id, owner.id) } : owner;
+        const bot = turn ? { ...owner, codexSessionId: this.db.roomSession(turn.room_id, owner.id) } : feedOnly ? { ...owner, codexSessionId: undefined } : owner;
         // Account apps: only the ones picked for this bot; the rest of the account's connectors are blocked.
         const connectors = false, connectorDeny = [];
         const personMemory = context.text;
         const styleNote = owner.isChief && !blocked ? styleText(this.db) : '';
         const options = { tools: Boolean(this.tools), maxChars: compact, handoff, personMemory, styleNote, memoryBlocked: blocked };
-        const prompt = turn ? this.rooms.prompt(bot, task.id, { ...options, resumed: Boolean(bot.codexSessionId) }) : promptFor(this.chat(bot, task.message_id), task.message_id, options);
+        const prompt = turn ? this.rooms.prompt(bot, task.id, { ...options, resumed: Boolean(bot.codexSessionId) }) : feedOnly ? source.text : promptFor(this.chat(bot, task.message_id), task.message_id, options);
         // The reply as it is being written: the owner of the draft is the room (with the bot) or the private chat.
         const draftOf = text => { this.emit('changed', { event: 'message.draft', taskId: task.id, botId: task.bot_id, ...(turn ? { roomId: turn.room_id } : {}), text }); };
         // One try of the turn with `runBot`: the bot itself, or its reserve model when the subscription limit ended.
         // The pictures of the person's message go straight to a Codex bot that runs here on the phone (a bot on the computer, or Claude, reads them with attachment_read).
         const pictures = next.lane === 'phone' && this.tools?.attachments ? (this.db.message(task.message_id)?.attachments || []).filter(file => /^image\/(png|jpe?g|webp|gif)$/i.test(file.mime || '') && file.size <= 10 * 1024 * 1024).slice(0, 4).map(file => this.tools.attachments.path(file.id)) : [];
         // `quiet` (the handoff or title): nothing it writes reaches the conversation, and the session stays the same.
-        const attempt = (runBot, runPrompt, spare, quiet = null) => execute(runBot, (this.tools && !quiet?.noTools ? browserAccountGuidance(runBot) + '\n\n' : '') + (!quiet && capability ? NEXT_STEP_GUIDANCE + '\n\n' : '') + runPrompt, {
+        const attempt = (runBot, runPrompt, spare, quiet = null) => execute(runBot, (this.tools && !feedOnly && !quiet?.noTools ? browserAccountGuidance(runBot) + '\n\n' : '') + (!quiet && !feedOnly && capability ? NEXT_STEP_GUIDANCE + '\n\n' : '') + (!quiet && feedPrompt ? feedPrompt + '\n\n' : '') + runPrompt, {
           signal: quiet?.signal || controller.signal,
           ...(!quiet && (!runBot.provider || runBot.provider === 'codex') && pictures.length ? { images: pictures } : {}),
-          onDelta: quiet ? undefined : text => { if (!controller.signal.aborted) draftOf(text); },
+          onDelta: quiet ? undefined : text => { if (!controller.signal.aborted && !feedOnly) draftOf(text); },
           workspace: capability?.workspace,
-          tools: capability && !quiet?.noTools ? { token: capability.token, taskId: task.id, desktop: next.lane === 'pc' && this.tools.policy(runBot.id, 'desktop') === 'allow', github: next.lane === 'pc' && this.tools.policy(runBot.id, 'github') === 'allow', browser: this.tools.policy(runBot.id, 'browser') !== 'deny', endpoint: this.toolEndpoint, entry: fileURLToPath(new URL('./mcp/index.mjs', import.meta.url)), connectors, connectorDeny, connectorWrites: ['full', 'free'].includes(bot.access),
+          tools: capability && !quiet?.noTools ? { token: capability.token, taskId: task.id, desktop: !feedOnly && next.lane === 'pc' && this.tools.policy(runBot.id, 'desktop') === 'allow', github: !feedOnly && next.lane === 'pc' && this.tools.policy(runBot.id, 'github') === 'allow', browser: this.tools.policy(runBot.id, 'browser') !== 'deny', endpoint: this.toolEndpoint, entry: fileURLToPath(new URL('./mcp/index.mjs', import.meta.url)), connectors, connectorDeny, connectorWrites: ['full', 'free'].includes(bot.access),
             // On the computer the IA may use its files and terminal, each step decided by the bot's level.
-            computer: next.lane === 'pc' && this.tools.policy(runBot.id, 'computer') !== 'deny' ? { folders: Array.isArray(runBot.folders) ? runBot.folders : [], full: ['full', 'free'].includes(runBot.access) } : false,
+            computer: !feedOnly && next.lane === 'pc' && this.tools.policy(runBot.id, 'computer') !== 'deny' ? { folders: Array.isArray(runBot.folders) ? runBot.folders : [], full: ['full', 'free'].includes(runBot.access) } : false,
             // Livre on the phone: the whole terminal of its Linux. Codex cannot ask command by command, so "Comandos no celular" on the list keeps it without one.
-            phoneShell: next.lane === 'phone' && this.tools.policy(runBot.id, 'shell') === 'allow' && (runBot.provider === 'claude' || !this.tools.freeAsk('shell')),
-            phone: this.tools.policy(runBot.id, 'phone') === 'allow' } : undefined,
+            phoneShell: !feedOnly && next.lane === 'phone' && this.tools.policy(runBot.id, 'shell') === 'allow' && (runBot.provider === 'claude' || !this.tools.freeAsk('shell')),
+            phone: !feedOnly && this.tools.policy(runBot.id, 'phone') === 'allow' } : undefined,
           // The reserve model's session is never kept: the bot's own CLI could not resume it.
-          onSession: async id => { if (spare || quiet) return; if (turn) this.db.setRoomSession(turn.room_id, bot.id, id); else this.db.session(bot.id, id); this.db.run('DELETE FROM metadata WHERE key=?', compactKey); if (handoff) this.db.setHandoff(bot.id, turn?.room_id || null, null); },
+          onSession: async id => { if (spare || quiet || feedOnly) return; if (turn) this.db.setRoomSession(turn.room_id, bot.id, id); else this.db.session(bot.id, id); this.db.run('DELETE FROM metadata WHERE key=?', compactKey); if (handoff) this.db.setHandoff(bot.id, turn?.room_id || null, null); },
           // What the bot says along the way becomes a message now; what it is doing shows under "Pensando".
           onProgress: ({ say, step } = {}) => {
-            if (controller.signal.aborted || quiet) return;
+            if (controller.signal.aborted || quiet || feedOnly) return;
             // A step is only an event: the conversation is not written for it.
             if (typeof say === 'string' && say.trim()) { this.db.progressMessage(task.id, say); this.steps.delete(task.id); draftOf(''); }
             else if (typeof step === 'string' && step.trim()) this.steps.set(task.id, step.trim().slice(0, 160));
@@ -233,7 +241,7 @@ export class Queue extends EventEmitter {
         }
         catch (error) {
           // The subscription limit ended: the same turn, with the bot's reserve model, keeping its level, grants and "sempre perguntar".
-          const reserve = !turn && !controller.signal.aborted && LIMIT.test(`${error.output || ''}\n${error.message || ''}`) ? this.reserve(owner) : null;
+          const reserve = !turn && !feedOnly && !controller.signal.aborted && LIMIT.test(`${error.output || ''}\n${error.message || ''}`) ? this.reserve(owner) : null;
           if (!reserve) throw error;
           capability?.close(); capability = this.tools?.open(task, controller.signal, next.lane);
           const spare = { ...owner, ...reserve, codexSessionId: undefined, ...(browserMode(owner) === 'claude' ? { browserMode: 'shared' } : {}) };
@@ -245,16 +253,16 @@ export class Queue extends EventEmitter {
           this.db.run('DELETE FROM codex_sessions WHERE bot_id=?', owner.id); this.db.putBot({ ...this.db.requireBot(owner.id), codexSessionId: undefined });
         }
         if (controller.signal.aborted) this.db.finish(task.id, STOPPED[controller.signal.reason] ? 'failed' : 'cancelled', null, STOPPED[controller.signal.reason] || (controller.signal.reason === 'steer' ? STEERED : 'Pedido cancelado.'));
-        else { if (reply.accountServers?.length) this.rememberServers?.(reply.accountServers); this.tools?.adoptImages(task.bot_id, task.id, reply.images); const { images, ...rest } = reply;
+        else { if (reply.accountServers?.length && !feedOnly) this.rememberServers?.(reply.accountServers); if (!feedOnly) this.tools?.adoptImages(task.bot_id, task.id, reply.images); const { images, ...rest } = reply;
           // The chief's answer to the person, once every item of the request's checklist is marked, ends with that list (written by MyBots).
-          const closing = this.db.bot(task.bot_id)?.isChief && !this.db.roomTurn(task.id) ? this.tools?.team?.closingNote?.(task.bot_id) : '';
+          const closing = this.db.bot(task.bot_id)?.isChief && !this.db.roomTurn(task.id) && !source?.initiative ? this.tools?.team?.closingNote?.(task.bot_id) : '';
           if (closing) rest.text = String(rest.text || '') + closing;
           this.db.finish(task.id, 'done', { ...rest, ...capability?.delivery?.(), attachments: this.tools?.takeOutgoing(task.id) || [] });
           this.emit('changed', { event: 'task.settled', taskId: task.id, botId: task.bot_id, ...(turn ? { roomId: turn.room_id } : {}), state: 'done' });
-          if (!reply.fallback) await this.handOff(task, turn, attempt, controller.signal);
+          if (!reply.fallback && !feedOnly) await this.handOff(task, turn, attempt, controller.signal);
           if (!turn) this.nameSession(task, attempt); }
       } catch (error) {
-        if (error.codexSessionId) { const turn = this.db.roomTurn(task.id); if (turn) this.db.setRoomSession(turn.room_id, task.bot_id, error.codexSessionId); else this.db.session(task.bot_id, error.codexSessionId); }
+        if (error.codexSessionId && !feedOnly) { const turn = this.db.roomTurn(task.id); if (turn) this.db.setRoomSession(turn.room_id, task.bot_id, error.codexSessionId); else this.db.session(task.bot_id, error.codexSessionId); }
         const stopped = controller.signal.aborted && STOPPED[controller.signal.reason];
         // The subscription ran out with no reserve left: the conversation shows which IA, so the app can offer another one or waiting.
         const limit = !controller.signal.aborted && LIMIT.test(`${error.output || ''}\n${error.message || ''}`) ? (PROVIDERS.includes(error.provider) ? error.provider : this.db.bot(task.bot_id)?.provider || 'codex') : null;

@@ -22,7 +22,7 @@ export function pricesIn(text) {
 /** The hard limits: nothing the model says changes them. `at` is the clock of the supervisor. */
 export function checkOffer(mandate, { amount, channel }, at) {
   if (!OPEN.includes(mandate.status)) throw new Error(mandate.status === 'expired' ? 'O prazo deste mandato acabou. Pare de negociar e avise a pessoa.' : 'Este mandato está encerrado. Não envie mais ofertas.');
-  if (at > Date.parse(mandate.deadline)) throw new Error('O prazo deste mandato acabou. Pare de negociar e avise a pessoa.');
+  if (at >= Date.parse(mandate.deadline)) throw new Error('O prazo deste mandato acabou. Pare de negociar e avise a pessoa.');
   if (!mandate.channels.includes(channel)) throw new Error(`O canal ${CHANNELS[channel] || channel} não está no mandato. Canais permitidos: ${mandate.channels.map(item => CHANNELS[item]).join(', ')}.`);
   if (!Number.isInteger(amount) || amount <= 0) throw new Error('Informe um valor maior que zero.');
   if (mandate.side === 'buy' && amount > mandate.limit) throw new Error(`Oferta acima do teto: o mandato permite pagar no máximo ${reais(mandate.limit)}.`);

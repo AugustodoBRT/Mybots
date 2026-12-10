@@ -1,3 +1,4 @@
+import './isolate-accounts.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -14,20 +15,22 @@ const DAY = 24 * 3600 * 1000;
 
 async function setup(t) {
   const directory = await mkdtemp(join(tmpdir(), 'mybots-negotiation-'));
-  const script = []; const clock = { now: Date.now() };
+  const script = []; let app; const clock = { now: Date.now() };
   // The fake IA calls MyBots tools over MCP, like Claude Code does, following the script for each turn.
   const execute = async (bot, prompt, { tools }) => {
     const call = async (body, session) => { const response = await fetch(tools.endpoint + '/mcp', { method: 'POST', headers: { Authorization: 'Bearer ' + tools.token, 'Content-Type': 'application/json', ...(session ? { 'Mcp-Session-Id': session } : {}) }, body: JSON.stringify(body) }); return { session: response.headers.get('mcp-session-id'), body: await response.json() }; };
+    const source = app.db.message(app.db.task(tools.taskId).message_id);
+    if (source.text !== 'negocia') return { text: 'Recebi o aviso de negociação.', ...selection };
     const init = await call({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} });
     const out = [];
     for (const [name, args] of script.shift() || []) { const answer = (await call({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name, arguments: args } }, init.session)).body.result; out.push(answer.isError ? 'ERRO: ' + answer.content[0].text : answer.content[0].text); }
     return { text: out.join('\n---\n') || 'ok', ...selection, codexSessionId: randomUUID() };
   };
-  const app = await createSupervisor({ directory, port: 0, codex, execute, approvalMs: 8000, clock: () => clock.now, notify: async () => ({ notified: true }) });
+  app = await createSupervisor({ directory, port: 0, codex, execute, approvalMs: 8000, clock: () => clock.now, notify: async () => ({ notified: true }) });
   t.after(async () => { await app.close(); await rm(directory, { recursive: true, force: true }); });
   return { app, script, clock };
 }
-async function say(app, bot, text = 'negocia') { const sent = await app.rpc('chat.send', { botId: bot.id, requestId: randomUUID(), text }); await until(() => ['done', 'failed'].includes(app.db.task(sent.taskId).state)); return app.db.messages(bot.id).filter(message => message.role !== 'user').at(-1).text; }
+async function say(app, bot, text = 'negocia') { const sent = await app.rpc('chat.send', { botId: bot.id, requestId: randomUUID(), text }); await until(() => ['done', 'failed'].includes(app.db.task(sent.taskId).state)); return app.db.messages(bot.id).filter(message => message.role === 'assistant' && message.text !== 'Recebi o aviso de negociação.').at(-1).text; }
 const mandate = (bot, clock, extra = {}) => ({ botId: bot.id, objective: 'Comprar a bicicleta aro 29', side: 'buy', target: 800, limit: 900, canClose: true, deadline: new Date(clock.now + 3 * DAY).toISOString(), channels: ['whatsapp', 'olx'], tone: 'friendly', introduce: true, ...extra });
 
 test('the limits are pure: the ceiling of a purchase, the floor of a sale, the channel and the deadline', () => {
@@ -35,7 +38,7 @@ test('the limits are pure: the ceiling of a purchase, the floor of a sale, the c
   checkOffer(buy, { amount: 90000, channel: 'whatsapp' }, at);
   assert.throws(() => checkOffer(buy, { amount: 90001, channel: 'whatsapp' }, at), /acima do teto/);
   assert.throws(() => checkOffer(buy, { amount: 80000, channel: 'olx' }, at), /não está no mandato/);
-  assert.throws(() => checkOffer(buy, { amount: 80000, channel: 'whatsapp' }, Date.parse('2026-11-02T00:00:00Z')), /prazo/);
+  assert.throws(() => checkOffer(buy, { amount: 80000, channel: 'whatsapp' }, Date.parse(buy.deadline)), /prazo/);
   assert.throws(() => checkOffer({ ...buy, status: 'closed' }, { amount: 80000, channel: 'whatsapp' }, at), /encerrado/);
   const sell = { ...buy, side: 'sell', limit: 60000 };
   checkOffer(sell, { amount: 60000, channel: 'whatsapp' }, at);
@@ -91,7 +94,7 @@ test('closing without permission makes an Aceitar/Recusar card; accepting closes
   assert.equal(card.state, 'proposed'); assert.equal(card.amount, 88000);
   const approvals = app.state().approvals;
   assert.equal(approvals.length, 1); assert.equal(approvals[0].kind, 'negotiation'); assert.equal(approvals[0].offerId, card.id);
-  assert.match(approvals[0].title, /fechar a compra por R\$ 880,00/); assert.match(approvals[0].summary, /não pode fechar sozinho/); assert.equal(approvals[0].canAlways, false);
+  assert.match(approvals[0].title, /^Fechar a compra por R\$ 880,00$/); assert.match(approvals[0].summary, /não pode fechar sozinho/); assert.equal(approvals[0].canAlways, false);
   // Refuse: the mandate reopens and the bot is told.
   await app.rpc('negotiation.respond', { offerId: card.id, accept: false });
   await until(() => app.db.messages(bot.id).some(message => /RECUSOU/.test(message.text || '')));

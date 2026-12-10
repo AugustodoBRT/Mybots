@@ -1,3 +1,5 @@
+import { Feed } from './feed.mjs';
+import { Tour } from './tour.mjs';
 import { activityTimeline } from './activity.mjs';
 import { conversationMemoryless, finishMemoryReview, memoryMethods, memoryReview, memoryRpc, memorySettings, memoryView, migrateMemory, memoryRisk } from './person-memory.mjs';
 import { priceOf } from '../lib/pricing.mjs';
@@ -366,7 +368,11 @@ export async function createSupervisor({ directory = join(homedir(), '.mybots'),
           if (!resetPending && !closed) finishMemoryReview(db, review, JSON.parse(reply.text.trim().replace(/^```(?:json)?\s*|\s*```$/g, '')), clock ? Number(clock()) : Date.now());
         }).catch(() => {}).finally(() => { memoryReviewRun = null; });
     };
-    initiative = new Initiative(db, { routines, queue, reviewMemory, notify: tools.notify, changed: broadcast, ...(clock ? { clock: () => Number(clock()) } : {}) }); tools.initiative = initiative;
+    const feed = new Feed(db, { changed: broadcast }); tools.feed = feed;
+    // For a paired Chefe with flexible routing, keep one Feed writer even if the devices lose contact.
+    const feedOwner = bot => bot.home !== 'any' || kind === 'computer' || !(peer()?.known || link?.saved());
+    initiative = new Initiative(db, { routines, queue, reviewMemory, feed, feedOwner, notify: tools.notify, changed: broadcast, ...(clock ? { clock: () => Number(clock()) } : {}) }); tools.initiative = initiative;
+    const tour = new Tour(db, initiative, { computer: kind === 'computer', paired: () => Boolean(peer()?.known || link?.saved()) });
     routines.quietUntil = () => {
       if (!initiative.quiet()) return null;
       return new Date(initiative.next([initiative.config().quiet[1]])).toISOString();
@@ -617,7 +623,7 @@ export async function createSupervisor({ directory = join(homedir(), '.mybots'),
           return version ? { ...item, displayName: `${item.displayName} ${version}`, modelId: resolved } : item;
         }), modelsError, defaultSelection: catalog().length ? selectionFor(catalog()) : null,
         botNotices: { lastPoll: lastPoll ? new Date(lastPoll).toISOString() : null, prefs: notificationPrefs(db) }, unreadNotices: unreadNoticeCount(db), browser: browser.status(), phone: phone.status(), apps: apps.status(), routines: routines.all().filter(item => kept.has(item.botId)), timeZone: routines.timeZone(),
-        initiative: initiative.status(), memory: memorySettings(db), goals: listGoals(db), style: styleLines(db),
+        initiative: initiative.status(), tour: tour.view(), memory: memorySettings(db), goals: listGoals(db), style: styleLines(db),
         pendingItems: db.all('SELECT * FROM pending_items ORDER BY created_at DESC').map(row => items.row(row)).filter(row => kept.has(row.botId)),
         negotiations: negotiations.list(),
         budgets: db.budgets(),
@@ -1211,6 +1217,14 @@ export async function createSupervisor({ directory = join(homedir(), '.mybots'),
         case 'style.set': { if (Array.isArray(params?.lines) && params.lines.some(line => typeof line === 'string' && memoryRisk(line))) throw new Error('Use os tópicos de memória para informações sensíveis.'); const result = writeStyle(db, params?.lines ?? null); broadcast('activity.new'); return result; }
         case 'diary.latest': return latestDiary(db);
         case 'initiative.set': { const result = initiative.set(params || {}); broadcast('activity.new'); return result; }
+        case 'tour.show': {
+          const tip = tour.show(params.id);
+          if (tip) broadcast('tour.changed');
+          return tip;
+        }
+        case 'feed.get': return feed.view();
+        case 'feed.instructions': return feed.instructions(params.text);
+        case 'feed.less': return feed.less(params.id);
         case 'initiative.unwatch': { if (typeof params?.id !== 'string') throw new Error('Item inválido.'); const result = initiative.unwatch(params.id); broadcast('activity.new'); return result; }
         case 'item.complete': {
           if (!uuid(params.id)) throw new Error('Pendência inválida.');

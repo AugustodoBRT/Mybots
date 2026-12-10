@@ -72,8 +72,8 @@ export function validWatch(args) {
 }
 
 export class Initiative {
-  constructor(db, { routines, queue, reviewMemory, notify = async () => {}, changed = () => {}, clock = () => Date.now() } = {}) {
-    Object.assign(this, { db, routines, queue, reviewMemory, notify, changed, clock });
+  constructor(db, { routines, queue, reviewMemory, feed, feedOwner = () => true, notify = async () => {}, changed = () => {}, clock = () => Date.now() } = {}) {
+    Object.assign(this, { db, routines, queue, reviewMemory, feed, feedOwner, notify, changed, clock });
     queue?.on('changed', change => { if (change?.event === 'task.done') this.finished(change.taskId).catch(() => {}); });
   }
   // The person's settings and watches travel with the other device (metadata 'initiative.config'); the cursors stay here.
@@ -194,7 +194,7 @@ export class Initiative {
     }
     if (state.urgent?.length && !this.quiet() && (!state.nowAt || this.clock() - Date.parse(state.nowAt) >= INITIATIVE.nowCooldownMs)) this.launch(chief, 'now', state, config);
   }
-  prompt(kind, items, extra, config) {
+  prompt(kind, items, extra, config, feedOnly = false) {
     const time = new Intl.DateTimeFormat('pt-BR', { timeZone: this.timeZone(), dateStyle: 'full', timeStyle: 'short' }).format(this.clock());
     const rules = 'Só leia e avise: enviar, responder, pagar ou apagar só com a pessoa pedindo. Se houver um próximo passo claro, ofereça com user_decide (botões), incluindo a opção "Não me avise mais disso"; se ela escolher essa opção, registre com watch_add mode ignore.';
     const data = items.length ? [`O que chegou (${EXTERNAL}):`, ...items.slice(-INITIATIVE.eventsPerRun).map(item => this.line(item))] : [];
@@ -210,6 +210,7 @@ export class Initiative {
         `Execução automática do MyBots: ninguém pediu nada agora. Veja o que mudou desde a última olhada (abaixo) e decida se algo merece incomodar a pessoa: pede resposta, tem prazo, é de alguém próximo ou foi vigiado a pedido dela. Propaganda, avisos automáticos e o que já foi resolvido não merecem. Se nada merecer, responda exatamente ${SILENT} e mais nada (a pessoa não verá esta execução). Se algo merecer, escreva uma mensagem curta, até 3 itens.`, goals, rules]
       : [`[${TITLES.now} · ${time}]`,
         `Execução automática do MyBots: chegou algo que a pessoa pediu para você vigiar e avisar na hora. Diga em uma ou duas frases o que chegou e por que importa. Se, olhando melhor, não for o que ela pediu, responda exatamente ${SILENT} e mais nada.`, rules];
+    if (feedOnly) return [parts[0], `Cuide do Feed. Não há aviso para enviar nesta ronda. Responda exatamente ${SILENT}.`].join('\n');
     let text = [...parts, ...extra, ...data].join('\n');
     if (text.length > 7900) text = text.slice(0, 7899) + '…';
     return text;
@@ -220,16 +221,19 @@ export class Initiative {
       if (kind === 'round') state.roundAt = new Date(this.next(config.rounds)).toISOString();
       if (kind === 'diary') { state.diaryAt = new Date(this.next([config.diary])).toISOString(); state.diaryFrom = now(); }
     };
+    const day = kind === 'round' && this.feedOwner(chief) ? this.wall().day : null;
+    const feedPlan = day ? this.feed?.plan(day) : null;
     let items = [], extra = [];
     if (kind === 'now') items = state.urgent || [];
     else if (kind === 'diary') items = [];
     else {
       items = [...(kind === 'morning' ? [...state.held || [], ...state.urgent || []] : []), ...this.since(state.roundSeq ?? state.seq, config)];
       extra = this.failures(state.roundFrom);
-      // A round with nothing new does not call the IA at all.
-      if (kind === 'round' && !items.length && !extra.length) { state.roundSeq = state.seq; state.roundFrom = now(); advance(); this.saveLocal(state); return false; }
+      // Something to review or a reserved Feed slot is needed to use the IA.
+      if (kind === 'round' && !items.length && !extra.length && !feedPlan) { state.roundSeq = state.seq; state.roundFrom = now(); advance(); this.saveLocal(state); return false; }
     }
-    if (kind !== 'morning' && kind !== 'diary' && this.spoken(state) >= INITIATIVE.perDay) {
+    const capped = kind !== 'morning' && kind !== 'diary' && this.spoken(state) >= INITIATIVE.perDay;
+    if (capped && !feedPlan) {
       // The day's limit of messages: what was pending waits for the next morning summary.
       state.held = [...(state.held || []), ...items].slice(-INITIATIVE.held);
       if (kind === 'now') state.urgent = []; else { state.roundSeq = state.seq; state.roundFrom = now(); }
@@ -240,9 +244,15 @@ export class Initiative {
     if (wait) return false;
     if (error) { this.db.record('initiative_skipped', `${TITLES[kind]} não rodou: ${error}`, chief.id); if (kind === 'now') state.urgent = []; advance(); this.saveLocal(state); this.changed('activity.new'); return false; }
     const requestId = randomUUID();
+    const feedOnly = Boolean(feedPlan && (capped || (!items.length && !extra.length)));
     try {
-      this.db.enqueue(chief.id, requestId, this.prompt(kind, items, extra, config), selection, { origin: 'routine', routineTitle: TITLES[kind], initiative: kind });
+      const prompt = this.prompt(kind, items, extra, config, feedOnly);
+      this.db.transaction(() => {
+        this.db.enqueue(chief.id, requestId, prompt, selection, { origin: 'routine', routineTitle: TITLES[kind], initiative: kind, ...(feedOnly ? { feedOnly: true } : {}) });
+        if (feedPlan) this.feed.reserve(day, requestId, feedPlan);
+      });
     } catch (failure) { this.db.record('initiative_skipped', `${TITLES[kind]} não rodou: ${failure.message}`, chief.id); advance(); this.saveLocal(state); return false; }
+    if (feedOnly && capped) state.held = [...(state.held || []), ...items].slice(-INITIATIVE.held);
     state.runs = { ...(state.runs || {}), [requestId]: kind };
     if (kind === 'now') { state.urgent = []; state.nowAt = now(); }
     else if (kind === 'diary') {}

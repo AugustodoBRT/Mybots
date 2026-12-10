@@ -278,6 +278,7 @@ export function DesktopShell({ team, onTeam, onCreateChief, data: fallback, erro
     ['bell', 'Notificações', () => openPage('notifications'), page === 'notifications', (data.unreadNotices || 0) > 0 && page !== 'notifications'],
     ['activity', 'Atividade', () => openPage('activity'), ['activity', 'activity-usage'].includes(page), false],
     ['shield', 'Aprovações', () => openPage('approvals'), page === 'approvals', Boolean(data.approvals?.length) && page !== 'approvals'],
+    ['book', 'Feed', () => openPage('feed'), page === 'feed', false],
     ['spark', 'Ideias', () => openPage('ideas'), page === 'ideas', false],
     ['calendar', 'Metas', () => openPage('goals'), page === 'goals', false],
     ['folder', 'Biblioteca', () => openPage('library'), ['library', 'library-watches', 'library-style', 'library-map'].includes(page), false],

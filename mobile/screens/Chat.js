@@ -34,7 +34,7 @@ const readWebFile = file => ({ id: `${Date.now()}-${Math.random().toString(36).s
 
 // When this visit began: the team's replies from before it are not news on the empty start.
 const visitStart = new Date().toISOString();
-export function ChatView({ onNewRoutine, onDeliveryStep, memoryVersion, nav, connectionBusy, onMemory, onTeam, onTeamRoom, interactive = true, savedFiles, drafts, draftKeys, onQueuePause, onSteer, onCancelTask, onPin, onReact, onDeleteMessage, focusMessage, voiceTrigger = 0, bot, data, error, onLogs, draft, setDraft, sending, saving, mode, onBack, onSend, onRetry, onSettings, onConnection, onDelete, onCancel, onProfile, onRespond, approvalBusy, onActivity, onReserve, onBrowserControl, browserCall, onPhoneStop, onPhoneControl, onFile, fileBusy, incoming, onIncoming, passwordAsk, onPasswordAnswer, more, onEarlier }) {
+export function ChatView({ tourTip, onNewRoutine, onDeliveryStep, memoryVersion, nav, connectionBusy, onMemory, onTeam, onTeamRoom, interactive = true, savedFiles, drafts, draftKeys, onQueuePause, onSteer, onCancelTask, onPin, onReact, onDeleteMessage, focusMessage, voiceTrigger = 0, bot, data, error, onLogs, draft, setDraft, sending, saving, mode, onBack, onSend, onRetry, onSettings, onConnection, onDelete, onCancel, onProfile, onRespond, approvalBusy, onActivity, onReserve, onBrowserControl, browserCall, onPhoneStop, onPhoneControl, onFile, fileBusy, incoming, onIncoming, passwordAsk, onPasswordAnswer, more, onEarlier }) {
   const retryMessage = useLiveCallback(onRetry);
   const [draftTime] = useState(() => new Date().toISOString());
   const [held, setHeld] = useState(null);
@@ -55,7 +55,7 @@ export function ChatView({ onNewRoutine, onDeliveryStep, memoryVersion, nav, con
     return onDeliveryStep(step, message);
   });
   // Continuous conversation: all messages stay in chronological order (newest at the bottom), hiding legacy session-open markers.
-  const messages = useMemo(() => [...bot.messages].filter(item => !openedLine(item)).reverse(), [bot.messages]);
+  const messages = useMemo(() => [...bot.messages].filter(item => !item.feedOnly && !openedLine(item)).reverse(), [bot.messages]);
   const liveText = drafts?.[bot.id];
   const rows = useMemo(() => liveText ? [{ id: draftKeys?.[bot.id] || 'draft:' + bot.id, role: 'assistant', text: liveText, status: 'complete', streaming: true, createdAt: draftTime }, ...messages] : messages, [messages, liveText, draftKeys, bot.id, draftTime]);
   const shown = useMemo(() => withDays(rows), [rows]);
@@ -225,6 +225,7 @@ export function ChatView({ onNewRoutine, onDeliveryStep, memoryVersion, nav, con
       </View>
     </View>}
     {bot.isChief ? <ChiefStatus onTeam={onTeam} /> : null}
+    {tourTip}
     {status ? <View style={desktop ? null : { paddingHorizontal: 12 }}><Notice text={status} loading={connectionBusy} onRetry={onConnection} onConnect={native?.ai && (!(data.models || []).length || /não está conectad|Entre n|Instale o|Nenhuma IA/.test(status)) ? () => desktopBus.emit('open-guide') : null} onLogs={error ? onLogs : null} /></View> : null}
     {showModels && !working ? <View style={styles.modelPanel}><ModelSettings models={data.models || []} connections={remote && computer?.connections ? computer.connections : data.connections} selection={selection} disabled={busy} onChange={onSettings} aiAccounts={data.aiAccounts} home={bot.home || 'phone'} account={bot.aiAccount} /></View> : null}
     {/* While the person drives, the browser cannot be lost: the globe brings the full screen back. */}

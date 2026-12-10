@@ -1,3 +1,4 @@
+import './isolate-accounts.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -76,12 +77,19 @@ test('PC desktop: visible indicator lasts through the turn; panic on the local s
   assert.equal(f.app.db.task(id).state, 'failed'); assert.match(f.app.db.task(id).error, /tecla de pânico/); assert.ok(f.stopped > 0);
 });
 
-test('PC browser uses the same browser tools with direct submission and default desktop access', async t => {
+test('PC browser previews and rechecks a submission the person approves', async t => {
   const f = await setup(t); await f.app.rpc('bot.update', { botId: f.bot.id, access: 'ask' });
   f.app.tools.grant(f.bot.id, 'browser', true);
   const id = await f.start([['browser_open', { url: 'https://example.com' }], ['browser_click', { id: 1 }]]);
-  await f.finish(id);
-  assert.deepEqual(f.actions.map(a => a.op), ['open','thumb','inspect','click','thumb']); assert.ok(f.actions.every(a => a.botId === f.bot.id));
+  await until(() => f.app.state().approvals.length === 1);
+  const [approval] = f.app.state().approvals;
+  assert.equal(approval.tool, 'browser/submit');
+  assert.equal(f.actions.some(action => action.op === 'click'), false);
+  await f.app.rpc('approval.respond', { approvalId: approval.id, actionHash: approval.actionHash, approved: true });
+  const results = await f.finish(id);
+  assert.equal(results[1].isError, undefined);
+  assert.deepEqual(f.actions.map(a => a.op), ['open','thumb','inspect','inspect','click','thumb']);
+  assert.ok(f.actions.every(a => a.botId === f.bot.id));
   assert.equal(f.app.tools.browser.pages.get(f.bot.id).where, 'pc');
   // The timeline: each step in words with its picture, for the phone and the computer's window.
   const { steps } = await f.app.rpc('browser.steps', { botId: f.bot.id });

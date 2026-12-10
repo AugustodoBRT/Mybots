@@ -73,7 +73,7 @@ export function goalsRpc(db, method, params) {
       goal = JSON.parse(row.value);
       if (method === 'goal.delete') {
         db.run('DELETE FROM metadata WHERE key=?', key);
-        db.notify('activity.new', {});
+        db.notify('goal.changed', {});
         return { id };
       }
       if (method === 'goal.complete') {
@@ -85,7 +85,7 @@ export function goalsRpc(db, method, params) {
       goal = { ...goal, ...patch, updatedAt: at };
     }
     db.run('INSERT INTO metadata VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', key, JSON.stringify(goal));
-    db.notify('activity.new', {});
+    db.notify('goal.changed', {});
     return goal;
   });
 }

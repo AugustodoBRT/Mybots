@@ -25,7 +25,7 @@ function RoomView({ memoryVersion, savedDraft, savedFiles, drafts, draftKeys, on
   const [held, setHeld] = useState(null); const hold = useLiveCallback(message => setHeld(message));
   const [highlightedId, setHighlightedId] = useState(null);
   const [listReset, setListReset] = useState(0);
-  const [initialNum, setInitialNum] = useState(15);
+  const [initialNum, setInitialNum] = useState(10);
   const lastFocus = useRef(null);
   const focusTries = useRef(0);
   const messages = useMemo(() => [
@@ -127,7 +127,7 @@ function RoomView({ memoryVersion, savedDraft, savedFiles, drafts, draftKeys, on
     <KeyboardArea>
     <View style={styles.messagesWrap}>
     <FlatList key={listReset} showsVerticalScrollIndicator={!desktop} ref={scroll} style={[styles.messages, readingColumn]} contentContainerStyle={styles.messagesContent} keyboardShouldPersistTaps="handled"
-      inverted data={messages} keyExtractor={messageKey} initialNumToRender={initialNum} windowSize={highlightedId ? 40 : 7} maxToRenderPerBatch={highlightedId ? 80 : 4}
+      inverted data={messages} keyExtractor={messageKey} initialNumToRender={initialNum} windowSize={highlightedId ? 40 : 5} maxToRenderPerBatch={highlightedId ? 80 : 4}
       {...scrollProps} removeClippedSubviews={false} maintainVisibleContentPosition={away ? { minIndexForVisible: 0 } : undefined}
       onScrollToIndexFailed={({ index, averageItemLength }) => {
         scroll.current?.scrollToOffset?.({ offset: Math.max(0, index * (averageItemLength || 100)), animated: false });

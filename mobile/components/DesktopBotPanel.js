@@ -76,7 +76,16 @@ function dayLabel(iso) {
 export function DesktopBotPanel({ bot, room, data, call, onClose, onProfile, onBrowser, onPage, onRespond, approvalBusy, onOpen, onRoom }) {
   const [tab, setTab] = useState('activity');
   const [identity, setIdentity] = useState({ botId: null, memories: [], paused: false });
+  const [history, setHistory] = useState([]);
   const targetId = bot?.id || room?.id || null;
+  const activityRevision = data?.activity?.[0]?.id;
+  const includedHistory = data?.approvalHistory;
+  useEffect(() => {
+    if (tab !== 'approvals' || includedHistory || typeof call !== 'function') return undefined;
+    let live = true;
+    call('approval.history', {}).then(items => { if (live) setHistory(items); }, () => {});
+    return () => { live = false; };
+  }, [tab, includedHistory, call, activityRevision, data?.instanceId, data?.reset]);
 
   const bots = (data?.bots || []).filter(item => !item.deletedAt);
   const botOf = id => bots.find(item => item.id === id);
@@ -113,7 +122,7 @@ export function DesktopBotPanel({ bot, room, data, call, onClose, onProfile, onB
   const waitingCount = pendingApprovals.length + pendingDecisions.length;
   const otherApprovals = (data?.approvals || []).filter(item => !targetIds.has(item.botId));
 
-  const approvalHistory = (data?.approvalHistory || []).filter(item => targetIds.has(item.botId));
+  const approvalHistory = (includedHistory || history).filter(item => targetIds.has(item.botId));
   const openOrigin = item => {
     if (item.roomId) onRoom?.(item.roomId);
     else if (item.botId) onOpen?.(item.botId);

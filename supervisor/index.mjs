@@ -610,33 +610,37 @@ export async function createSupervisor({ directory = join(homedir(), '.mybots'),
       return { ...syncRaw(), peer: other.name || (kind === 'computer' ? 'Celular' : 'Computador'), online: other.online === true,
         conflicts: db.get("SELECT count(*) AS n FROM activity WHERE kind='sync_conflict' AND created_at > ?", new Date(Date.now() - 30 * 86400000).toISOString()).n };
     };
-    const state = () => {
+    const approvalHistory = () => [...tools.approvalCards('history'), ...negotiations.approvalHistory()]
+      .sort((a, b) => String(b.resolvedAt || b.expiresAt).localeCompare(String(a.resolvedAt || a.expiresAt))).slice(0, 60);
+    const state = (startup = false) => {
       const all = db.bots(); const live = all.filter(bot => !bot.deletedAt); const kept = new Set(live.map(bot => bot.id));
-      return { schema: 1, mode: 'phone', supervisorMigrated: true, seq, reset: db.resetGeneration(), usage: db.usage(), person: db.person(),
+      const activeTasks = db.activeTasks();
+      return { schema: 1, mode: 'phone', supervisorMigrated: true, seq, reset: db.resetGeneration(), usage: startup ? { limits: db.limits() } : db.usage(), person: db.person(),
         rooms: rooms.list().map(roomSummary),
         googleAccounts: db.googleAccounts(), presence: Object.fromEntries(live.map(bot => [bot.id, nodes.presence(bot)])), nodes: nodes.status(), aiAccounts: aiAccountsView(),
         accountServers: knownServers() || [], bots: live.map(botSummary), deletedBots: all.filter(bot => bot.deletedAt),
-        active: [...new Set(db.activeTasks().map(task => task.bot_id))], pausedQueues: live.filter(bot => queue.paused(bot.id)).map(bot => bot.id),
+        active: [...new Set(activeTasks.map(task => task.bot_id))], pausedQueues: live.filter(bot => queue.paused(bot.id)).map(bot => bot.id),
         connection: summary(), connections, models: catalog().map(item => {
           // A Claude alias shows the version the last reply confirmed: "Claude Opus 5.5".
           const resolved = item.provider === 'claude' ? db.get('SELECT value FROM metadata WHERE key=?', 'claude.model.' + item.model)?.value || item.modelId : null; const version = Claude.version(resolved);
           return version ? { ...item, displayName: `${item.displayName} ${version}`, modelId: resolved } : item;
         }), modelsError, defaultSelection: catalog().length ? selectionFor(catalog()) : null,
         botNotices: { lastPoll: lastPoll ? new Date(lastPoll).toISOString() : null, prefs: notificationPrefs(db) }, unreadNotices: unreadNoticeCount(db), browser: browser.status(), phone: phone.status(), apps: apps.status(), routines: routines.all().filter(item => kept.has(item.botId)), timeZone: routines.timeZone(),
-        initiative: initiative.status(), tour: tour.view(), memory: memorySettings(db), goals: listGoals(db), style: styleLines(db),
+        initiative: initiative.status(), tour: tour.view(), memory: memorySettings(db), style: styleLines(db),
         pendingItems: db.all('SELECT * FROM pending_items ORDER BY created_at DESC').map(row => items.row(row)).filter(row => kept.has(row.botId)),
-        negotiations: negotiations.list(),
-        budgets: db.budgets(),
         decisions: decisions ? decisions.open().map(({ id, botId, bot, question, options, deadline }) => ({ id, botId, bot, question, options, deadline })) : [],
         approvals: [...tools.approvalCards('pending'), ...negotiations.cards()],
-        approvalHistory: [...tools.approvalCards('history'), ...negotiations.approvalHistory()]
-          .sort((a, b) => String(b.resolvedAt || b.expiresAt).localeCompare(String(a.resolvedAt || a.expiresAt))).slice(0, 60),
-        approvalPermissions: tools.approvalPermissions(),
         // Only the tasks still going (the app shows them and their step); the history comes by tasks.list.
-        tasks: publicTasks(db.activeTasks()), activity: db.all('SELECT * FROM activity ORDER BY id DESC LIMIT 50'),
-        heartbeat: db.get('SELECT created_at FROM heartbeats ORDER BY id DESC LIMIT 1')?.created_at, lastWake, nextRoutineAt: nextWake(),
-        interruptions: db.all("SELECT id,kind,detail,created_at FROM activity WHERE kind IN ('heartbeat_late','supervisor_restarted') ORDER BY id DESC LIMIT 20"),
-        email: email.status(), connectors: bundle.status(), secretsLocked: vault.locked, notifications: notificationStats(db),
+        tasks: publicTasks(activeTasks),
+        activity: startup && !activeTasks.length ? db.all('SELECT id FROM activity ORDER BY id DESC LIMIT 1') : db.all('SELECT * FROM activity ORDER BY id DESC LIMIT 50'),
+        nextRoutineAt: nextWake(),
+        ...(startup ? {} : {
+          goals: listGoals(db), negotiations: negotiations.list(), budgets: db.budgets(), approvalHistory: approvalHistory(),
+          approvalPermissions: tools.approvalPermissions(), email: email.status(), connectors: bundle.status(), notifications: notificationStats(db),
+          heartbeat: db.get('SELECT created_at FROM heartbeats ORDER BY id DESC LIMIT 1')?.created_at, lastWake,
+          interruptions: db.all("SELECT id,kind,detail,created_at FROM activity WHERE kind IN ('heartbeat_late','supervisor_restarted') ORDER BY id DESC LIMIT 20")
+        }),
+        secretsLocked: vault.locked,
         computer: link.status(), sync: syncInfo(), deviceKind: kind, instanceId, release, supervisorConnected: true, device: process.env.MYBOTS_EMBEDDED ? 'Neste celular' : 'Neste computador' };
     };
     // What the bot's profile screen shows besides the bot itself.
@@ -714,12 +718,20 @@ export async function createSupervisor({ directory = join(homedir(), '.mybots'),
     const rpc = async (method, params = {}, socket = null) => {
       if (!params || typeof params !== 'object' || Array.isArray(params)) throw new Error('Pedido inválido.');
       if (resetPending && !['state.get', 'sync.status'].includes(method)) throw new Error('O MyBots está sendo resetado. Aguarde um instante.');
+      if (['sync.apply', 'sync.have', 'sync.file', 'sync.fileWrite'].includes(method) &&
+          (params.device !== undefined && params.device !== db.syncState().device ||
+          method !== 'sync.apply' && params.reset !== undefined && params.reset !== db.resetGeneration()))
+        throw new Error('Os dados mudaram durante a sincronização. Tentando de novo.');
       if (memoryMethods.includes(method)) return memoryRpc(db, method, params, clock ? Number(clock()) : Date.now());
       switch (method) {
         case 'app.reset':
           if (params.confirmation !== 'RESETAR') throw new Error('Digite RESETAR para confirmar.');
           return resetApp();
         case 'state.get': {
+          if (params.view === 'startup') {
+            void refresh().catch(() => {});
+            return state(true);
+          }
           // Local chats, settings and reconnection must not wait for a CLI's network/login check.
           // The check keeps running; connection.changed brings its result to the app when ready.
           let timer;
@@ -999,6 +1011,7 @@ export async function createSupervisor({ directory = join(homedir(), '.mybots'),
         case 'phone.control': return phoneControl(params.who, 'app');
         case 'activity.timeline': return activityTimeline(db);
         case 'activity.list': return db.all('SELECT * FROM activity ORDER BY id DESC LIMIT 100');
+        case 'approval.history': return approvalHistory();
         case 'grants.set': return tools.grant(params.botId, params.tool, params.allowed);
         case 'approval.respond': { const res = tools.respond(params.approvalId, params.approved, params.actionHash, params.always ?? false, params.reason ?? ''); markNoticeRead(db, { approvalId: params.approvalId }); broadcast('notices.changed', { unreadNotices: unreadNoticeCount(db) }); return res; }
         case 'approval.permission.revoke': return tools.revokeApprovalPermission(params.id);
@@ -1027,7 +1040,8 @@ export async function createSupervisor({ directory = join(homedir(), '.mybots'),
           return browser.queue({ botId: null, op: 'passwordsSync', args: { entries: Array.isArray(params.entries) ? params.entries : [], gone: Array.isArray(params.gone) ? params.gone : [] } });
         }
         // The change log (see database.mjs): where this device's counter stands, and the changes after a given counter.
-        case 'sync.status': return { ...db.syncState(), schema: SCHEMA, reset: db.resetGeneration(), kind, tables: Object.fromEntries(db.all('SELECT tbl, count(*) AS n FROM changes GROUP BY tbl').map(row => [row.tbl, row.n])) };
+        case 'sync.status': return { ...db.syncState(), schema: SCHEMA, reset: db.resetGeneration(), kind,
+          ...(params.basic ? {} : { tables: Object.fromEntries(db.all('SELECT tbl, count(*) AS n FROM changes GROUP BY tbl').map(row => [row.tbl, row.n])) }) };
         case 'sync.changes': return db.changesSince(params.after, params.limit, params.exclude);
         // Changes from the other device, applied (see Database.applyChanges); schedules of routines that just arrived are worked out here.
         case 'sync.apply': {
@@ -1046,7 +1060,10 @@ export async function createSupervisor({ directory = join(homedir(), '.mybots'),
           routines.reconcile();
           if (result.conflicts.length) broadcast('activity.new');
           routines.tick();
-          return { applied: result.applied, skipped: result.skipped, conflicts: result.conflicts.length, files: result.files };
+          // Re-offer missing bytes when the row already arrived but the response or file transfer was lost.
+          const files = params.changes.filter(change => change?.table === 'attachments' && !change.deleted && uuid(change.key) &&
+            db.get('SELECT 1 FROM attachments WHERE id=?', change.key) && !attachments.has(change.key)).map(change => change.key);
+          return { applied: result.applied, skipped: result.skipped, conflicts: result.conflicts.length, files };
         }
         // What the node tells this device about the sync: who the other side is and how the last round went.
         case 'sync.mark': {
@@ -1486,9 +1503,14 @@ export async function createSupervisor({ directory = join(homedir(), '.mybots'),
       });
     });
     pingTimer = setInterval(() => { for (const ws of [...sockets.clients, ...frameSockets.clients]) { if (!ws.alive) ws.terminate(); else { ws.alive = false; ws.ping(); } } }, 30000);
-    await new Promise((resolveStart, reject) => { server.once('error', reject); server.listen(port, '127.0.0.1', resolveStart); });
-    const actualPort = server.address().port; queue.toolEndpoint = `http://127.0.0.1:${actualPort}`;
-    writeFileSync(join(directory, 'endpoint.json'), JSON.stringify({ port: actualPort, release, instanceId }), { mode: 0o600 });
+    // A programmatic caller can exercise the supervisor without an HTTP transport.
+    let actualPort = null;
+    if (port !== null) {
+      await new Promise((resolveStart, reject) => { server.once('error', reject); server.listen(port, '127.0.0.1', resolveStart); });
+      actualPort = server.address().port;
+      queue.toolEndpoint = `http://127.0.0.1:${actualPort}`;
+      writeFileSync(join(directory, 'endpoint.json'), JSON.stringify({ port: actualPort, release, instanceId }), { mode: 0o600 });
+    }
     api = { db, queue, tools, routines, initiative, decisions: () => decisions, items, negotiations, nodes, link, token, port: actualPort, rpc, state, async close() {
       if (closed) return; closed = true;
       if (resetPending) await resetPending.catch(() => {});

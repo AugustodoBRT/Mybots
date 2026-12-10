@@ -96,7 +96,7 @@ export class Routines {
         id, bot.id, JSON.stringify({ ...routine, notify: true, ...policy, executor: device, origin }), this.next(routine.trigger), stamp, stamp, stamp);
       this.db.record('routine_created', `Rotina “${routine.title}” criada: ${describeTrigger(routine.trigger)}.`, bot.id);
     });
-    this.changed('activity.new'); return this.get(id);
+    this.changed('routine.changed'); return this.get(id);
   }
   /** A chained trigger: the routine before must exist; the label carries its bot and title. */
   afterTrigger(trigger, self = null) {
@@ -122,7 +122,7 @@ export class Routines {
         id, bot.id, JSON.stringify({ title: title.slice(0, 80), instructions: `Roda a habilidade ${title} e manda o resultado.`, trigger, skill, input, notify: true, executor: this.executorFor(bot, trigger, false), origin: 'skill' }), this.next(trigger), stamp, stamp, stamp);
       this.db.record('routine_created', `Rotina “${title}” criada: ${describeTrigger(trigger)}, com a habilidade (sem IA).`, bot.id);
     });
-    this.changed('activity.new'); return this.get(id);
+    this.changed('routine.changed'); return this.get(id);
   }
   update(id, { enabled }, botId) {
     const routine = this.get(id, botId);
@@ -134,7 +134,7 @@ export class Routines {
         stamp, Number(enabled), enabled ? this.next(routine.trigger) : routine.nextRunAt, now(), stamp, id);
       this.db.record('routine_updated', `Rotina “${routine.title}” ${enabled ? 'retomada' : 'pausada'}.`, routine.botId);
     });
-    this.changed('activity.new'); return this.get(id);
+    this.changed('routine.changed'); return this.get(id);
   }
   /** A new trigger for a routine (the Chefe's "mudar horário", approved by the person). */
   reschedule(id, trigger, options = {}) {
@@ -149,7 +149,7 @@ export class Routines {
       this.db.run('UPDATE routines SET body=?,next_run_at=?,pending=0,updated_at=? WHERE id=?', JSON.stringify({ ...JSON.parse(row.body), ...options, trigger, scheduleVersion: version }), next, version, id);
       this.db.record('routine_updated', `Rotina “${routine.title}” agora: ${describeTrigger(trigger)}.`, routine.botId);
     });
-    this.changed('activity.new'); return this.get(id);
+    this.changed('routine.changed'); return this.get(id);
   }
   preferences(id, options) {
     const routine = this.get(id);
@@ -192,7 +192,7 @@ export class Routines {
       this.db.run('DELETE FROM metadata WHERE key IN (?,?)', RUN_PREFIX + id, MANUAL_PREFIX + id);
       this.db.record('routine_deleted', `Rotina “${routine.title}” apagada.`, routine.botId);
     });
-    this.changed('activity.new'); return { deleted: true };
+    this.changed('routine.changed'); return { deleted: true };
   }
   /** Marks notification routines that match newly stored notifications; the run happens on the next tick. */
   notifications(items) {
@@ -211,7 +211,7 @@ export class Routines {
     const routine = this.get(id);
     if (!this.isOwner(routine)) {
       if (!this.db.get('SELECT 1 FROM metadata WHERE key=?', MANUAL_PREFIX + id)) this.save(MANUAL_PREFIX + id, { at: this.stamp() });
-      this.changed('activity.new');
+      this.changed('routine.changed');
       return { requested: true };
     }
     if (routine.kind !== 'reminder' && this.busy(routine.botId)) throw new Error('Este bot já está trabalhando. Tente quando ele terminar.');

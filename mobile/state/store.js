@@ -108,11 +108,22 @@ export const appStore = createStore();
 const withoutSummary = ({ lastMessage, messageCount, unread, updatedAt, messages, ...item }) => item;
 const withoutStep = ({ step, ...task }) => task;
 
+function dataSelector(project) {
+  let previous, value;
+  return ({ data }) => {
+    if (data !== previous) {
+      value = data && project(data);
+      previous = data;
+    }
+    return value;
+  };
+}
+
 // Navigation and settings do not subscribe to message lists or tool steps.
-export const selectShell = ({ data }) => data && ({ ...data, seq: undefined,
+export const selectShell = dataSelector(data => ({ ...data, seq: undefined,
   bots: data.bots?.map(withoutSummary).sort((a, b) => a.id.localeCompare(b.id)),
-  rooms: data.rooms?.map(withoutSummary).sort((a, b) => a.id.localeCompare(b.id)), tasks: data.tasks?.map(withoutStep) });
-export const selectHome = ({ data }) => data && ({ ...data, seq: undefined, tasks: data.tasks?.map(withoutStep) });
+  rooms: data.rooms?.map(withoutSummary).sort((a, b) => a.id.localeCompare(b.id)), tasks: data.tasks?.map(withoutStep) }));
+export const selectHome = dataSelector(data => ({ ...data, seq: undefined, tasks: data.tasks?.map(withoutStep) }));
 
 export const selectConversation = (key, isRoom = false) => ({ data, chats, drafts, draftKeys = {} }) => {
   if (!data) return null;
@@ -126,7 +137,7 @@ export const selectConversation = (key, isRoom = false) => ({ data, chats, draft
     bots, nodes: data.nodes, presence: pick(data.presence), active: data.active?.filter(id => ids.has(id)),
     tasks: data.tasks?.filter(task => isRoom ? room?.activeTasks?.includes(task.id) : task.bot_id === key),
     approvals: data.approvals?.filter(approval => isRoom ? approval.roomId === key || !approval.roomId && room?.activeTasks?.includes(approval.taskId) : approval.botId === key && !approval.roomId),
-    activity: data.activity?.filter(activity => ids.has(activity.bot_id)),
+    activity: data.activity?.filter(activity => ids.has(activity.bot_id)), usage: data.usage?.limits && { limits: data.usage.limits },
     browser: Object.fromEntries(['pages', 'help', 'control'].map(name => [name, pick(data.browser?.[name])])) };
   return { draftKeys: Object.fromEntries(Object.entries(draftKeys).filter(([id]) => id === key || id.startsWith(key + ':'))), drafts: draftOf, [isRoom ? 'room' : 'bot']: item && { ...item, messages: item.messages || chat?.messages || [] }, data: context, more: Boolean(chat?.more) && !Array.isArray(item?.messages) };
 };

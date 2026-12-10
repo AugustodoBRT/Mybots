@@ -2,7 +2,7 @@ import { activityTimeline } from './activity.mjs';
 import { conversationMemoryless, finishMemoryReview, memoryMethods, memoryReview, memoryRpc, memorySettings, memoryView, migrateMemory, memoryRisk } from './person-memory.mjs';
 import { priceOf } from '../lib/pricing.mjs';
 import { diagnosticText } from '../mobile/diagnostics.js';
-import { notesRpc, pruneNotes, linkProjects } from './notes.mjs';
+import { notesRpc, pruneNotes, linkProjects, saveConversationDelivery } from './notes.mjs';
 import { createServer } from 'node:http';
 import { randomBytes, randomUUID, timingSafeEqual, createHash } from 'node:crypto';
 import { mkdirSync, writeFileSync, readFileSync, chmodSync, unlinkSync, readdirSync, statSync, rmSync } from 'node:fs';
@@ -1025,6 +1025,7 @@ export async function createSupervisor({ directory = join(homedir(), '.mybots'),
         case 'skill.remove': return skills.remove(params.id);
         case 'notes.list': case 'notes.read': case 'notes.search': case 'notes.graph':
         case 'notes.write': case 'notes.archive': case 'notes.remove': return notesRpc(db, method, params);
+        case 'library.save_reply': return saveConversationDelivery(db, params.id);
         case 'notes.prune': return pruneNotes(db, { now: clock ? Number(clock()) : Date.now() });
         case 'person.update': { const person = db.setPerson(params); broadcast('activity.new'); return person; }
         case 'limits.refresh': {

@@ -1,4 +1,5 @@
 import { fold, uuid } from './validation.mjs';
+import { nextStepsFor } from '../mobile/next-step.js';
 
 const kinds = { chefe: 'chefe', entregas: 'entrega', arquivo: 'arquivo' };
 // The person's own note, at the center of the memory map: who they are and what they prefer. Every bot reads it (profile_read);
@@ -377,6 +378,22 @@ export function notesRpc(db, method, params = {}) {
     db.record(action, detail + ': ' + path, previous?.bot_id || null);
     db.notify('activity.new', {});
     return result;
+  });
+}
+
+export function saveConversationDelivery(db, id) {
+  const message = uuid(id) ? db.message(id) : null;
+  if (!message || !nextStepsFor(message).some(step => step.kind === 'save')) throw new Error('Esta resposta não pode ser salva na Biblioteca.');
+  const path = `entregas/conversa/${id}.md`;
+  return db.transaction(() => {
+    if (!db.get('SELECT 1 FROM notes WHERE path=?', path)) {
+      const title = message.text.trim().split('\n')[0].replace(/^#+\s*/, '').slice(0, 80) || 'Entrega da conversa';
+      const at = new Date().toISOString();
+      saveNote(db, { path, kind: 'entrega', title, body: message.text, bot_id: null, created_at: at, updated_at: at });
+      db.record('note_written', 'Você salvou uma resposta na Biblioteca: ' + title);
+      db.notify('activity.new', {});
+    }
+    return { path };
   });
 }
 

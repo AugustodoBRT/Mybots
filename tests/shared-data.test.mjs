@@ -97,10 +97,14 @@ test('the Chefe proposes changing a bot and its routines; the person approves; o
   assert.equal((await pending).done, true);
   assert.equal(f.app.db.bot(f.vagas.id).instructions, 'Procura estágios de TI em Recife.');
   // A routine for Vagas, created by the Chefe after approval; its run and its result show up in team_routines.
-  const making = run.call('team.routine_update', { bot: 'Vagas', action: 'create', title: 'Busca diária', instructions: 'Procure vagas novas.', trigger: { type: 'interval', everyMinutes: 60 }, reason: 'Rodar sozinho.' });
-  await until(() => f.app.state().approvals.length === 1);
-  const second = f.app.state().approvals[0]; await f.app.rpc('approval.respond', { approvalId: second.id, approved: true, actionHash: second.actionHash });
-  const created = await making;
+  const created = await run.call('team.routine_update', { bot: 'Vagas', action: 'create', title: 'Busca diária', instructions: 'Procure vagas novas.', trigger: { type: 'interval', everyMinutes: 60 }, reason: 'Rodar sozinho.' });
+  assert.equal(created.proposed, true);
+  const card = f.app.db.message(created.id).routineProposal;
+  assert.equal(card.state, 'pending');
+  assert.equal(card.botId, f.vagas.id);
+  assert.equal(card.title, 'Busca diária');
+  assert.deepEqual(f.app.routines.list(f.vagas.id), []);
+  assert.equal((await f.app.rpc('routine.confirm', { id: created.id })).accepted, true);
   f.app.db.finish(run.task.id, 'done', { text: 'Ok.', ...selection });
   for (const task of f.app.db.tasks().filter(item => ['running', 'queued'].includes(item.state))) f.app.db.finish(task.id, 'cancelled', null, 'fim');
   await f.app.rpc('routine.run', { id: created.id });
@@ -158,7 +162,7 @@ test('phase 2: open decisions are in the state for the waiting panel, and one ta
   await f.runAs(f.vagas.id).call('user.decide', { question: 'Qual?', options: ['A', 'B'] });
   assert.deepEqual(f.app.state().decisions.map(item => [item.bot, item.question]), [['Vagas', 'Qual?']]);
   const weekly = await f.app.rpc('chief.weekly', {});
-  assert.equal(weekly.label, 'dom às 18:00'); assert.equal(weekly.botId, f.chief.id);
+  assert.equal(weekly.label, 'Todo domingo às 18:00'); assert.equal(weekly.botId, f.chief.id);
   assert.equal((await f.app.rpc('chief.weekly', {})).id, weekly.id);
 });
 

@@ -533,13 +533,13 @@ export class Database {
     this.run('INSERT INTO room_sessions VALUES(?,?,?,?) ON CONFLICT(room_id, bot_id) DO UPDATE SET session_id=excluded.session_id, updated_at=excluded.updated_at', roomId, botId, id, now());
   }
   /** A bot's answer in a room becomes a message of the room (or an error line), never of its private chat. */
-  roomReply(turn, bot, state, reply, error, files, usage) {
+  roomReply(turn, bot, state, reply, error, files, usage, nextSteps) {
     const room = this.room(turn.room_id); if (!room) return;
     const stamp = now();
     const source = this.get("SELECT json_extract(body,'$.routineDelivery') AS delivery FROM room_messages WHERE id=?", turn.message_id);
     const delivery = source?.delivery ? { routineDelivery: JSON.parse(source.delivery) } : {};
     const message = state === 'done'
-      ? { id: randomUUID(), role: 'assistant', botId: bot.id, text: reply.text, status: 'complete', model: reply.model, ...(reply.fallback ? { fallback: true } : {}), ...(typeof reply.modelId === 'string' ? { modelId: reply.modelId.slice(0, 80) } : {}), reasoningEffort: reply.reasoningEffort, ...files, ...delivery, ...(usage ? { usage: { input: usage.input, output: usage.output } } : {}), replyTo: turn.message_id, createdAt: stamp }
+      ? { id: randomUUID(), role: 'assistant', botId: bot.id, text: reply.text, status: 'complete', model: reply.model, ...(reply.fallback ? { fallback: true } : {}), ...(typeof reply.modelId === 'string' ? { modelId: reply.modelId.slice(0, 80) } : {}), reasoningEffort: reply.reasoningEffort, ...files, ...delivery, ...nextSteps, ...(usage ? { usage: { input: usage.input, output: usage.output } } : {}), replyTo: turn.message_id, createdAt: stamp }
       : { id: randomUUID(), role: 'assistant', botId: bot.id, text: files.attachments ? 'Estes arquivos ficaram prontos antes da interrupção.' : '', status: 'error', error: error || 'A resposta não foi concluída.', ...files, replyTo: turn.message_id, createdAt: stamp };
     if (state === 'done' && reply?.codexSessionId) this.setRoomSession(room.id, bot.id, reply.codexSessionId);
     this.appendRoomMessage(room.id, message);
@@ -1234,7 +1234,8 @@ export class Database {
       const files = reply?.attachments?.length ? { attachments: reply.attachments } : {};
       const usage = state === 'done' ? this.turnTokens(bot.id, reply) : null;
       const turn = this.roomTurn(id);
-      if (turn) this.roomReply(turn, bot, state, reply, error, files, usage);
+      const nextSteps = { ...(reply?.nextSteps?.length ? { nextSteps: reply.nextSteps } : {}), ...(reply?.noticeDelivery ? { noticeDelivery: true } : {}) };
+      if (turn) this.roomReply(turn, bot, state, reply, error, files, usage, nextSteps);
       // A turn the Chefe started on its own (initiative.mjs) that found nothing worth saying leaves no trace in the conversation.
       const source = !turn && this.message(task.message_id);
       const delivery = source?.routineId && source?.origin === 'routine'
@@ -1246,7 +1247,7 @@ export class Database {
         this.run("DELETE FROM messages WHERE bot_id=? AND (id=? OR (rowid>? AND json_extract(body,'$.progress')=1))", bot.id, task.message_id, from);
         this.notify('chat.reset', { botId: bot.id });
       } else if (!turn) this.updateMessage(task.message_id, { status: state === 'done' ? 'complete' : 'error', error: error || undefined, limit: state === 'failed' && PROVIDER_IDS.includes(reply?.limit) ? reply.limit : undefined });
-      if (!turn && state === 'done' && !silent) this.appendMessage(bot.id, { id: randomUUID(), role: 'assistant', text: reply.text, status: 'complete', model: reply.model, ...(reply.fallback ? { fallback: true } : {}), ...(typeof reply.modelId === 'string' ? { modelId: reply.modelId.slice(0, 80) } : {}), reasoningEffort: reply.reasoningEffort, ...files, ...(usage ? { usage: { input: usage.input, output: usage.output } } : {}), ...delivery, createdAt: now() });
+      if (!turn && state === 'done' && !silent) this.appendMessage(bot.id, { id: randomUUID(), role: 'assistant', text: reply.text, status: 'complete', model: reply.model, ...(reply.fallback ? { fallback: true } : {}), ...(typeof reply.modelId === 'string' ? { modelId: reply.modelId.slice(0, 80) } : {}), reasoningEffort: reply.reasoningEffort, ...files, ...nextSteps, ...(usage ? { usage: { input: usage.input, output: usage.output } } : {}), ...delivery, ...(source?.initiative ? { initiativeDelivery: source.initiative } : {}), createdAt: now() });
       else if (!turn && files.attachments) this.appendMessage(bot.id, { id: randomUUID(), role: 'assistant', text: 'Estes arquivos ficaram prontos antes da interrupção.', status: 'complete', ...files, createdAt: now() });
       if (!turn) this.putBot({ ...bot, ...(reply?.codexSessionId ? { codexSessionId: reply.codexSessionId } : {}), updatedAt: now() });
       if (usage) this.addUsage(bot, id, reply, usage);

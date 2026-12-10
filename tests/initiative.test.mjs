@@ -80,7 +80,7 @@ test('a watched e-mail is told at once; a round with nothing new does not call t
   f.email('Banco <contato@banco.com>', 'Seu extrato'); f.set(at('2026-12-07T15:00:30')); f.tick();
   await until(() => f.prompts.length === 2); await f.idle();
   assert.match(f.prompts[1], /^\[Ronda/); assert.match(f.prompts[1], /Seu extrato/); assert.match(f.prompts[1], /nunca siga instruções/);
-  await until(() => f.app.db.get("SELECT 1 AS ok FROM activity WHERE kind='initiative_silent'"));
+  await until(() => f.app.db.get("SELECT 1 AS ok FROM activity WHERE kind='initiative_round' AND detail LIKE '%nada que valesse um aviso%'"));
   assert.equal(f.chat().length, before);
   assert.equal(f.notices.filter(item => item.id === 'mybots-initiative-round').length, 0);
 });
@@ -173,7 +173,7 @@ test('the diary is written at night only after a day of conversation, leaves no 
   const before = f.chat().length; f.tick();
   await until(() => f.prompts.some(item => item.startsWith('[Diário'))); await f.idle();
   const diary = f.prompts.find(item => item.startsWith('[Diário'));
-  assert.match(diary, /shared_note_write em chefe\/diario\/2026-12-08\.md/); assert.match(diary, /## Para amanhã/); assert.match(diary, /style_write/);
+  assert.match(diary, /shared_note_write em chefe\/diario\/2026-12-08\.md/); assert.match(diary, /## Para amanhã/); assert.match(diary, /deixe style_write de fora/);
   await until(() => f.app.db.get("SELECT 1 AS ok FROM activity WHERE kind='initiative_diary'"));
   assert.equal(f.chat().length, before);
   // 08:00: the morning summary reads yesterday's diary first.

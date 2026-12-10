@@ -756,8 +756,9 @@ export class BrowserSession {
     const target = this.target(id);
     if (await target.count() !== 1) throw new Error('Elemento não encontrado. Use browser_read de novo.');
     return target.evaluate((el, { card, fields, detect, submit }) => {
-      const secret = el.type === 'password' || (0, eval)('(' + card + ')')(el);
-      const label = secret ? 'Campo protegido' : (el.getAttribute('aria-label') || el.labels?.[0]?.textContent || el.placeholder || el.textContent || el.name || '').replace(/\s+/g, ' ').trim().slice(0, 200);
+      const cardKind = (0, eval)('(' + card + ')')(el);
+      const secret = el.type === 'password' || cardKind;
+      const label = cardKind ? 'Campo de cartão' : secret ? 'Campo protegido' : (el.getAttribute('aria-label') || el.labels?.[0]?.textContent || el.placeholder || el.textContent || el.name || '').replace(/\s+/g, ' ').trim().slice(0, 200);
       const sends = !secret && (submit || (0, eval)('(' + detect + ')')(el, 'click', label));
       const kind = secret ? 'password' : el.type === 'file' ? 'file' : sends ? 'submit' : 'field';
       return { kind, label, url: location.href, ...(sends ? { fields: (0, eval)('(' + fields + ')')(el) } : {}) };

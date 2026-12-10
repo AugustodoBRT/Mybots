@@ -86,17 +86,26 @@ test('the chief sees the computer\'s skills, turns one on for a bot, and install
   assert.deepEqual(db.bot(palco.id).skills, []);
 
   // Installing asks first: refused, nothing is downloaded; approved, it is.
-  const cards = []; let answer = false;
-  tools.ask = async (_run, tool, card) => { cards.push({ tool, ...card }); return answer; };
-  tools.requireGrant = () => {};
-  await assert.rejects(tools.teamInstallSkill(run, chief, { url: 'https://github.com/leonxlnx/taste-skill' }, 'h'), /reason/);
-  await assert.rejects(tools.teamInstallSkill(run, chief, { url: 'https://evil.example/x', reason: 'r' }, 'h'), /GitHub/);
-  await assert.rejects(tools.teamInstallSkill(run, chief, { url: 'https://github.com/leonxlnx/taste-skill', reason: 'Design mais ousado' }, 'h'), /recusou/);
+  const task = db.start(db.enqueue(chief.id, randomUUID(), 'Instale a habilidade', selection).id);
+  const cap = tools.open(task);
+  t.after(cap.close);
+  const activeRun = tools.runs.get(cap.token);
+  const install = args => tools.teamInstallSkill(activeRun, chief, args, 'h');
+  const args = { url: 'https://github.com/leonxlnx/taste-skill', reason: 'Design mais ousado' };
+  await assert.rejects(install({ url: args.url }), /reason/);
+  await assert.rejects(install({ ...args, url: 'https://evil.example/x' }), /GitHub/);
+  const denied = install(args);
+  const [card] = tools.approvalCards('pending');
   assert.equal(installed.length, 0);
-  assert.equal(cards[0].tool, 'team.install_skill');
-  assert.match(cards[0].summary, /Repositório: https:\/\/github.com\/leonxlnx\/taste-skill[\s\S]*Instale só de quem você confia[\s\S]*Por quê: Design mais ousado/);
-  answer = true;
-  const done = await tools.teamInstallSkill(run, chief, { url: 'https://github.com/leonxlnx/taste-skill', reason: 'Design mais ousado' }, 'h');
+  assert.equal(card.tool, 'team.install_skill');
+  assert.match(card.summary, /Repositório: https:\/\/github\.com\/leonxlnx\/taste-skill[\s\S]*Instale só de quem você confia[\s\S]*Por quê: Design mais ousado/);
+  tools.respond(card.id, false, card.actionHash, false, 'Prefiro esperar');
+  await assert.rejects(denied, /A pessoa recusou.*Prefiro esperar/);
+  assert.equal(installed.length, 0);
+  const approved = install(args);
+  const [next] = tools.approvalCards('pending');
+  tools.respond(next.id, true, next.actionHash);
+  const done = await approved;
   assert.deepEqual(done.installed, ['taste']); assert.equal(installed.length, 1);
 });
 

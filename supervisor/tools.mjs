@@ -304,6 +304,11 @@ export class Tools {
         const text = tool === 'memory.write' ? args.key + ' ' + args.text : tool === 'profile.write' ? args.text : tool === 'style.write' ? args.lines.join('\n') : null;
         if (text !== null && memoryRisk(text)) throw new Error('Use os tópicos de memória para informações sensíveis.');
       }
+      if (bot.isChief && ['routine.create', 'routine.update'].includes(tool)) {
+        const action = tool === 'routine.create' ? 'create' : args.delete ? 'delete' : args.enabled ? 'resume' : 'pause';
+        const proposal = this.routineConversation?.fromTool(bot, run.taskId, action, bot.id, args);
+        if (proposal) return proposal;
+      }
       const definition = TOOL_DEFINITIONS.find(item => item.name === tool);
       // Older bots: read-only tools run on the switch alone; changes follow the bot's autonomy.
       const gate = this.gate(bot, tool, { readOnly: definition.readOnly, alwaysAsk: definition.alwaysAsk, legacyAsk: !definition.readOnly && (definition.alwaysAsk || bot.autonomy !== 'local'), freeKey: tool });
@@ -1020,6 +1025,8 @@ export class Tools {
     } else {
       if (!this.routines) throw new Error('As rotinas não estão disponíveis.');
       const action = args.action;
+      const proposal = this.routineConversation?.fromTool(chief, run.taskId, action === 'reschedule' ? 'update' : action, target.id, args);
+      if (proposal) return proposal;
       if (action === 'create') {
         const routine = routineArguments({ title: args.title, instructions: args.instructions, trigger: args.trigger, ...(args.room ? { room: args.room } : {}) });
         card = { title: `${chief.name} quer criar uma rotina para ${target.name}`, summary: `${routine.title}\n${describeTrigger(routine.trigger)}${routine.room ? `\nNa sala: ${routine.room}` : ''}\n${routine.instructions}\n\nPor quê: ${reason}` };

@@ -853,8 +853,8 @@ export class BrowserSession {
         await mouse.click(args.x, args.y);
         const field = await this.focusedField();
         if (!field) throw new Error('Nenhum campo de texto ficou selecionado nesse ponto. Tire uma captura e clique bem em cima do campo.');
-        if (field.secret) throw new Error('Senhas e códigos só por browser_login ou pela pessoa.');
         if (field.card) throw new Error('Campos de cartão só podem ser preenchidos pela carteira ou pela pessoa.');
+        if (field.secret) throw new Error('Senhas e códigos só por browser_login ou pela pessoa.');
         await this.page.keyboard.insertText(args.text);
         if (args.submit) await this.page.keyboard.press('Enter');
       }
@@ -877,8 +877,8 @@ export class BrowserSession {
     if (op === 'type') {
       const target = this.target(args.id); const inspected = await this.inspect(args.id, args.submit);
       verifyTarget(inspected, expectedTarget);
-      if (inspected.kind === 'password') throw new Error('Senhas só por browser_login ou pela pessoa no Chrome.');
       if (await target.evaluate((el, source) => !!(0, eval)(`(${source})`)(el), CARD_FIELD_SOURCE)) throw new Error('Campos de cartão só podem ser preenchidos pela carteira ou pela pessoa.');
+      if (inspected.kind === 'password') throw new Error('Senhas só por browser_login ou pela pessoa no Chrome.');
       await this.showAction('type', args, inspected, await target.boundingBox().catch(() => null));
       if (expectedTarget) verifyTarget(await this.inspect(args.id, args.submit), expectedTarget);
       if (await target.evaluate(el => el.tagName === 'SELECT')) await target.selectOption({ label: args.text });

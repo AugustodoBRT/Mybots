@@ -74,10 +74,13 @@ export class Negotiations {
       taskId: offer.taskId, canAlways: false, expiresAt: mandate.deadline, createdAt: offer.at, resolvedAt: offer.resolvedAt,
       state: ({ accepted: 'consumed', refused: 'denied', expired: 'expired', cancelled: 'cancelled' })[offer.state] || 'pending',
       title: `Fechar ${buy ? 'a compra' : 'a venda'} por ${reais(offer.amount)}`, reason, refusalReason: offer.refusalReason,
-      summary: [`${CHANNELS[offer.channel]} · ${offer.to}`, offer.text].filter(Boolean).join('\n') };
+      summary: [`${CHANNELS[offer.channel]} · ${offer.to}`, offer.text,
+        !mandate.canClose && 'O bot não pode fechar sozinho.'].filter(Boolean).join('\n') };
   }
   cards() {
-    return this.list().filter(item => item.proposal).map(item => this.approvalCard(item, item.proposal));
+    this.expire();
+    return this.db.all("SELECT * FROM negotiations WHERE status='awaiting_you' ORDER BY rowid DESC LIMIT 60")
+      .map(row => this.view(row)).filter(item => item.proposal).map(item => this.approvalCard(item, item.proposal));
   }
   approvalHistory() {
     return this.db.all(`SELECT offer.id,offer.body,offer.state,offer.created_at, offer.negotiation_id

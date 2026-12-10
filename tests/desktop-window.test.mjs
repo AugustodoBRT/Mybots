@@ -56,13 +56,17 @@ const addUsage = (app, botId, daysAgo, input, cached, output, model = 'gpt-6.1-s
   for (const label of ['Novo bot', 'Nova sala', 'Buscar']) await seen(label);
   await page.getByLabel('Buscar (Ctrl+K)').waitFor();
   for (const name of ['Atlas', 'Clara', 'Nico']) await page.getByLabel(`Conversar com ${name}`).first().waitFor();
-  for (const label of ['Conversas', 'Atividade', 'Rotinas', 'Negociações', 'Ajustes', 'Ajuda e atalhos']) await page.getByLabel(label).first().waitFor();
+  for (const label of ['Conversa', 'Hoje', 'Computador', 'Meu bot', 'Atividade', 'Rotinas', 'Carteira', 'Ideias', 'Metas', 'Biblioteca', 'Ajustes', 'Ajuda e atalhos']) await page.getByLabel(label, { exact: true }).first().waitFor();
 
-  // A conversation opens in a tab; the toolbar and the closed side panel are there.
+  // A conversation opens in a tab, with the bot's panel open beside it (like Muse on the web): its state and three tabs.
   await page.getByLabel('Conversar com Atlas').first().click();
   await page.getByRole('tab', { name: /Atlas/ }).waitFor();
-  await page.getByLabel('Barra lateral').first().waitFor();
-  assert.equal(await page.getByText('Aprovações e hoje').count(), 0, 'a barra direita começa fechada');
+  await page.getByLabel('Painel do bot').first().waitFor();
+  await page.getByLabel('Recolher painel do bot').waitFor();
+  for (const tab of ['Atividade', 'Aprovações', 'Identidade']) await page.getByRole('tab', { name: tab, exact: true }).waitFor();
+  await page.getByText(/^(conectado|trabalhando|esperando você|dormindo|esperando o computador)$/).first().waitFor();
+  await page.getByLabel('Recolher painel do bot').click();
+  await page.waitForFunction(() => !document.querySelector('[aria-label="Recolher painel do bot"]'));
   assert.equal(await page.getByLabel('Voltar', { exact: true }).count(), 0);
   assert.equal(await page.getByLabel('Avançar', { exact: true }).count(), 0);
   await page.getByLabel('Abrir arquivo revisao.md').click();
@@ -84,16 +88,19 @@ const addUsage = (app, botId, daysAgo, input, cached, output, model = 'gpt-6.1-s
   assert.equal(await page.getByLabel('Abrir no programa padrão').count(), 0);
   await page.keyboard.press('Escape');
 
-  // One button opens the right bar; everything it offers opens inside it as tabs (browser, agent settings, today), never elsewhere.
-  await page.getByLabel('Barra lateral').first().click(); for (const label of ['Abrir Navegador', 'Abrir Configurações do agente', 'Aprovações e hoje']) await seen(label);
-  assert.equal(await page.getByText('Modelo e raciocínio').count(), 0, 'modelo e perfil são uma opção só');
-  await page.getByText('Abrir Navegador').first().click(); await page.getByRole('tab', { name: /Navegador/ }).waitFor(); await seen(/Abrindo o navegador|computador está desconectado/);
-  await page.getByLabel('Abrir outra aba da barra').click(); await page.getByText('Abrir Configurações do agente').first().click();
-  await page.getByRole('tab', { name: /Configurações/ }).waitFor(); await seen('Perfil, rotinas, acesso e memória'); await page.getByLabel('Nome do bot').waitFor();
-  await page.getByLabel('Abrir outra aba da barra').click(); await page.getByText('Aprovações e hoje').first().click(); await seen('Esperando você');
-  assert.equal(await page.getByRole('tab').filter({ hasText: /Navegador|Configurações|Hoje/ }).count(), 3, 'três abas na barra');
+  // One button reopens the bot's panel; its tabs show what he did, what waits for the person and who he is; Esc closes it.
+  const openPanel = async () => { if (!await page.getByLabel('Recolher painel do bot').count()) await page.getByLabel('Painel do bot').first().click(); await page.getByLabel('Recolher painel do bot').waitFor(); };
+  await openPanel();
+  await page.getByRole('tab', { name: 'Identidade', exact: true }).click(); await seen('O que ele faz'); await seen('O seu jeito');
+  await page.getByRole('tab', { name: 'Aprovações', exact: true }).click();
+  await page.getByRole('tab', { name: 'Atividade', exact: true }).click();
+  await page.getByLabel('Abrir navegador do bot').click(); await seen(/Abrindo o navegador|computador está desconectado/);
   await page.keyboard.press('Escape');
-  assert.equal(await page.getByText('Esperando você').count(), 0, 'Esc fecha a barra');
+  await openPanel(); await page.getByLabel(/^Editar perfil de Atlas$/).click(); await page.getByLabel('Nome do bot').waitFor();
+  // Esc closes one layer at a time: the profile first, then the panel.
+  await page.keyboard.press('Escape'); await page.getByLabel('Recolher painel do bot').waitFor();
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => !document.querySelector('[aria-label="Recolher painel do bot"]'));
 
   // A file is attached from the window (button) and shown in the tray; a file bigger than 10 MB attaches too (it goes in parts).
   const chooser = page.waitForEvent('filechooser'); await page.getByLabel('Anexar arquivo ou foto').click();
@@ -146,7 +153,7 @@ const addUsage = (app, botId, daysAgo, input, cached, output, model = 'gpt-6.1-s
   await page.waitForFunction(() => !document.body.innerText.includes('Buscar bot ou sala'));
   await page.getByLabel('Expandir conversas').click(); await seen('Buscar bot ou sala');
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.getByLabel('Barra lateral').click(); await page.getByRole('tab', { name: /Hoje/ }).waitFor();
+  await openPanel(); await page.getByRole('tab', { name: 'Atividade', exact: true }).waitFor();
   if (process.env.MYBOTS_SIDE_SCREENSHOT) { await page.waitForTimeout(300); await page.screenshot({ path: process.env.MYBOTS_SIDE_SCREENSHOT }); }
   await page.keyboard.press('Escape');
   await page.emulateMedia({ reducedMotion: 'no-preference' });
@@ -163,8 +170,8 @@ const addUsage = (app, botId, daysAgo, input, cached, output, model = 'gpt-6.1-s
   // Ctrl+N starts the new bot; Esc/close leaves.
   await page.keyboard.press('Control+n'); await seen('Passo 1 de 3 · Rosto'); await page.getByLabel('Cancelar').first().click();
 
-  // Ajustes, Atividade, Rotinas and Negociações are whole pages beside the icon bar (not dialogs): the bar stays, the list goes.
-  const railStays = async () => { for (const label of ['Conversas', 'Atividade', 'Rotinas', 'Negociações', 'Ajustes']) await page.getByLabel(label, { exact: true }).first().waitFor({ state: 'visible' }); };
+  // Ajustes, Atividade, Rotinas and Carteira are whole pages beside the icon bar (not dialogs): the bar stays, the list goes.
+  const railStays = async () => { for (const label of ['Conversa', 'Atividade', 'Rotinas', 'Carteira', 'Ajustes']) await page.getByLabel(label, { exact: true }).first().waitFor({ state: 'visible' }); };
   await page.getByLabel('Ajustes', { exact: true }).first().click(); await seen('Geral', { state: 'visible' }); await railStays();
   assert.equal(await page.getByLabel('Conversar com Atlas').count(), 0, 'a lista de conversas sai da frente');
   assert.equal(await page.getByLabel('Fechar os ajustes').count(), 0, 'não é um diálogo com botão de fechar');
@@ -173,7 +180,7 @@ const addUsage = (app, botId, daysAgo, input, cached, output, model = 'gpt-6.1-s
   for (const label of ['Iniciativa e avisos', 'Dispositivos', 'Novidades']) await page.getByLabel(new RegExp(`^${label}\\.`)).first().waitFor();
   await page.getByLabel(/^Aparência\./).first().click();
   await seen('Conversa');
-  const settingsBox = await page.getByText('Conversa', { exact: true }).first().boundingBox(); assert.ok(settingsBox.x > 300, 'o conteúdo ocupa o espaço ao lado das categorias');
+  const settingsBox = await page.getByText('Conversa', { exact: true }).last().boundingBox(); assert.ok(settingsBox.x > 300, 'o conteúdo ocupa o espaço ao lado das categorias');
 
   await page.getByLabel('Atividade', { exact: true }).first().click(); await railStays();
   for (const heading of ['Precisa de você', 'Em andamento', 'Concluído hoje', 'Gasto nos últimos 7 dias', 'Gasto de cada bot']) await seen(heading);
@@ -187,15 +194,17 @@ const addUsage = (app, botId, daysAgo, input, cached, output, model = 'gpt-6.1-s
   const box = await page.getByText('Gasto nos últimos 7 dias', { exact: true }).first().boundingBox(); const side = await page.getByText('Precisa de você', { exact: true }).first().boundingBox();
   assert.ok(box.x < side.x && side.x > 700, 'o gasto ocupa a área principal e as listas ficam ao lado');
   await page.getByLabel('Rotinas', { exact: true }).first().click(); await seen('Nenhuma rotina ainda'); await page.getByLabel('Criar rotina com Atlas').waitFor(); await railStays();
-  await page.getByLabel('Negociações', { exact: true }).first().click(); await seen('Nenhuma negociação ainda'); await page.getByLabel('Negociar com Atlas').waitFor();
+  await page.getByLabel('Carteira', { exact: true }).first().click(); await seen('Carteira no celular'); await page.getByText(/^Nenhuma negociação aberta\./).first().waitFor(); await railStays();
+  for (const [area, label] of [['Ideias', 'Ideias'], ['Metas', 'Metas'], ['Biblioteca', 'Biblioteca']]) { await page.getByLabel(area, { exact: true }).first().click(); await seen(label); await railStays(); }
   // Outside conversations, the usage of each IA stays at the top: a ring around its mark, the details on hover.
   await page.getByLabel(/^Codex: \d+% livre nas 5 horas$/).first().waitFor();
   assert.equal(await page.getByText('Codex', { exact: true }).count(), 0, 'sem o nome escrito');
-  await page.getByLabel('Conversas', { exact: true }).first().click(); await page.getByLabel('Conversar com Atlas').first().waitFor();
+  await page.getByLabel('Conversa', { exact: true }).first().click(); await page.getByLabel('Conversar com Atlas').first().waitFor();
 
-  // Narrow window: the list keeps only the faces and still opens conversations.
+  // Narrow window: the list no longer jumps away by itself (it only folds when the person asks) and still opens conversations.
   await page.setViewportSize({ width: 860, height: 800 });
-  await page.waitForFunction(() => !document.body.innerText.includes('Buscar bot ou sala'));
+  await page.waitForTimeout(250); await page.getByLabel('Buscar bot ou sala (Ctrl+K)').waitFor();
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'nada vaza para o lado');
   await page.getByLabel('Conversar com Atlas').first().click();
   await page.getByLabel('Abrir arquivo revisao.md').click(); await seen('Revisão visual');
   await page.setViewportSize({ width: 600, height: 800 });

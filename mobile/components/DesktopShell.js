@@ -275,6 +275,7 @@ export function DesktopShell({ team, onTeam, onCreateChief, data: fallback, erro
     ['memory', 'Memória', () => openPage('memory'), page === 'memory', false],
     ['canvas', 'Canvas', () => openPage('canvas'), page === 'canvas', false],
     ['bolt', 'Rotinas', () => openPage('routines'), page === 'routines', false],
+    ['bell', 'Notificações', () => openPage('notifications'), page === 'notifications', (data.unreadNotices || 0) > 0 && page !== 'notifications'],
     ['activity', 'Atividade', () => openPage('activity'), page === 'activity', waiting > 0 && page !== 'activity'],
     ['spark', 'Ideias', () => openPage('ideas'), page === 'ideas', false],
     ['calendar', 'Metas', () => openPage('goals'), page === 'goals', false],

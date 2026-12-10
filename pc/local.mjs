@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { mkdirSync, readFileSync, writeFileSync, rmSync, chmodSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync, rmSync, chmodSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
@@ -152,11 +152,22 @@ export function createLocal({ directory, port = DEFAULT_LOCAL_PORT, entry = ENTR
   };
 }
 
+const MASCOT_DIR = fileURLToPath(new URL('../mobile/assets/mascot/', import.meta.url));
+function mascotFile(mascot) {
+  if (!mascot || typeof mascot.color !== 'string') return null;
+  const color = mascot.color.replace('#', '').toLowerCase();
+  const pose = String(mascot.pose || 'parado').toLowerCase();
+  if (!/^[0-9a-f]{6}$/.test(color) || !/^[a-z]+$/.test(pose)) return null;
+  const candidate = join(MASCOT_DIR, `${color}-${pose}.webp`);
+  return existsSync(candidate) ? candidate : null;
+}
+
 /** A notice on the desktop (libnotify, a Windows toast or macOS's own). On Linux an approval gets Aprovar/Recusar buttons when the server has actions. */
 export function showNotice(item, act, platform = process.platform, run = spawn) {
   const title = String(item.title || 'MyBots').slice(0, 120), text = String(item.text || '').slice(0, 600);
   const approval = typeof item.approvalId === 'string' && typeof item.actionHash === 'string';
-  const notice = noticeCommand(title, text, { actions: approval }, platform);
+  const icon = mascotFile(item.mascot);
+  const notice = noticeCommand(title, text, { actions: approval, openAction: Boolean(item.botId), silent: Boolean(item.silent), icon, groupKey: item.groupKey || '' }, platform);
   let output = '';
   const child = run(notice.command, notice.args, { stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true, ...(notice.env ? { env: { ...process.env, ...notice.env } } : {}) });
   child.on('error', () => {});

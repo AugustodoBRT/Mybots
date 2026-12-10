@@ -2613,3 +2613,13 @@ Plano em `docs/planos/paridade-muse-duet.md`. Rodada 1 com os dois agentes no PC
 - Antigravity (`agentes/r2-agy-primeiro-acesso`): `mobile/components/Onboarding.js`, 5 passos como as maquetes 02, 04, 05 e 06, aparece sempre que não há bot ativo (primeira vez e depois do reset), não repete no PC pareado; `bot.create` aceita o Chefe antes de conectar uma IA.
 - Junção (`agentes/r2-juncao`): conflito em `App.js` (tela Memória nova + `showOnboarding`); `desktop-window` atualizado (Identidade mostra "Jeito e limites"; no PC o + abre o menu antes da primeira mensagem). `npm test`: 651 testes, 650 passam, 1 pulado. Capturas conferidas (os 5 passos, a conversa depois e a tela Memória).
 - A 0.94.44 não foi publicada (o dono pediu para esperar); esta inclui a 0.94.44.
+
+## 10/12/2026 — 0.94.47 (v239): rodadas 3 a 7 do plano Muse/Duet
+
+- A 0.94.46 (v238) foi só um APK de teste para o dono (branch `agentes/r3-juncao`), sem Release; esta inclui tudo dela.
+- Rodada 3: rotinas que nascem da conversa (Codex) e bichinho vivo (Antigravity). As animações em laço do bichinho usam `isInteraction: false`, senão seguravam o `InteractionManager` e a lista da conversa não carregava as anteriores.
+- Rodada 4: aprovações com motivo, validade e permissões, Atividade em abas (Codex); Computador e Meu bot, `jobs.*` (Antigravity).
+- Rodada 5: próximo passo depois das entregas (Codex); busca em tudo, opções da mensagem, voz, Ctrl+N (Antigravity).
+- Rodada 6: tour de recursos e Feed, falhas da rodada 4 (Codex); notificações com histórico, silêncio e agrupamento, widget com o bichinho (Antigravity).
+- Rodada 7: desempenho (`state.get` com `view: 'startup'`, 8,4 KB em vez de 18,5 KB; listas com janela menor; cópia local depois das interações) e sincronização nos casos de borda (Codex, `scripts/medir-desempenho.mjs`, `tests/desempenho.test.mjs`, `tests/sincronizacao-bordas.test.mjs`). O sandbox do Codex não deixou commitar; o Claude commitou a worktree. O Antigravity ficou sem cota no começo do acabamento (rodada 7 dele), que segue para a próxima entrega.
+- Junções (Claude, `agentes/r7-agy-acabamento`): props dos dois lados em `Message.js`, `Chat.js`, `Room.js` e `App.js`; `DESKTOP_METHODS` e `DESKTOP_EVENTS` unidos; testes ajustados à Atividade em abas, ao feed no painel, à espera do gráfico de uso e ao `device` na página de sincronização. `npm test`: 722 testes, 719 passam, 1 pulado; o teste da conversa contínua no navegador oscila só com a suíte cheia (passa sozinho).

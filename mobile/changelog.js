@@ -2,6 +2,14 @@
 // ainda não viu. A primeira entrada precisa ser a versão do app (versionName): um teste confere a cada entrega.
 // kind: 'novo' (algo que não existia), 'melhoria' (algo que ficou melhor) ou 'correcao' (algo que estava errado).
 export const CHANGELOG = [
+  { version: '0.94.47', date: '2026-12-10', items: [
+    ['novo', 'Notificações com o bichinho do bot: cada aviso diz quem mandou e o que aconteceu, avisos parecidos se juntam, o horário de silêncio é respeitado e dá para aprovar direto da notificação. A tela Notificações guarda o histórico.'],
+    ['novo', 'Widget novo na tela inicial do Android, com o bichinho do Chefe, o que ele está fazendo e atalhos para conversar e falar por voz.'],
+    ['novo', 'Feed: publicações curtas do Chefe sobre as suas metas e interesses, com a fonte, "Conversar" e "Menos disso". Você diz em texto livre o que quer ver mais ou menos.'],
+    ['novo', 'O Chefe mostra aos poucos o que o MyBots sabe fazer, uma dica por dia, com "Mostrar" e "Agora não". Nas Ideias, "O que o MyBots sabe fazer" marca o que você já viu.'],
+    ['melhoria', 'O app abre mais rápido: a primeira leitura traz só o que a conversa precisa e o resto vem quando você abre cada tela. Conversas longas rolam mais leves.'],
+    ['correcao', 'Celular e PC não perdem edições de rotinas e metas feitas nos dois lados, nem quando um deles volta depois de dias ou durante um reset. No navegador do bot, um campo de cartão recusa a digitação dizendo que é cartão.']
+  ] },
   { version: '0.94.46', date: '2026-12-10', items: [
     ['novo', 'O bichinho ficou vivo: respira e pisca parado, balança trabalhando, acena quando espera você, pula quando termina algo e dorme no horário de silêncio, com o estado escrito ao lado.'],
     ['novo', 'Rotinas que nascem da conversa: peça "me lembra do aluguel toda sexta às 9" e o Chefe mostra um cartão para criar. A tela Rotinas mostra as próximas, o histórico, Executar agora e Editar na conversa.'],

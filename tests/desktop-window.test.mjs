@@ -103,9 +103,11 @@ const addUsage = (app, botId, daysAgo, input, cached, output, model = 'gpt-6.1-s
   await page.waitForFunction(() => !document.querySelector('[aria-label="Recolher painel do bot"]'));
 
   // A file is attached from the window (button) and shown in the tray; a file bigger than 10 MB attaches too (it goes in parts).
-  const chooser = page.waitForEvent('filechooser'); await page.getByLabel('Anexar arquivo ou foto').click();
+  // Before the first message the + opens the menu (it holds "Conversa sem memória"); then Arquivo picks the file.
+  const attach = async () => { await page.getByLabel('Anexar arquivo ou foto').click(); const file = page.getByText('Arquivo', { exact: true }); if (await file.first().isVisible().catch(() => false)) await file.first().click(); };
+  const chooser = page.waitForEvent('filechooser'); await attach();
   await (await chooser).setFiles({ name: 'prova.txt', mimeType: 'text/plain', buffer: Buffer.from('oi, bot') }); await seen('prova.txt');
-  const big = page.waitForEvent('filechooser'); await page.getByLabel('Anexar arquivo ou foto').click();
+  const big = page.waitForEvent('filechooser'); await attach();
   await (await big).setFiles({ name: 'grande.dat', mimeType: 'application/octet-stream', buffer: Buffer.alloc(11 * 1024 * 1024) });
   await seen('grande.dat');
 

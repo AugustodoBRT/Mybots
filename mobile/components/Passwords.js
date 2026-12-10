@@ -57,17 +57,17 @@ export function PasswordsScreen({ bots, onChanged }) {
         <TextInput style={styles.formInput} placeholder="Senha" placeholderTextColor={C.faint} autoCapitalize="none" autoCorrect={false} secureTextEntry value={form.password || ''} onChangeText={value => field('password', value)} /></>}
       <Text style={[styles.limitMeta, { marginTop: 10 }]}>Quais bots podem usar</Text>
       <View style={styles.shareFiles}>
-        {[{ id: null, name: 'Todos' }, ...bots].map(bot => { const all = !form.bots?.length; const on = bot.id ? form.bots?.includes(bot.id) : all; return <Pressable key={bot.id || 'all'} accessibilityRole="checkbox" accessibilityState={{ checked: on }}
+        {[{ id: null, name: 'Todos' }, ...bots].map(bot => { const all = !form.bots?.length; const on = bot.id ? form.bots?.includes(bot.id) : all; return <Pressable key={bot.id || 'all'} accessibilityRole="checkbox" accessibilityLabel={bot.name} accessibilityState={{ checked: on }}
           onPress={() => field('bots', bot.id ? (on ? form.bots.filter(id => id !== bot.id) : [...(form.bots || []), bot.id]) : [])} style={[styles.botChoice, on && styles.botChoiceOn]}><Text style={[styles.botChoiceText, on && { color: C.accent }]}>{bot.name}</Text></Pressable>; })}
       </View>
       <View style={{ flexDirection: 'row', gap: 10, marginTop: 12 }}>
-        <Pressable accessibilityRole="button" onPress={() => setForm(null)} style={[styles.denyButton, { flex: 1 }]}><Text style={styles.denyText}>Cancelar</Text></Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel="Cancelar" onPress={() => setForm(null)} style={[styles.denyButton, { flex: 1 }]}><Text style={styles.denyText}>Cancelar</Text></Pressable>
         {form.importing ? <PrimaryButton compact icon="download" title={busy ? 'Importando…' : 'Escolher arquivo'} disabled={busy} onPress={importFile} style={{ flex: 1.4 }} />
           : <PrimaryButton compact icon="check" title={busy ? 'Salvando…' : 'Salvar senha'} disabled={busy || !form.site || !form.password} onPress={save} style={{ flex: 1.4 }} />}
       </View>
     </View> : <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12 }}>
-      <Pressable accessibilityRole="button" onPress={() => { setNote(''); setForm({}); }} style={styles.stopButton}><Icon name="plus" size={13} color={C.accent} /><Text style={[styles.stopText, { color: C.accent }]}>Adicionar senha</Text></Pressable>
-      <Pressable accessibilityRole="button" onPress={() => { setNote(''); setForm({ importing: true }); }} style={styles.stopButton}><Icon name="download" size={13} color={C.accent} /><Text style={[styles.stopText, { color: C.accent }]}>Importar CSV</Text></Pressable>
+      <Pressable accessibilityRole="button" accessibilityLabel="Adicionar senha" onPress={() => { setNote(''); setForm({}); }} style={styles.stopButton}><Icon name="plus" size={13} color={C.accent} /><Text style={[styles.stopText, { color: C.accent }]}>Adicionar senha</Text></Pressable>
+      <Pressable accessibilityRole="button" accessibilityLabel="Importar CSV" onPress={() => { setNote(''); setForm({ importing: true }); }} style={styles.stopButton}><Icon name="download" size={13} color={C.accent} /><Text style={[styles.stopText, { color: C.accent }]}>Importar CSV</Text></Pressable>
     </View>}
     {note ? <Text style={[styles.optionDetail, /salva|importada/.test(note) ? { color: C.accent } : { color: C.amber }]}>{note}</Text> : null}
     <View style={[p.search, { marginTop: 16 }]}>

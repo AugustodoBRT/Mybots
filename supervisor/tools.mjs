@@ -1,3 +1,4 @@
+import { goalsRpc } from './goals.mjs';
 import { VIEWPORTS } from './canvas.mjs';
 import { localDevUrl } from './browser.mjs';
 import { noteTool } from './notes.mjs';
@@ -77,7 +78,7 @@ export function notifyUser() {
 const DEVICE_CALLS = { 'notifications.recent': 'notifications', 'sms.search': 'smsSearch', 'sms.send': 'smsSend', 'contacts.search': 'contactsSearch',
   'calls.search': 'callLog', 'location.get': 'location', 'device.status': 'status' };
 
-const chiefOnly = tool => tool.startsWith('shared.') || ['team.status', 'team.update_bot', 'team.routines', 'team.routine_update', 'team.usage', 'team.overlap', 'profile.write', 'team.skills', 'team.enable_skill', 'team.install_skill', 'team.checklist', 'team.check', 'initiative.watch', 'initiative.unwatch', 'initiative.get', 'initiative.set', 'style.write'].includes(tool);
+const chiefOnly = tool => tool.startsWith('shared.') || tool.startsWith('goal.') || ['team.status', 'team.update_bot', 'team.routines', 'team.routine_update', 'team.usage', 'team.overlap', 'profile.write', 'team.skills', 'team.enable_skill', 'team.install_skill', 'team.checklist', 'team.check', 'initiative.watch', 'initiative.unwatch', 'initiative.get', 'initiative.set', 'style.write'].includes(tool);
 export class Tools {
   constructor(db, { changed = () => {}, notify = notifyUser, approvalMs = 120000, email = null, device = null, approvalNotice = null } = {}) {
     this.approvalNotice = approvalNotice;
@@ -335,6 +336,7 @@ export class Tools {
       } else if (tool === 'team.routines') result = this.teamRoutines(args);
       else if (tool === 'team.usage') result = this.teamUsage();
       else if (tool === 'team.overlap') result = this.teamOverlap();
+      else if (tool.startsWith('goal.')) result = goalsRpc(this.db, tool, args);
       else if (tool === 'style.write') result = writeStyle(this.db, args.lines, { botId: run.botId });
       else if (tool === 'message.react') {
         // The message being answered: the person's own in the private chat, or the one the room turn answers.

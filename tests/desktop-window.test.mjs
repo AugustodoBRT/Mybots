@@ -165,14 +165,15 @@ const addUsage = (app, botId, daysAgo, input, cached, output, model = 'gpt-6.1-s
 
   // Ajustes, Atividade, Rotinas and Negociações are whole pages beside the icon bar (not dialogs): the bar stays, the list goes.
   const railStays = async () => { for (const label of ['Conversas', 'Atividade', 'Rotinas', 'Negociações', 'Ajustes']) await page.getByLabel(label, { exact: true }).first().waitFor({ state: 'visible' }); };
-  await page.getByLabel('Ajustes', { exact: true }).first().click(); await seen('Conta e IA', { state: 'visible' }); await railStays();
+  await page.getByLabel('Ajustes', { exact: true }).first().click(); await seen('Geral', { state: 'visible' }); await railStays();
   assert.equal(await page.getByLabel('Conversar com Atlas').count(), 0, 'a lista de conversas sai da frente');
   assert.equal(await page.getByLabel('Fechar os ajustes').count(), 0, 'não é um diálogo com botão de fechar');
   assert.equal(await page.getByText('Senhas e carteira').count(), 0, 'a carteira (cartões) é só do celular');
   await page.getByLabel(/^Senhas\./).first().waitFor();   // as senhas de sites também são do computador (v137)
-  for (const label of ['Bots', 'Celular', 'Sobre']) await page.getByLabel(new RegExp(`^${label}\\.`)).first().waitFor();
-  await seen('Aparência');
-  const settingsBox = await page.getByText('Aparência', { exact: true }).first().boundingBox(); assert.ok(settingsBox.x > 300, 'o conteúdo ocupa o espaço ao lado das categorias');
+  for (const label of ['Iniciativa e avisos', 'Dispositivos', 'Novidades']) await page.getByLabel(new RegExp(`^${label}\\.`)).first().waitFor();
+  await page.getByLabel(/^Aparência\./).first().click();
+  await seen('Conversa');
+  const settingsBox = await page.getByText('Conversa', { exact: true }).first().boundingBox(); assert.ok(settingsBox.x > 300, 'o conteúdo ocupa o espaço ao lado das categorias');
 
   await page.getByLabel('Atividade', { exact: true }).first().click(); await railStays();
   for (const heading of ['Precisa de você', 'Em andamento', 'Concluído hoje', 'Gasto nos últimos 7 dias', 'Gasto de cada bot']) await seen(heading);

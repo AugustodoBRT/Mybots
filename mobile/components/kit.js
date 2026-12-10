@@ -46,10 +46,10 @@ export const Heading = ({ children, style }) => <Text style={[s.heading, style]}
 export const Card = ({ children, style }) => <View style={[s.card, style]}>{children}</View>;
 
 /** A row of a grouped list: an icon (or any picture) in a square, title, a line under it and, at the end, a chevron or `end`. */
-export function Row({ icon, picture, title, sub, end, onPress, first, tint, label }) {
+export function Row({ icon, picture, title, sub, subLines = 2, end, onPress, first, tint, label }) {
   const body = <>
     {picture || (icon ? <View style={s.square}><Icon name={icon} size={20} color={tint || C.text} /></View> : null)}
-    <View style={{ flex: 1, minWidth: 0 }}><Text style={s.rowTitle} numberOfLines={2}>{title}</Text>{sub ? <Text style={s.rowSub} numberOfLines={2}>{sub}</Text> : null}</View>
+    <View style={{ flex: 1, minWidth: 0 }}><Text style={s.rowTitle} numberOfLines={2}>{title}</Text>{sub ? <Text style={s.rowSub} numberOfLines={subLines}>{sub}</Text> : null}</View>
     {end !== undefined ? end : onPress ? <Icon name="right" size={17} color={C.muted} /> : null}
   </>;
   const style = [s.row, !first && s.rule];
@@ -60,18 +60,18 @@ export function Row({ icon, picture, title, sub, end, onPress, first, tint, labe
 export function Group({ rows, style }) {
   const shown = rows.filter(Boolean);
   if (!shown.length) return null;
-  return <Card style={style}>{shown.map((row, index) => <Row key={row.key || row.title} {...row} first={index === 0} />)}</Card>;
+  return <Card style={style}>{shown.map(({ key, ...row }, index) => <Row key={key || row.title} {...row} first={index === 0} />)}</Card>;
 }
 
 export function Pill({ title, onPress, ghost, icon, disabled, style, color }) {
-  return <Pressable accessibilityRole="button" disabled={disabled} onPress={onPress} style={({ pressed }) => [s.pill, ghost && s.pillGhost, disabled && { opacity: 0.4 }, pressed && { opacity: 0.75 }, style]}>
+  return <Pressable accessibilityRole="button" accessibilityLabel={title} disabled={disabled} onPress={onPress} style={({ pressed }) => [s.pill, ghost && s.pillGhost, disabled && { opacity: 0.4 }, pressed && { opacity: 0.75 }, style]}>
     {icon ? <Icon name={icon} size={18} color={ghost ? (color || C.text) : C.accentInk} stroke={2.2} /> : null}
     <Text style={[s.pillText, ghost && { color: color || C.text }]}>{title}</Text>
   </Pressable>;
 }
 
 export function Chip({ title, onPress, icon }) {
-  return <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => [s.chip, pressed && { opacity: 0.65 }]}>
+  return <Pressable accessibilityRole="button" accessibilityLabel={title} onPress={onPress} style={({ pressed }) => [s.chip, pressed && { opacity: 0.65 }]}>
     {icon ? <Icon name={icon} size={16} color={C.accent} /> : null}<Text style={s.chipText}>{title}</Text></Pressable>;
 }
 

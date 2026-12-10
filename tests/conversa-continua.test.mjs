@@ -121,6 +121,7 @@ function loadChatHarness({ desktopMode = false, homeData = { bots: [], active: [
     '../components/ChiefTeam': { ChiefStatus: () => null, DelegationCards: () => null },
     '../components/ChiefHero': chiefHeroMod,
     '../state/sessions': sessionsMod,
+    '../state/conversation-memory': loadFile('state/conversation-memory.js', { react: React }),
     '../keyboard': { KeyboardArea: ({ children }) => children },
     '../state/useStore': { useStore: sel => sel({ data: homeData }) },
     '../state/store': { selectConversation: () => s => s },

@@ -127,9 +127,13 @@ test('HTTP MCP endpoint is bound to one run, one session and the same grants and
   assert.equal((await post({ jsonrpc: '2.0', method: 'notifications/initialized' }, { session })).status, 202);
   assert.equal((await post({ jsonrpc: '2.0', id: 2, method: 'tools/list' })).status, 400);
   assert.ok((await (await post({ jsonrpc: '2.0', id: 2, method: 'tools/list' }, { session: randomUUID() })).json()).error);
-  assert.equal((await (await post({ jsonrpc: '2.0', id: 2, method: 'tools/list' }, { session })).json()).result.tools.length, 75);
-  const denied = await (await post({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'memory_read', arguments: {} } }, { session })).json();
-  assert.equal(denied.result.isError, undefined);
+  const listed = await (await post({ jsonrpc: '2.0', id: 2, method: 'tools/list' }, { session })).json();
+  const names = listed.result.tools.map(tool => tool.name);
+  assert.ok(names.includes('person_memory_read'));
+  assert.ok(!names.includes('memory_read'));
+  const memory = await (await post({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'person_memory_read', arguments: {} } }, { session })).json();
+  assert.equal(memory.result.isError, undefined);
+  assert.ok(JSON.parse(memory.result.content[0].text).topics.some(topic => topic.title === 'Sobre você'));
   const pending = post({ jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'task_create_item', arguments: { title: 'Estudar' } } }, { session });
 
   const done = await (await pending).json(); assert.equal(done.result.isError, undefined);

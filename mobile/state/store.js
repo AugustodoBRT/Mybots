@@ -19,7 +19,9 @@ export function createStore() {
     setData(value) {
       const data = typeof value === 'function' ? value(state.data) : value;
       const known = data?.supervisorConnected && new Set([...(data.bots || []), ...(data.rooms || [])].map(item => item.id));
-      update({ data, ...(!data ? { roomEvents: [] } : {}), ...(known ? { chats: Object.fromEntries(Object.entries(state.chats).filter(([id]) => known.has(id))) } : {}) });
+      const reset = data?.reset && data.reset !== state.data?.reset;
+      update({ data, ...(!data ? { roomEvents: [] } : {}), ...(known ? { chats: Object.fromEntries(Object.entries(state.chats).filter(([id]) => known.has(id))) } : {}),
+        ...(reset ? { chats: {}, drafts: {}, draftKeys: {}, roomEvents: [] } : {}) });
     },
     setChats: value => update({ chats: typeof value === 'function' ? value(state.chats) : value }),
     sequence: value => { seq = value; },

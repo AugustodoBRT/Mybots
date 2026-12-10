@@ -28,7 +28,7 @@ import { loadLink, currentLink, pairFromQr, forgetLink, RemoteSocket } from './p
 import { SetupScreen } from './components/Setup';
 import { DesktopUpdate } from './components/DesktopUpdate';
 import { emptyLocalStore, createId, validateBackup, conversationCache, cachedConversations } from './local';
-import { embeddedEnabled, embeddedSupported, setEmbedded, nativeAvailable, passwordOffer, onPasswordOffer, runNative, readLocalStore, writeLocalStore, readSecretsKey, notificationPermission, readConnectorBundle, flushNotifications, startKeepAlive, showBotNotification, readPairing, supervisorParts, savePairing, fileStage, fileAction, copyLogText, takeLaunchBot, onOpenBot, takeShare, onShare, updateCheck, onUpdate, updateCanInstall, updateInstall, passwordOfferAnswer, readDeviceInfo, phoneStopNow } from './native';
+import { embeddedEnabled, embeddedSupported, setEmbedded, nativeAvailable, passwordOffer, onPasswordOffer, runNative, readLocalStore, writeLocalStore, readSecretsKey, notificationPermission, readConnectorBundle, flushNotifications, startKeepAlive, showBotNotification, readPairing, supervisorParts, savePairing, fileStage, fileAction, resetBotCache, copyLogText, takeLaunchBot, onOpenBot, takeShare, onShare, updateCheck, onUpdate, updateCanInstall, updateInstall, passwordOfferAnswer, readDeviceInfo, phoneStopNow } from './native';
 import { SupervisorClient } from './supervisor-client';
 import { localSupervisorRecovery, localSupervisorAlive } from './local-supervisor';
 import { browserFrames, browserEvents } from './BotBrowserPanel';
@@ -189,6 +189,19 @@ function AppMain() {
   const chatsRef = { get current() { return appStore.getSnapshot().chats; } };
   const lastSeq = useRef(null);
   const loadingPages = useRef(new Map());
+  const lastReset = useRef('');
+  useLayoutEffect(() => {
+    if (!data?.reset || data.reset === lastReset.current) return;
+    lastReset.current = data.reset;
+    desktopDrafts.current.clear(); visitStarted.current = false;
+    staged.current.clear();
+    resetBotCache(data.reset, backendRef.current || 'embedded').catch(error => setLoadError(nativeMessage(error)));
+    setDraft(''); setConversationDrafts({}); setIncoming(null); setShare(null);
+    setFileSheet(null); setProfileId(null); setRoomSheet(null); setCreateVisible(false);
+    setMenuOpen(false); setSearchVisible(false); setActivityVisible(false); setRoutinesOpen(false);
+    setMaintenanceVisible(false); setDeskPage(null); navigate({ kind: 'home' });
+    setNotesVersion(version => version + 1);
+  }, [data?.reset]);
   const openChat = useRef(null);
   // Skills, memories and permissions of the bot whose profile is open (bot.profile).
   const [profile, setProfile] = useState(null);
@@ -280,7 +293,9 @@ function AppMain() {
     if (older && !before) return;
     const work = (async () => {
     const baseline = appStore.getSnapshot().chats[key]?.messages || [];
+    const reset = appStore.getSnapshot().data?.reset;
     const page = await supervisor.current.call('chat.page', { ...target, ...(before ? { before } : {}) });
+    if (appStore.getSnapshot().data?.reset !== reset) return;
     appStore.page(key, page, older, baseline);
     if (!older) setData(old => old ? { ...old, bots: old.bots?.map(bot => bot.id === key ? { ...bot, unread: 0 } : bot), rooms: old.rooms?.map(room => room.id === key ? { ...room, unread: 0 } : room) } : old);
     })().finally(() => loadingPages.current.delete(key));
@@ -508,11 +523,13 @@ function AppMain() {
       catch (error) { setFileNote(error.message); } finally { setFileBusy(null); }
       return;
     }
+    const reset = appStore.getSnapshot().data?.reset;
     try {
       if (!staged.current.has(file.id)) {
         let offset = 0, first = true;
         do {
           const part = await supervisor.current.call('file.read', { id: file.id, offset });
+          if (appStore.getSnapshot().data?.reset !== reset) return;
           await fileStage(file.id, file.name, part.chunk, !first); first = false; offset = part.next;
         } while (offset !== null);
         staged.current.add(file.id);
@@ -685,6 +702,18 @@ function AppMain() {
   // React Native's Alert does nothing on the web: on the computer the same confirmations open as a small dialog.
   const [confirm, setConfirm] = useState(null);
   useEffect(() => { if (desktop) Alert.alert = (title, message, buttons = [{ text: 'OK' }]) => setConfirm({ title, message, buttons }); }, []);
+  const resetApp = async confirmation => {
+    const result = await supervisor.current.call('app.reset', { confirmation });
+    setMaintenanceVisible(false); setDeskPage(null); navigate({ kind: 'home' });
+    const where = result.deviceKind === 'computer' ? 'no computador' : 'no celular';
+    const message = [
+      `Backup salvo ${where} em ${result.backup.path}.`,
+      result.paired && 'O outro aparelho recebe o reset quando se conectar.',
+      result.cleanupPending && 'Alguns arquivos locais ainda aguardam limpeza.'
+    ].filter(Boolean).join('\n\n');
+    setConfirm({ title: 'MyBots resetado', message, buttons: [{ text: 'OK' }] });
+    loadSupervisorState().catch(error => setLoadError(error.message));
+  };
   const bot = data?.bots.find(item => item.id === selected);
   const room = data?.rooms?.find(item => item.id === roomId);
   // The conversation on screen loads its latest page when opened (resync reloads it after a reconnection); leaving it
@@ -787,7 +816,7 @@ function AppMain() {
     try { await supervisor.current.call('google.login', { botId, account }); await loadSupervisorState(); }
     catch (error) { setLoadError(error.message); throw error; }
   };
-  const settingsContext = { data, mode, googleLogin, call: (method, params) => supervisor.current.call(method, params), reload: loadSupervisorState,
+  const settingsContext = { data, mode, googleLogin, resetApp, call: (method, params) => supervisor.current.call(method, params), reload: loadSupervisorState,
       busy: maintenanceBusy, text: maintenanceText, setText: setMaintenanceText, backupNames, setBackupNames, maintenance, saveBackup, restoreBackup, update, checkUpdate, installUpdate,
       openProfile: (bot, tab) => { setProfileTab(tab || null); setProfileId(bot.id); }, openChief: goHome,
       openWatches: () => setDeskPage('library-watches'), onCreate: () => setCreateVisible(true), openWallet: () => setWalletVisible(true), readDeviceInfo, copyText: copyLogText,
@@ -936,7 +965,7 @@ function AppMain() {
     {initialLoading && !data ? <View style={styles.loading}><Avatar bot={{ name: 'MyBots', color: 'green', avatar: 'orbit' }} size={110} state="working" /><Text style={styles.loadingTitle}>mybots</Text><Text style={styles.loadingText}>Acordando seu time…</Text></View>
       : !data && setup ? <SetupScreen onScanned={pairPc} onEmbedded={embeddedSupported() ? enableEmbedded : null} busy={setupBusy} error={setupError} />
       : !data ? <View style={styles.loading}><Avatar bot={{ name: 'MyBots', color: 'orange', avatar: 'cat' }} size={96} state="waiting" /><Text style={styles.loadingTitle}>Não consegui conectar</Text><Text style={styles.loadingText}>{loadError}</Text><PrimaryButton icon="refresh" title={connectionBusy ? 'Conectando…' : 'Tentar novamente'} disabled={connectionBusy} onPress={() => refresh().catch(error => setLoadError(error.message))} style={{ alignSelf: 'stretch' }} />{openLogs ? <Pressable accessibilityRole="button" onPress={openLogs} style={styles.changeModeButton}><Text style={styles.changeModeText}>Ver detalhes do erro</Text></Pressable> : null}{desktop ? <DesktopPair compact call={(method, params) => supervisor.current.call(method, params)} /> : <Pressable accessibilityRole="button" onPress={() => { setLoadError(''); setSetup(true); }} style={styles.changeModeButton}><Text style={styles.changeModeText}>Conectar de outro jeito</Text></Pressable>}</View>
-      : desktop ? <DesktopShell onSendTo={canvasSend} fileKey={fileSheet} onFile={openConversationFile} profileOpen={Boolean(profileId)} profilePanel={profileSheet} onProfileClose={() => { setCreateVisible(false); setProfileId(null); }} onBrowserControl={async (botId, who) => { await supervisor.current.call('browser.control', { botId, who }); await loadSupervisorState(); }} onSend={send} fileOpen={!inLibrary && Boolean(fileSheet)} onFileClose={() => { setFileSheet(null); setFileNote(''); }}
+      : desktop ? <DesktopShell key={data.reset || 'initial'} onSendTo={canvasSend} fileKey={fileSheet} onFile={openConversationFile} profileOpen={Boolean(profileId)} profilePanel={profileSheet} onProfileClose={() => { setCreateVisible(false); setProfileId(null); }} onBrowserControl={async (botId, who) => { await supervisor.current.call('browser.control', { botId, who }); await loadSupervisorState(); }} onSend={send} fileOpen={!inLibrary && Boolean(fileSheet)} onFileClose={() => { setFileSheet(null); setFileNote(''); }}
           filePanel={fileSheet ? <FilePreview file={fileSheet} call={(method, params) => supervisor.current.call(method, params)} onClose={() => { setFileSheet(null); setFileNote(''); }} onAction={fileAct} busy={fileBusy} note={fileNote} /> : null} page={deskPage} onPage={setDeskPage} pages={deskPages} data={data} error={loadError} selected={room ? null : selected} roomId={roomId} onConnection={checkConnection}
           onOpen={openDesktopBot} onRoom={openDesktopRoom} team={team} onTeam={openTeam} onCreateChief={canCreateChief ? startChief : null} onHome={goHome} onSearch={() => setSearchVisible(true)} onCreate={() => setCreateVisible(true)} onNewRoom={() => setRoomSheet({})}
           onProfile={(target, tab) => { setProfileTab(tab || null); setProfileId(target.id); }} onActivity={() => setActivityVisible(true)} onMaintenance={() => setMaintenanceVisible(true)} onWallet={nativeAvailable && !desktop && backend !== 'pc' ? () => setWalletVisible(true) : undefined} onRespond={respondApproval} approvalBusy={approvalBusy} onComplete={completeItem} call={(method, params) => supervisor.current.call(method, params)}>

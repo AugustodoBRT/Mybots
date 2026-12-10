@@ -597,6 +597,11 @@ internal object BotBrowser {
     tab.web.destroy()
   }
 
+  fun closeBotTabs() = onMain {
+    tabs.keys.toList().forEach(::close)
+    profiles.clear()
+  }
+
   // Panel controls (main thread).
   fun attach(context: Context, botId: String, host: ViewGroup, listener: (Map<String, Any>) -> Unit) {
     val tab = tab(context.applicationContext, botId)

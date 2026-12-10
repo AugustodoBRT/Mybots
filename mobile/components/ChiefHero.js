@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import { View, Text, Pressable } from 'react-native';
+import { View, Text, Pressable, InteractionManager } from 'react-native';
+import { Appear } from './Motion';
 import { Avatar, greeting } from './shared';
 import { desktop } from '../desktop';
 import { useStore } from '../state/useStore';
@@ -24,8 +25,11 @@ export function ChiefHero({ bot, state, call, onSessions, resume, onResume }) {
   const [data, setData] = useState(null), [fit, setFit] = useState(null);
   useEffect(() => {
     let live = true;
-    Promise.resolve(call?.('notes.graph', {})).then(value => { if (live && value?.nodes) setData(value); }).catch(() => {});
-    return () => { live = false; };
+    // The map is the heaviest thing on the start screen: it is read and laid out after the screen has finished arriving, so
+    // opening the app or coming back to the conversation stays smooth, and then it fades in around the face.
+    const task = InteractionManager?.runAfterInteractions ? InteractionManager.runAfterInteractions(() => load()) : (load(), null);
+    function load() { Promise.resolve(call?.('notes.graph', {})).then(value => { if (live && value?.nodes) setData(value); }).catch(() => {}); }
+    return () => { live = false; task?.cancel?.(); };
   }, [call]);
   const model = useMemo(() => data && graphModel(data, { ghosts: true, orphans: true }), [data]);
   const hole = useMemo(() => 11.5 * Math.sqrt(model?.nodes.length || 0) + 34, [model]);
@@ -39,7 +43,7 @@ export function ChiefHero({ bot, state, call, onSessions, resume, onResume }) {
   const disc = live ? Math.min(420, Math.max(160, 2 * hole * fit.k)) : 240;
   const at = live ? { left: fit.x - disc / 2, top: fit.y - disc / 2 } : null;
   return <View style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }}>
-    {model?.nodes.length ? <GraphCanvas model={model} positions={positions} colorOf={colorOf} onOpen={() => {}} fitKey={fitKey} store={store} transparent lockView soloLabel drag={drag} onFit={setFit} /> : null}
+    {model?.nodes.length ? <Appear distance={0} style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }}><GraphCanvas model={model} positions={positions} colorOf={colorOf} onOpen={() => {}} fitKey={fitKey} store={store} transparent lockView soloLabel drag={drag} onFit={setFit} /></Appear> : null}
     <View pointerEvents="none" style={[{ position: 'absolute', width: disc, height: disc, borderRadius: disc / 2, alignItems: 'center', justifyContent: 'center' }, at || { left: '50%', top: '50%', marginLeft: -disc / 2, marginTop: -disc / 2 }]}>
       <Avatar bot={bot} size={Math.round(disc * 0.95)} state={state} tile={false} animated />
     </View>

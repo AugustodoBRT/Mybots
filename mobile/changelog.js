@@ -2,6 +2,13 @@
 // ainda não viu. A primeira entrada precisa ser a versão do app (versionName): um teste confere a cada entrega.
 // kind: 'novo' (algo que não existia), 'melhoria' (algo que ficou melhor) ou 'correcao' (algo que estava errado).
 export const CHANGELOG = [
+  { version: '0.94.42', date: '2026-12-10', items: [
+    ['melhoria', 'A conversa ficou mais fluida: as mensagens novas entram deslizando, a tela de início some suavemente quando você manda a primeira mensagem e o rosto do bot cresce no topo em vez de aparecer de repente.'],
+    ['melhoria', 'A barra de baixo desliza de uma aba para a outra, e a tela nova entra do lado certo. Os botões afundam um pouco ao toque e o celular dá um toque leve ao enviar e ao trocar de aba.'],
+    ['novo', 'A conversa mostra o dia entre as mensagens: Hoje, Ontem ou a data.'],
+    ['novo', 'Se chegam mensagens enquanto você lê mais acima, o botão de descer mostra quantas são novas.'],
+    ['melhoria', 'A tela de início abre mais rápido: o mapa da memória em volta do bot carrega depois e aparece aos poucos.']
+  ] },
   { version: '0.94.41', date: '2026-12-05', items: [
     ['novo', 'Enquanto o bot trabalha, a conversa mostra os passos: o que ele já fez, com um visto, e o que está fazendo agora. Dá para ver os detalhes ou parar.'],
     ['novo', 'Quando o bot pede sua aprovação, ele pergunta "Posso enviar este e-mail?" com o texto inteiro. Toque em Enviar, em Não enviar ou em Editar para dizer o que mudar. Escrever na conversa também vale como mudança.'],

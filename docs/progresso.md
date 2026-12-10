@@ -2567,3 +2567,14 @@ Pedido: segurar APK/release e corrigir telas vazias ao enviar ao Chefe, saltos n
 - Diário à noite (21h30, só se a pessoa conversou no dia): `chefe/diario/AAAA-MM-DD.md` com Ajudou, Errei, Em andamento e Para amanhã; silencioso; o resumo da manhã lê o de ontem. Meu bot → Diário.
 - Campo "Personalidade e função" virou "O que ele faz".
 - Entrega: APK SHA-256 1120f32d987b867aff9a02ed6a2d177e092cb7325d827194ef65d4ce1c0c35e3, Release v232 conferida, CI do PC 47502247209 ok, PWA HTTP 200.
+
+## 10/12/2026 — 0.94.42 (v234): redesign, etapa 5 (fluidez da conversa)
+
+- Pedido do dono: a tela principal já refeita ainda não estava fluida num nível profissional. Esta etapa cuida do movimento da conversa do Chefe; Computador e Meu bot passam para a etapa 6.
+- `mobile/components/Motion.js` (novo): `Appear` (entra com fade e subida, uma vez só), `FadePresence` (sai com fade antes de desmontar), `Collapse` (altura que abre e fecha), `PressScale` (afunda ao toque com mola), `haptic` (toque leve no Android), `withDays`/`dayLabel` (Hoje, Ontem, dia da semana, data) e `useNewWhileAway`. Tudo no thread nativo, menos a altura do `Collapse`; com "Remover animações" ligado, nada se move.
+- Conversa: mensagens que chegam com a tela aberta entram deslizando (até 3 de uma vez; uma sessão aberta inteira só aparece). Linhas de dia entre mensagens de dias diferentes. Cartão de trabalho, pedido de aprovação e aviso de limite entram suaves. O início (rosto e mapa da memória) some com fade quando a primeira mensagem sai, e o rosto cresce no topo (`ChatTop`). Botão de descer aparece com fade e mostra "N novas" quando chegam respostas enquanto a pessoa lê acima. Toque leve ao enviar e ao responder uma aprovação.
+- Barra de baixo: a pílula da aba desliza com mola entre as abas; abas afundam ao toque; toque leve ao trocar. `ScreenFade` entra do lado da aba escolhida (esquerda ou direita) com a curva padrão do Android.
+- Desempenho do início: o mapa da memória em volta do Chefe só é lido e montado depois que a tela termina de chegar (`InteractionManager`) e aparece com fade.
+- A janela do PC não mudou (as animações novas ficam fora do desktop, exceto o fade do início).
+- Testes: `tests/mobile-render.test.mjs` com 2 novos (dias na conversa; Motion) e o teste da barra ajustado. Suíte: 608, 552 passam, 15 falham, as mesmas do HEAD anterior (desktop, navegador, relay, initiative, team-busy: ambiente), 41 pulados. Export web compila.
+- Não conferido em tela: nada foi visto rodando (sem emulador na nuvem). Conferir no celular junto com a etapa 4.

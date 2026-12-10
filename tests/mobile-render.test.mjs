@@ -45,7 +45,10 @@ async function loadMobile(file, extra = {}) {
   const deps = { react: React, 'react/jsx-runtime': require('react/jsx-runtime'),
     'react-native': { View: host('div'), Text: host('span'), Pressable, ScrollView: host('main'), TextInput: host('input'), Modal: host('dialog'), ActivityIndicator: host('progress'),
       BackHandler: { addEventListener: () => ({ remove() {} }) }, Linking: { openURL() {} }, Platform: { OS: 'android' }, useWindowDimensions: () => ({ width: 400, height: 800 }),
-      PanResponder: { create: config => { Object.assign(gestures, config); return { panHandlers: {} }; } } },
+      PanResponder: { create: config => { Object.assign(gestures, config); return { panHandlers: {} }; } },
+      // Motion (redesign, stage 5): values that never move, enough to draw the first frame.
+      Animated: { View: host('div'), Value: class { setValue() {} interpolate() { return 0; } }, timing: () => ({ start() {}, stop() {} }), spring: () => ({ start() {}, stop() {} }), createAnimatedComponent: component => component },
+      Easing: { bezier: () => x => x }, AccessibilityInfo: {}, Vibration: { vibrate() {} }, Keyboard: { addListener: () => ({ remove() {} }) } },
     'react-native-svg': { __esModule: true, default: host('svg'), G: host('g'), Circle: host('circle'), Path: host('path'), Text: host('text') },
     '../state/graph-layout': layout, '../state/svg-budget': budget, '../markdown': markdown, '../RichMessage': { Chart: () => null },
     './memory-look': { look: () => LOOK, botHues: bots => new Map(bots.map((bot, i) => [bot.id, '#hue' + i])), kindHues: () => ({ chefe: '#chefe', entrega: '#entrega', arquivo: '#arquivo' }), KIND_NAMES: { chefe: 'Chefe', entrega: 'Entregas', arquivo: 'Arquivo' } },
@@ -161,7 +164,10 @@ const THEMED = { '../theme': { themed: () => new Proxy({}, { get: () => ({}) }),
 
 // 05/12/2026 (redesign, stage 1): four places at the bottom: the Chefe's conversation, the day, the computer and the bot.
 test('phone tabs: Conversa, Hoje, Computador and Meu bot at the bottom, the current one selected', async () => {
-  const { exports, presses, render } = await loadMobile('components/PhoneTabs.js', THEMED);
+  const React = require('react'); const presses = {};
+  const PressScale = ({ accessibilityLabel, accessibilityRole, accessibilityState, onPress, children }) => { presses[accessibilityLabel] = onPress;
+    return React.createElement('button', { role: accessibilityRole, 'aria-label': accessibilityLabel, 'aria-selected': accessibilityState?.selected }, children); };
+  const { exports, render } = await loadMobile('components/PhoneTabs.js', { ...THEMED, './Motion': { PressScale, haptic() {}, reducedMotion: () => true } });
   const picked = [];
   const html = render(exports.PhoneTabs, { current: 'today', onPick: key => picked.push(key), dots: { today: true } });
   assert.deepEqual([...html.matchAll(/role="tab" aria-label="([^"]+)"/g)].map(match => match[1]), ['Conversa', 'Hoje', 'Computador', 'Meu bot']);
@@ -260,4 +266,31 @@ test('menu: each bot says if it waits for the person, works, stopped or finished
   assert.equal(exports.botStatus({ id: 'l', lastMessage: { role: 'user', status: 'error', limit: 'claude' } }, data).sub, 'pausado, o limite acabou');
   assert.equal(exports.botStatus({ id: 'd', unread: 2, lastMessage: { role: 'assistant', status: 'complete' } }, data).sub, 'terminou');
   assert.deepEqual(Object.keys(exports.botStatus({ id: 'q', lastMessage: null }, data)), []);
+});
+
+// 10/12/2026 (redesign, stage 5): the conversation reads as one long chat split by day, and what arrives slides in.
+test('conversation days: one line per day above its messages, none for a chat of only today', async () => {
+  const { exports } = await loadMobile('components/Motion.js', { '../desktop': { desktop: null } });
+  const now = new Date(2026, 11, 10, 15, 0).getTime();
+  const at = (day, hour) => new Date(2026, 11, day, hour, 0).toISOString();
+  assert.equal(exports.dayLabel(at(10, 9), now), 'Hoje');
+  assert.equal(exports.dayLabel(at(9, 23), now), 'Ontem');
+  assert.match(exports.dayLabel(at(7, 9), now), /^Segunda/);
+  assert.match(exports.dayLabel(at(1, 9), now), /^1 de dezembro/);
+  assert.match(exports.dayLabel(new Date(2025, 5, 3).toISOString(), now), /2025/);
+  // Newest first, as the inverted list draws them: the day line follows the oldest message of each day.
+  const rows = [{ id: 'c', createdAt: at(10, 14) }, { id: 'b', createdAt: at(10, 9) }, { id: 'a', createdAt: at(9, 20) }];
+  assert.deepEqual(Array.from(exports.withDays(rows, now), row => row.role === 'day' ? row.text : row.id), ['c', 'b', 'Hoje', 'a', 'Ontem']);
+  assert.deepEqual(Array.from(exports.withDays(rows.slice(0, 2), now), row => row.id), ['c', 'b'], 'only today: no line');
+  assert.equal(exports.withDays([], now).length, 0);
+  const keys = exports.withDays(rows, now).map(row => row.id); assert.equal(new Set(keys).size, keys.length, 'keys stay unique');
+});
+
+test('motion: a piece that was already there is drawn as is, and the haptic tap is quiet off Android', async () => {
+  const React = require('react');
+  const { exports, render } = await loadMobile('components/Motion.js', { '../desktop': { desktop: null } });
+  assert.equal(render(exports.Appear, { skip: true, children: React.createElement('p', null, 'oi') }), '<p>oi</p>');
+  assert.match(render(exports.Appear, { children: React.createElement('p', null, 'nova') }), /<div><p>nova<\/p><\/div>/);
+  assert.equal(render(exports.FadePresence, { show: false, children: 'x' }), '');
+  assert.doesNotThrow(() => exports.haptic());
 });

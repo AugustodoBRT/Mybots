@@ -32,7 +32,7 @@ const readWebFile = file => ({ id: `${Date.now()}-${Math.random().toString(36).s
 
 // When this visit began: the team's replies from before it are not news on the empty start.
 const visitStart = new Date().toISOString();
-export function ChatView({ memoryVersion, nav, connectionBusy, onMemory, onTeam, onTeamRoom, interactive = true, savedFiles, drafts, draftKeys, onQueuePause, onSteer, onCancelTask, onPin, bot, data, error, onLogs, draft, setDraft, sending, saving, mode, onBack, onSend, onRetry, onSettings, onConnection, onDelete, onCancel, onProfile, onRespond, approvalBusy, onActivity, onReserve, onBrowserControl, browserCall, onPhoneStop, onPhoneControl, onFile, fileBusy, incoming, onIncoming, passwordAsk, onPasswordAnswer, more, onEarlier }) {
+export function ChatView({ onNewRoutine, memoryVersion, nav, connectionBusy, onMemory, onTeam, onTeamRoom, interactive = true, savedFiles, drafts, draftKeys, onQueuePause, onSteer, onCancelTask, onPin, bot, data, error, onLogs, draft, setDraft, sending, saving, mode, onBack, onSend, onRetry, onSettings, onConnection, onDelete, onCancel, onProfile, onRespond, approvalBusy, onActivity, onReserve, onBrowserControl, browserCall, onPhoneStop, onPhoneControl, onFile, fileBusy, incoming, onIncoming, passwordAsk, onPasswordAnswer, more, onEarlier }) {
   const retryMessage = useLiveCallback(onRetry);
   const [draftTime] = useState(() => new Date().toISOString());
   const [held, setHeld] = useState(null);
@@ -104,7 +104,7 @@ export function ChatView({ memoryVersion, nav, connectionBusy, onMemory, onTeam,
   // The supervisor queues what is written while the bot works (phone, computer window and iPhone web app alike); only the old
   // token-based computer mode answers one message at a time.
   const typing = mode === 'phone' ? sending || saving : busy;
-  const canSend = !typing && (draft.trim() || files.length) && selection?.model;
+  const canSend = !typing && (draft.trim() || files.length) && (selection?.model || (bot.isChief && mode === 'phone' && !files.length));
   const addWebFiles = async list => {
     setComposerError('');
     try {
@@ -165,7 +165,7 @@ export function ChatView({ memoryVersion, nav, connectionBusy, onMemory, onTeam,
   const prefill = text => setDraft(old => old.trim() ? old : text);
   const attachGrid = [{ key: 'file', label: 'Arquivo', icon: 'file', onPress: desktop || pwa ? pickWebFile : attach, disabled: typing || files.length >= MAX_FILES },
     ...(computer ? [{ key: 'pc', label: 'Do PC', icon: 'laptop', onPress: () => prefill('Me mande do computador o arquivo ') }] : [])];
-  const attachList = [...memoryItems, { key: 'routine', label: 'Criar rotina', sub: 'Repetir um pedido', icon: 'bolt', onPress: () => prefill('Crie uma rotina: ') },
+  const attachList = [...memoryItems, { key: 'routine', label: 'Criar rotina', sub: 'Agendar uma tarefa ou um lembrete', icon: 'bolt', onPress: () => { if (!bot.isChief && onNewRoutine) onNewRoutine(); else { prefill('Crie uma rotina: '); input.current?.focus?.(); } } },
     { key: 'commands', label: 'Comandos', sub: 'Atalhos com /, como /nova', icon: 'term', onPress: () => prefill('/') },
     ...(bot.isChief ? [{ key: 'team', label: 'Chamar outro bot', sub: 'Para ajudar nesta conversa', icon: 'users', onPress: () => prefill('Chame outro bot da equipe para ') }] : [])];
   const hue = HUE_OF(bot);

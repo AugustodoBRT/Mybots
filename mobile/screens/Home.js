@@ -5,7 +5,7 @@ import { offline, Avatar, IconButton, greeting, Notice, UpdateCard, ApprovalCard
 import { DecisionCard } from '../components/Message';
 import { Drawer } from '../components/Drawer';
 import { CommandBar } from '../components/CommandBar';
-import { RoutinesSheet, NegotiationsSheet } from '../components/Lists';
+import { NegotiationsSheet } from '../components/Lists';
 import { View, ScrollView, Text, Pressable } from 'react-native';
 import { styles, TOP } from '../styles';
 import { desktop } from '../desktop';
@@ -90,7 +90,7 @@ function RoomRow({ room, bots, data, onPress }) {
   </Pressable>;
 }
 
-function HomeView({ tabs = false, onWeekly, onCanvas, onMemory, team, onHome, onCreateChief, data, error, onRetry, onLogs, onCreate, onOpen, onConnection, mode, onProfile, onMaintenance, onWallet, onActivity, onRespond, approvalBusy, update, onUpdate, onUpdateDismiss, onRoom, onNewRoom, onSearch, remote = false }) {
+function HomeView({ tabs = false, onRoutines, onWeekly, onCanvas, onMemory, team, onHome, onCreateChief, data, error, onRetry, onLogs, onCreate, onOpen, onConnection, mode, onProfile, onMaintenance, onWallet, onActivity, onRespond, approvalBusy, update, onUpdate, onUpdateDismiss, onRoom, onNewRoom, onSearch, remote = false }) {
   const [weekly, setWeekly] = useState({ state: 'idle', error: '' }); const [hidden, setHidden] = useState({});
   const hide = key => setHidden(value => ({ ...value, [key]: true }));
   const activateWeekly = async () => {
@@ -98,7 +98,7 @@ function HomeView({ tabs = false, onWeekly, onCanvas, onMemory, team, onHome, on
     setWeekly({ state: 'busy', error: '' });
     try { await onWeekly(); setWeekly({ state: 'done', error: '' }); } catch (error) { setWeekly({ state: 'idle', error: error?.message || 'Não consegui ativar o resumo semanal.' }); }
   };
-  const [menu, setMenu] = useState(false); const [routinesOpen, setRoutinesOpen] = useState(false); const [negotiationsOpen, setNegotiationsOpen] = useState(false);
+  const [menu, setMenu] = useState(false); const [negotiationsOpen, setNegotiationsOpen] = useState(false);
   const bots = [...(data?.bots || [])].filter(bot => !bot.isChief).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   // The Chefe stays pinned at the top of the list, like on the computer; its conversation opens on a tap.
   const chief = (data?.bots || []).find(bot => bot.isChief && !bot.deletedAt);
@@ -117,8 +117,8 @@ function HomeView({ tabs = false, onWeekly, onCanvas, onMemory, team, onHome, on
     ...(onCanvas && !tabs ? [{ key: 'canvas', label: 'Canvas', icon: 'canvas', onPress: onCanvas }] : []),
     ...(phone ? [{ key: 'activity', label: 'Atividade', icon: 'activity', dot: waiting > 0, onPress: onActivity }] : [{ key: 'activity', label: 'Conexão', icon: 'activity', onPress: onConnection }]),
     ...(onWallet ? [{ key: 'wallet', label: 'Carteira', icon: 'wallet', onPress: onWallet }] : []),
-    ...(phone ? [{ key: 'routines', label: 'Rotinas', icon: 'bolt', count: routines || null, onPress: () => setRoutinesOpen(true) },
-      { key: 'negotiations', label: 'Negociações', icon: 'hand', count: open.length || null, dot: open.some(item => item.status === 'awaiting_you'), onPress: () => setNegotiationsOpen(true) }] : []),
+    ...(phone && onRoutines ? [{ key: 'routines', label: 'Rotinas', icon: 'bolt', count: routines || null, onPress: onRoutines }] : []),
+    ...(phone ? [{ key: 'negotiations', label: 'Negociações', icon: 'hand', count: open.length || null, dot: open.some(item => item.status === 'awaiting_you'), onPress: () => setNegotiationsOpen(true) }] : []),
     ...(tabs ? [] : [{ key: 'rule', rule: true }, { key: 'settings', label: 'Ajustes', icon: 'settings', onPress: onMaintenance }])
   ];
   return <View style={{ flex: 1 }}>
@@ -182,7 +182,6 @@ function HomeView({ tabs = false, onWeekly, onCanvas, onMemory, team, onHome, on
     </ScrollView>
     {phone && onSearch ? <CommandBar onPress={onSearch} /> : null}
     <Drawer visible={menu} onClose={() => setMenu(false)} items={menuItems} footer={phone && !remote ? 'Bots, conversas e arquivos ficam neste celular.' : 'Bots e conversas ficam no computador.'} />
-    <RoutinesSheet visible={routinesOpen} routines={data?.routines || []} bots={data?.bots || []} onClose={() => setRoutinesOpen(false)} onOpen={onProfile} />
     <NegotiationsSheet visible={negotiationsOpen} negotiations={data?.negotiations || []} bots={data?.bots || []} onClose={() => setNegotiationsOpen(false)} onOpen={onProfile} />
   </View>;
 }

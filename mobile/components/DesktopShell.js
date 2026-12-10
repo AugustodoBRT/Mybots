@@ -5,7 +5,7 @@ import { selectHome } from '../state/store';
 import { C, Icon, F, themed } from '../theme';
 import { desktopBus, native } from '../desktop';
 import { Avatar, RoomFaces, IconButton, Notice, ApprovalCard, DesktopPair, greeting, botLine, latestOf, latestInRoom, plain, shortTime, offline } from './shared';
-import { RoutinesSheet, NegotiationsSheet } from './Lists';
+import { NegotiationsSheet } from './Lists';
 import { DesktopReveal, DesktopAreaFade } from './DesktopReveal';
 import { UsageRings } from './UsageRings';
 import { DesktopUpdate } from './DesktopUpdate';
@@ -279,8 +279,7 @@ export function DesktopShell({ team, onTeam, onCreateChief, data: fallback, erro
         </View>
       </View>
     </View>
-    {page ? <View style={{ flex: 1, minWidth: 0 }}><View style={[s.tabs, { justifyContent: 'flex-end', height: 36 }]}><DesktopUpdate inline /><UsageRings data={data} /></View><View style={[s.panel, { marginTop: 0 }]}><DesktopAreaFade areaKey={page}>{page === 'routines' ? <RoutinesSheet inline routines={data.routines || []} bots={data.bots || []} onOpen={(target, tab) => onProfile(target, tab)} />
-      : page === 'negotiations' ? <NegotiationsSheet inline negotiations={data.negotiations || []} bots={data.bots || []} onOpen={(target, tab) => onProfile(target, tab)} /> : pages[page] || null}</DesktopAreaFade></View></View> : <>
+    {page ? <View style={{ flex: 1, minWidth: 0 }}><View style={[s.tabs, { justifyContent: 'flex-end', height: 36 }]}><DesktopUpdate inline /><UsageRings data={data} /></View><View style={[s.panel, { marginTop: 0 }]}><DesktopAreaFade areaKey={page}>{page === 'negotiations' ? <NegotiationsSheet inline negotiations={data.negotiations || []} bots={data.bots || []} onOpen={(target, tab) => onProfile(target, tab)} /> : pages[page] || null}</DesktopAreaFade></View></View> : <>
     <View style={[s.list, { display: fileOpen && width < 760 ? 'none' : 'flex', width: effectiveListWidth }]}>
       {compact ? <View style={{ alignItems: 'center', paddingVertical: 12 }}><IconButton icon="plus" label="Novo bot" onPress={onCreate} size={38} tint={C.accent} /></View> : <>
         <View style={s.listHead}><Text style={s.listTitle}>Conversas</Text><View style={{ flexDirection: 'row', gap: 6 }}><IconButton icon="plus" label="Novo bot (Ctrl+N)" onPress={onCreate} size={34} tint={C.accent} /></View></View>

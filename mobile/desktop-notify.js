@@ -8,12 +8,13 @@ export function notifyReply(payload, { snapshot, openKey, open }) {
   if (!desktop || typeof Notification === 'undefined') return;
   const message = payload?.message;
   if (!message || message.role !== 'assistant' || message.status !== 'complete' || message.progress || !String(message.text || '').trim()) return;
+  if (message.routineProposal || (message.routineDelivery && payload.routineNotify !== true)) return;
   const roomId = payload.roomId || null, botId = message.botId || payload.botId;
   const key = roomId || botId;
   // The answer to a direct message from the Chefe is for the Chefe, not for the person.
   const data = snapshot?.data;
   const chief = data?.bots?.find(bot => bot.isChief);
-  if (!roomId && chief && botId !== chief.id && message.replyTo) return;
+  if (!roomId && chief && botId !== chief.id && message.replyTo && !message.routineDelivery) return;
   if (globalThis.document?.hasFocus?.() && openKey === key) return;
   const bot = data?.bots?.find(item => item.id === botId), room = roomId ? data?.rooms?.find(item => item.id === roomId) : null;
   // One notice at a time per conversation: a bot that writes several messages in a row does not pile them up.

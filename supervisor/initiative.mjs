@@ -261,7 +261,7 @@ export class Initiative {
     this.saveLocal(state);
     if (task?.state === 'done' && !said) { this.db.record(kind === 'diary' ? 'initiative_diary' : 'initiative_silent', kind === 'diary' ? 'Diário do dia escrito.' : `${TITLES[kind]}: nada que valesse um aviso.`, task.bot_id, taskId); this.changed('activity.new'); return; }
     if (!said || !chief) return;
-    try { await this.notify({ title: clip(`${chief.name} · ${TITLES[kind]}`, 80), body: clip(said, 500) }, { id: 'mybots-initiative-' + kind, botId: chief.id }); }
+    try { await this.notify({ title: clip(`${chief.name} · ${TITLES[kind]}`, 80), body: clip(said, 500) }, { id: 'mybots-initiative-' + kind, botId: chief.id, ...(kind === 'morning' ? { ignoreQuiet: true } : {}) }); }
     catch (error) { this.db.record('initiative_notify_failed', error.message, chief.id, taskId); }
   }
 }

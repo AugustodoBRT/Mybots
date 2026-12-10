@@ -465,7 +465,7 @@ export class Tools {
       } else if (DEVICE_CALLS[tool]) {
         if (!this.device) throw new Error('As capacidades do celular não estão disponíveis.');
         result = await this.device[DEVICE_CALLS[tool]](args);
-      } else result = await this.notify(args, { id: 'mybots-' + run.taskId, botId: run.botId, botName: bot.name });
+      } else result = await this.notify(args, { id: 'mybots-' + run.taskId, botId: run.botId, botName: bot.name, source: 'notify_user' });
       this.db.record('tool_done', label + ': concluído.', run.botId, run.taskId); this.changed('activity.new'); return result;
     } catch (error) {
       this.db.record('tool_denied', label + ': não executado.', run.botId, run.taskId); this.changed('activity.new'); throw error;
@@ -1040,7 +1040,7 @@ export class Tools {
     return { done: true, ...result };
   }
   ask(run, tool, args, hash, app = null, always = null) {
-    const id = randomUUID(); const text = approvalText(tool, args, app); const body = JSON.stringify({ botId: run.botId, tool, args, ...text, canAlways: Boolean(always), createdAt: now(), expiresAt: new Date(Date.now() + this.approvalMs).toISOString() });
+    const id = randomUUID(); const text = approvalText(tool, args, app); const expiresAt = new Date(Date.now() + this.approvalMs).toISOString(); const body = JSON.stringify({ botId: run.botId, tool, args, ...text, canAlways: Boolean(always), createdAt: now(), expiresAt });
     return new Promise(resolve => {
       const timer = setTimeout(() => { this.db.run("UPDATE approvals SET state='expired' WHERE id=? AND state='pending'", id); finish(false); }, this.approvalMs);
       const finish = decision => {
@@ -1055,7 +1055,7 @@ export class Tools {
         this.db.record('approval_requested', 'Uma ferramenta precisa da sua aprovação.', run.botId, run.taskId);
       });
       this.changed('approval.request', { approvalId: id });
-      if (noticeable(tool, text.summary, args)) this.approvalNotice?.show({ approvalId: id, actionHash: hash, botId: run.botId, title: text.title, summary: text.summary || '' });
+      if (noticeable(tool, text.summary, args)) this.approvalNotice?.show({ approvalId: id, actionHash: hash, botId: run.botId, title: text.title, summary: text.summary || '', expiresAt, canAlways: Boolean(always) });
     });
   }
   /** The files a turn sent, handed to its reply once (and forgotten). */

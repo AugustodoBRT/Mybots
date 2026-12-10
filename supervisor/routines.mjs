@@ -262,7 +262,7 @@ export class Routines {
     if (task.state === 'done' && this.all().some(item => item.pending && item.trigger.type === 'after')) setTimeout(() => this.tick(), 0);
     // A failed run is told to the person (the Chefe sees it in team_status and team_routines); a cancel by the person is not news.
     if (task.state !== 'done' && task.state !== 'cancelled') {
-      try { await this.notify({ title: clip(`Rotina falhou: ${routine.title}`, 80), body: clip(`${bot.name}: ${task.error || 'a execução não terminou.'}`, 500) }, { id: 'mybots-routine-' + routine.id, botId: bot.id }); }
+      try { await this.notify({ title: clip(`Rotina falhou: ${routine.title}`, 80), body: clip(`${bot.name}: ${task.error || 'a execução não terminou.'}`, 500) }, { id: 'mybots-routine-' + routine.id, botId: bot.id, kind: 'routine_failed' }); }
       catch (error) { this.db.record('routine_notify_failed', error.message, bot.id, taskId); }
     }
     // The owner's own phone is the only destination, so this notice does not go through tool approval.

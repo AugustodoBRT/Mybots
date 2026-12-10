@@ -91,7 +91,7 @@ const addUsage = (app, botId, daysAgo, input, cached, output, model = 'gpt-6.1-s
   // One button reopens the bot's panel; its tabs show what he did, what waits for the person and who he is; Esc closes it.
   const openPanel = async () => { if (!await page.getByLabel('Recolher painel do bot').count()) await page.getByLabel('Painel do bot').first().click(); await page.getByLabel('Recolher painel do bot').waitFor(); };
   await openPanel();
-  await page.getByRole('tab', { name: 'Identidade', exact: true }).click(); await seen('O que ele faz'); await seen('O seu jeito');
+  await page.getByRole('tab', { name: 'Identidade', exact: true }).click(); await seen('O que ele faz'); await seen('Jeito e limites');
   await page.getByRole('tab', { name: 'Aprovações', exact: true }).click();
   await page.getByRole('tab', { name: 'Atividade', exact: true }).click();
   await page.getByLabel('Abrir navegador do bot').click(); await seen(/Abrindo o navegador|computador está desconectado/);

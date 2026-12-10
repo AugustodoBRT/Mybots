@@ -2,6 +2,14 @@
 // ainda não viu. A primeira entrada precisa ser a versão do app (versionName): um teste confere a cada entrega.
 // kind: 'novo' (algo que não existia), 'melhoria' (algo que ficou melhor) ou 'correcao' (algo que estava errado).
 export const CHANGELOG = [
+  { version: '0.94.43', date: '2026-12-10', items: [
+    ['novo', 'Metas: crie uma meta por área (saúde, finanças, carreira…) e acompanhe o que aconteceu, o próximo passo e a próxima data. O Chefe atualiza a situação quando encontra novidade na ronda ou no diário.'],
+    ['novo', 'Ideias: sugestões feitas a partir do que o app já sabe (prazos perto, uma rotina que ajudaria, uma conta sem uso) e um catálogo do que os bots sabem fazer. Tocar numa ideia deixa o pedido escrito na conversa do Chefe para você revisar e enviar.'],
+    ['novo', 'Biblioteca: arquivos, imagens, entregas, canvas e notas num lugar só, junto com o que o Chefe guarda sobre você (o seu jeito, os diários e o que ele vigia).'],
+    ['melhoria', 'Ajustes organizados por assunto, com busca: Iniciativa e avisos, Geral, IAs e contas, Conectores, Navegador, Dispositivos, Permissões, Senhas, Aparência e Dados.'],
+    ['melhoria', 'No computador, a janela ganhou o visual do celular e o bichinho: uma barra de ícones à esquerda com todas as áreas e, ao lado da conversa, o painel do bot com o que ele está fazendo, a atividade, as aprovações e quem ele é.'],
+    ['melhoria', 'No computador, trocar de área é mais suave, a janela não pula ao mudar de tamanho e as páginas largas ficam numa coluna confortável de ler.']
+  ] },
   { version: '0.94.42', date: '2026-12-10', items: [
     ['melhoria', 'A conversa ficou mais fluida: as mensagens novas entram deslizando, a tela de início some suavemente quando você manda a primeira mensagem e o rosto do bot cresce no topo em vez de aparecer de repente.'],
     ['melhoria', 'A barra de baixo desliza de uma aba para a outra, e a tela nova entra do lado certo. Os botões afundam um pouco ao toque e o celular dá um toque leve ao enviar e ao trocar de aba.'],

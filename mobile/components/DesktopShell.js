@@ -18,10 +18,10 @@ import { browserMode, ownAccountBrowser } from '../local';
 const s = themed(() => ({
   desk: { flex: 1, flexDirection: 'row', backgroundColor: C.chrome || C.bg2 },
   panel: { flex: 1, minWidth: 0, marginRight: 8, marginBottom: 8, borderRadius: 22, backgroundColor: C.bg, overflow: 'hidden' },
-  rail: { width: 68, alignItems: 'center', paddingVertical: 10, gap: 2 },
+  rail: { width: 72, alignItems: 'center', paddingVertical: 10, gap: 2 },
   railRule: { width: 28, height: 1, backgroundColor: C.line, marginVertical: 5 },
-  railItem: { width: 58, minHeight: 42, paddingVertical: 5, borderRadius: 14, alignItems: 'center', justifyContent: 'center', gap: 2 },
-  railText: { color: C.muted, fontFamily: F.m, fontSize: 9.5, letterSpacing: -0.1 },
+  railItem: { width: 64, minHeight: 42, paddingVertical: 5, paddingHorizontal: 2, borderRadius: 14, alignItems: 'center', justifyContent: 'center', gap: 2 },
+  railText: { color: C.muted, fontFamily: F.m, fontSize: 9, letterSpacing: -0.2 },
   railOn: { backgroundColor: C.surface2 }, railHover: { backgroundColor: C.surface },
   dot: { position: 'absolute', top: 5, right: 14, width: 8, height: 8, borderRadius: 4, backgroundColor: C.accent, borderWidth: 2, borderColor: C.chrome || C.bg },
   kbd: { minWidth: 20, height: 20, paddingHorizontal: 5, borderRadius: 7, backgroundColor: C.surface2, alignItems: 'center', justifyContent: 'center' },

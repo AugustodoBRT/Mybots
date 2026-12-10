@@ -62,7 +62,7 @@ const phoneLook = () => ({
   rowIcon: { borderRadius: 13, backgroundColor: C.surface2 },
   option: { ...NO_LINE, backgroundColor: C.surface, borderRadius: 22 },
   optionChosen: { ...NO_LINE, backgroundColor: C.accent + '1F' },
-  formInput: { ...NO_LINE, backgroundColor: C.surface, borderRadius: 18 },
+  formInput: { ...NO_LINE, backgroundColor: C.surface2, borderRadius: 18 },
   closeSheet: { ...NO_LINE, borderRadius: 24, backgroundColor: C.surface2 },
   closeSheetText: { color: C.text },
   fileNote: { borderRadius: 18 },
@@ -393,7 +393,7 @@ export const styles = themed(() => withPhone({
     primaryButton: { minHeight: 44, flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 18, borderRadius: 22, backgroundColor: C.accent, marginTop: 10 },
     primaryButtonText: { color: C.accentInk, fontFamily: F.b, fontSize: 14 },
     compactButton: { minHeight: 38, borderRadius: 19, marginTop: 0, paddingHorizontal: 14 }, compactButtonText: { fontSize: 13.5 },
-    formInput: { minHeight: 44, color: C.text, fontFamily: F.m, fontSize: 14, paddingHorizontal: 14, borderRadius: 18, backgroundColor: C.surface, marginTop: 8 },
+    formInput: { minHeight: 44, color: C.text, fontFamily: F.m, fontSize: 14, paddingHorizontal: 14, borderRadius: 18, backgroundColor: C.surface2, marginTop: 8 },
     modeOption: { padding: 16, borderRadius: 22, backgroundColor: C.surface, marginBottom: 10 }
   } : {})
 }, phoneLook()));

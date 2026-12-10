@@ -76,7 +76,7 @@ test('the sync round also meets the two vaults, and a phone app that is closed i
   phoneVault.save({ site: 'sig.cefetmg.br', username: 'ana', password: 'do-celular' });
   local.save({ site: 'do-pc.com', username: 'bob', password: 'do-pc' });
   let open = true; const logged = [];
-  const side = (name, handlers) => ({ online: () => true, async call(method, params) { if (method === 'sync.status') return { device: name, schema: 1, counter: 0 }; if (method === 'sync.changes') return { changes: [], next: 0, more: false }; if (method === 'sync.mark' || method === 'sync.apply' || method === 'sync.have') return {}; if (handlers[method]) return handlers[method](params); throw new Error('método ' + method); } });
+  const side = (name, handlers) => ({ online: () => true, async call(method, params) { if (method === 'sync.status') return { device: name, schema: 1, counter: 0 }; if (method === 'sync.changes') return { device: name, changes: [], next: 0, more: false }; if (method === 'sync.mark' || method === 'sync.apply' || method === 'sync.have') return {}; if (handlers[method]) return handlers[method](params); throw new Error('método ' + method); } });
   const phone = side('phone', { 'passwords.sync': params => { if (!open) throw new Error('O app do celular não está aberto agora.'); return phoneVault.merge(params); } });
   const pc = side('local', { 'passwords.export': () => local.export(), 'passwords.merge': params => local.merge(params) });
   const sync = createSync({ directory: await made(t), phone, local: pc, log: line => logged.push(line), intervalMs: 3600000 });

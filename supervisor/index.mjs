@@ -7,7 +7,7 @@ import { join, resolve } from 'node:path';
 import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
-import { Database, SCHEMA, now, uuid } from './database.mjs';
+import { Database, SCHEMA, now, uuid, validReset } from './database.mjs';
 import { Queue } from './queue.mjs';
 import { Tools, notifyUser } from './tools.mjs';
 import { processIdentity } from './process.mjs';
@@ -55,6 +55,20 @@ import { create as createFile } from './creator.mjs';
 const SEQUENCED = new Set(['message.added', 'message.updated', 'task.progress', 'task.settled', 'bot.updated', 'chat.reset']);
 const equal = (a, b) => typeof a === 'string' && typeof b === 'string' && Buffer.byteLength(a) === Buffer.byteLength(b) && timingSafeEqual(Buffer.from(a), Buffer.from(b));
 const LOCK_FRESH_MS = 10000;
+const RESET_FOLDERS = ['attachments', 'workspaces', 'skills'];
+function finishResetFiles(db) {
+  const pending = db.get("SELECT value FROM metadata WHERE key='app.reset.files'")?.value;
+  if (!pending) return true;
+  const files = JSON.parse(pending);
+  let complete = true;
+  for (const folder of RESET_FOLDERS) for (const name of files[folder] || []) {
+    if (name !== '.' && name !== '..' && !/[/\\]/.test(name)) {
+      try { rmSync(join(db.directory, folder, name), { recursive: true, force: true }); } catch { complete = false; }
+    }
+  }
+  if (complete) db.run("DELETE FROM metadata WHERE key='app.reset.files'");
+  return complete;
+}
 export async function createSupervisor({ directory = join(homedir(), '.mybots'), port = 3219, release = 'development', importFile,
   codex = new Codex(), claude = process.env.CLAUDE_BIN ? new Claude(process.env.CLAUDE_BIN) : null, agy = process.env.AGY_BIN ? new Agy(process.env.AGY_BIN) : null, opencode = process.env.OPENCODE_BIN ? new Opencode(process.env.OPENCODE_BIN) : null, execute, heartbeatMs = 60000, stateWaitMs = 1000, kind = process.env.MYBOTS_DEVICE_KIND === 'computer' ? 'computer' : 'phone', notify, approvalMs, bundle: bundleOption, imapOptions, emailPollMs, device: deviceOption, routineTickMs, clock, appFetch, pruneMs = 6 * 3600000, aiUpdateMs = 6 * 3600000 } = {}) {
   process.umask(0o077);
@@ -84,6 +98,7 @@ export async function createSupervisor({ directory = join(homedir(), '.mybots'),
     const token = readFileSync(tokenFile, 'utf8').trim();
     if (!/^[0-9a-f]{64}$/.test(token)) throw new Error('O token local está inválido. Seus dados foram preservados.');
     db = new Database(directory);
+    finishResetFiles(db);
     if (importFile && !db.get("SELECT value FROM metadata WHERE key='legacy_imported'")) db.importLegacy(JSON.parse(readFileSync(importFile, 'utf8')));
     let tools;
     // When the base instructions every bot gets change (PROMPT_VERSION), open conversations start a new IA session once:
@@ -98,6 +113,7 @@ export async function createSupervisor({ directory = join(homedir(), '.mybots'),
     queue.recover();
     const instanceId = randomUUID();
     let models = [], modelsError = '', checking, lastCheck = 0, closed = false, accountConnectors = null, aiLocal = {};
+    let resetPending = null;
     const connections = { codex: { available: false, loggedIn: false, message: 'Verificando o Codex…' }, ...(claude ? { claude: { available: false, loggedIn: false, message: 'Verificando o Claude…' } } : {}), ...(agy ? { agy: { available: false, loggedIn: false, message: 'Verificando o Antigravity…' } } : {}), ...(opencode ? { opencode: { available: false, loggedIn: false, message: 'Verificando o opencode…' } } : {}) };
     // The app keeps one summary line; per-provider details are in `connections`.
     const summary = () => {
@@ -289,7 +305,7 @@ export async function createSupervisor({ directory = join(homedir(), '.mybots'),
     routines = new Routines(db, { queue, ready, notify: tools.notify, changed: broadcast, tickMs: routineTickMs, clock, owns }); tools.routines = routines; routines.rooms = rooms;
     // The Chefe speaks first (initiative.mjs): morning summary, rounds and what it watches, looked at with the routines' clock.
     initiative = new Initiative(db, { routines, queue, notify: tools.notify, changed: broadcast, ...(clock ? { clock: () => Number(clock()) } : {}) }); tools.initiative = initiative;
-    { const routineTick = routines.tick.bind(routines); routines.tick = () => { routineTick(); try { initiative.tick(); } catch (error) { db.record('initiative_failed', String(error.message).slice(0, 200)); } }; }
+    { const routineTick = routines.tick.bind(routines); routines.tick = () => { if (resetPending) return; routineTick(); try { initiative.tick(); } catch (error) { db.record('initiative_failed', String(error.message).slice(0, 200)); } }; }
     // Tables every bot shares, and the person's decisions: the answer goes back to the bot as a message of the person.
     tools.tables = new Tables(db, { changed: () => broadcast('activity.new') });
     // The team's canvas (it replaces the 3D office): the app reloads it on canvas.changed.
@@ -319,14 +335,24 @@ export async function createSupervisor({ directory = join(homedir(), '.mybots'),
     tools.decisions = decisions; decisionTimer = setInterval(() => { try { decisions.tick(); } catch {} }, 60000); decisionTimer.unref?.();
     // Skills run here without the IA; their result goes to the bot's chat (table, plus a spreadsheet) and a notice.
     const skills = new Skills(db, { directory, changed: broadcast }); tools.skills = skills;
-    const runSkill = async ({ id: routineId, title, skill, input = {}, notify: notice = true }, bot, manual = false) => {
+    const skillRuns = new Set();
+    const runSkill = async (routine, bot, manual) => {
+      if (resetPending) throw new Error('O MyBots está sendo resetado.');
+      const controller = new AbortController();
+      const work = performSkill(routine, bot, manual, controller.signal);
+      const run = { controller, work };
+      skillRuns.add(run);
+      try { return await work; } finally { skillRuns.delete(run); }
+    };
+    const performSkill = async ({ id: routineId, title, skill, input = {}, notify: notice = true }, bot, manual, signal) => {
       let reply, summary, failure = null;
       try {
-        const { result } = await skills.run(skill, input); const shown = describeResult(title, result); summary = shown.summary;
+        const { result } = await skills.run(skill, input, { signal }); const shown = describeResult(title, result); summary = shown.summary;
         let files = [];
         if (shown.count) try { files = [attachments.store(bot.id, await createFile({ name: `${title} ${new Date().toISOString().slice(0, 10)}`, format: 'xlsx', content: shown.table }, {}))]; } catch {}
         reply = { text: shown.text, status: 'complete', ...(files.length ? { attachments: files } : {}) };
       } catch (error) { failure = error; summary = error.message; reply = { text: '', status: 'error', error: error.message }; }
+      signal.throwIfAborted();
       const stamp = now(); const current = db.requireBot(bot.id);
       db.transaction(() => {
         db.appendMessage(bot.id, { id: randomUUID(), role: 'user', text: `Rodar a habilidade “${title}”`, status: 'complete', origin: 'routine', ...(routineId ? { routineId } : {}), routineTitle: manual ? `${title} · agora` : title, createdAt: stamp });
@@ -350,6 +376,7 @@ export async function createSupervisor({ directory = join(homedir(), '.mybots'),
     let beats = 0;
     const format = value => new Intl.DateTimeFormat('pt-BR', { timeZone: routines.timeZone(), dateStyle: 'short', timeStyle: 'short' }).format(value);
     const heartbeat = () => {
+      if (!resetPending) finishResetFiles(db);
       const previous = db.get('SELECT instance_id,created_at FROM heartbeats ORDER BY id DESC LIMIT 1');
       const gap = previous ? Date.now() - Date.parse(previous.created_at) : 0;
       if (gap > 90000) {
@@ -479,7 +506,7 @@ export async function createSupervisor({ directory = join(homedir(), '.mybots'),
     };
     const state = () => {
       const all = db.bots(); const live = all.filter(bot => !bot.deletedAt); const kept = new Set(live.map(bot => bot.id));
-      return { schema: 1, mode: 'phone', supervisorMigrated: true, seq, usage: db.usage(), person: db.person(),
+      return { schema: 1, mode: 'phone', supervisorMigrated: true, seq, reset: db.resetGeneration(), usage: db.usage(), person: db.person(),
         rooms: rooms.list().map(roomSummary),
         googleAccounts: db.googleAccounts(), presence: Object.fromEntries(live.map(bot => [bot.id, nodes.presence(bot)])), nodes: nodes.status(), aiAccounts: aiAccountsView(),
         accountServers: knownServers() || [], bots: live.map(botSummary), deletedBots: all.filter(bot => bot.deletedAt),
@@ -529,9 +556,45 @@ export async function createSupervisor({ directory = join(homedir(), '.mybots'),
       }
       broadcast('activity.new'); return { control: who, continued: Boolean(help) };
     };
+    const resetApp = async generation => {
+      if (resetPending) throw new Error('O MyBots já está sendo resetado.');
+      if (!finishResetFiles(db)) throw new Error('Ainda há arquivos do reset anterior para limpar. Tente novamente.');
+      const backup = db.backup();
+      const reset = generation || db.nextReset();
+      const botIds = db.all('SELECT id FROM bots').map(row => row.id).filter(uuid);
+      queue.stopped = true;
+      resetPending = (async () => {
+        const calls = [...tools.runs.values()].map(run => run.chain);
+        for (const run of skillRuns) run.controller.abort(new Error('Habilidade interrompida pelo reset.'));
+        const skillsDone = [...skillRuns].map(run => run.work);
+        await Promise.all([queue.close(), phone.controller ? phone.stop() : null, jobs.procs.stopFor(botIds),
+          link.stopResetJobs(botIds), Promise.allSettled(calls.concat(skillsDone))]);
+        const files = {};
+        for (const folder of RESET_FOLDERS) {
+          try { files[folder] = readdirSync(join(directory, folder)); }
+          catch (error) { if (error.code !== 'ENOENT') throw error; }
+        }
+        db.resetApp(reset, files);
+        attachments.uploads.clear();
+        for (const { done } of outbox.values()) done();
+        phone.help.clear();
+        browser.close(); browser.pages.clear(); browser.help.clear(); browser.control.clear();
+        tools.team.made.clear(); tools.team.batches.clear(); tools.team.byTask.clear();
+        const filesClean = finishResetFiles(db);
+        const jobsClean = await jobs.procs.discard(botIds).then(() => true, () => false);
+        broadcast('app.reset', { reset, botIds });
+        return { reset, backup, cleanupPending: !filesClean || !jobsClean, paired: Boolean(peer()?.known || link.saved()), deviceKind: kind };
+      })();
+      try { return await resetPending; }
+      finally { resetPending = null; if (!closed) { queue.stopped = false; queue.schedule(); } }
+    };
     const rpc = async (method, params = {}, socket = null) => {
       if (!params || typeof params !== 'object' || Array.isArray(params)) throw new Error('Pedido inválido.');
+      if (resetPending && !['state.get', 'sync.status'].includes(method)) throw new Error('O MyBots está sendo resetado. Aguarde um instante.');
       switch (method) {
+        case 'app.reset':
+          if (params.confirmation !== 'RESETAR') throw new Error('Digite RESETAR para confirmar.');
+          return resetApp();
         case 'state.get': {
           // Local chats, settings and reconnection must not wait for a CLI's network/login check.
           // The check keeps running; connection.changed brings its result to the app when ready.
@@ -760,10 +823,16 @@ export async function createSupervisor({ directory = join(homedir(), '.mybots'),
           return browser.queue({ botId: null, op: 'passwordsSync', args: { entries: Array.isArray(params.entries) ? params.entries : [], gone: Array.isArray(params.gone) ? params.gone : [] } });
         }
         // The change log (see database.mjs): where this device's counter stands, and the changes after a given counter.
-        case 'sync.status': return { ...db.syncState(), schema: SCHEMA, kind, tables: Object.fromEntries(db.all('SELECT tbl, count(*) AS n FROM changes GROUP BY tbl').map(row => [row.tbl, row.n])) };
+        case 'sync.status': return { ...db.syncState(), schema: SCHEMA, reset: db.resetGeneration(), kind, tables: Object.fromEntries(db.all('SELECT tbl, count(*) AS n FROM changes GROUP BY tbl').map(row => [row.tbl, row.n])) };
         case 'sync.changes': return db.changesSince(params.after, params.limit, params.exclude);
         // Changes from the other device, applied (see Database.applyChanges); schedules of routines that just arrived are worked out here.
         case 'sync.apply': {
+          const reset = params.reset ?? '';
+          const ours = db.resetGeneration();
+          if (reset !== ours) {
+            if (socket || !validReset(reset) || reset < ours || !Array.isArray(params.changes) || params.changes.length) throw new Error('Os dados mudaram durante a sincronização. Tentando de novo.');
+            await resetApp(reset);
+          }
           const result = db.applyChanges(params.changes, { from: params.from, delivered: Number.isSafeInteger(params.delivered) ? params.delivered : 0 });
           for (const routine of routines.all()) if (routine.enabled && routine.trigger.type !== 'notification' && !routine.nextRunAt) db.run('UPDATE routines SET next_run_at=? WHERE id=?', routines.next(routine.trigger), routine.id);
           if (result.conflicts.length) broadcast('activity.new');
@@ -1197,6 +1266,7 @@ export async function createSupervisor({ directory = join(homedir(), '.mybots'),
     writeFileSync(join(directory, 'endpoint.json'), JSON.stringify({ port: actualPort, release, instanceId }), { mode: 0o600 });
     api = { db, queue, tools, routines, initiative, decisions: () => decisions, items, negotiations, nodes, link, token, port: actualPort, rpc, state, async close() {
       if (closed) return; closed = true;
+      if (resetPending) await resetPending.catch(() => {});
       clearInterval(timer); clearInterval(pingTimer); clearInterval(viewTimer); clearInterval(decisionTimer); clearInterval(itemTimer); clearInterval(pruneTimer); clearInterval(aiTimer); email.stop(); routines.stop(); link.close(); jobs?.close();
       for (const ws of [...sockets.clients, ...frameSockets.clients]) ws.terminate();
       // Open long-polls and keep-alive sockets would hold server.close() forever, and with it the lock.

@@ -27,7 +27,7 @@ function compile(file) {
 
 // Run the JSX with real kit components and native host substitutes. Keep state between
 // renders so the test can press a button and check what the screen then shows.
-function harness(file, look = 'dark', platform = 'android') {
+function harness(file, look = 'dark', platform = 'android', exportName) {
   const actions = {}, inputs = {}, state = [], effects = [];
   let slot, effectSlot, queued;
   const hooks = { ...React,
@@ -93,7 +93,8 @@ function harness(file, look = 'dark', platform = 'android') {
     return exports;
   };
   modules['./kit'] = modules['../components/kit'] = load('components/kit.js');
-  const screen = Object.values(load(file))[0];
+  const screens = load(file);
+  const screen = exportName ? screens[exportName] : Object.values(screens)[0];
   return {
     actions, inputs,
     async render(props) {
@@ -188,7 +189,7 @@ test('Biblioteca pagina e filtra arquivos guardados sem expor caminhos do disco'
 
 test('Ajustes renderiza busca, páginas e dados existentes em tema claro e escuro', async () => {
   for (const look of ['dark', 'light']) {
-    const ui = harness('components/Settings.js', look), calls = [];
+    const ui = harness('components/Settings.js', look, 'android', 'SettingsSheet'), calls = [];
     const a = { mode: 'phone', backupNames: [], call: async (...args) => calls.push(args), reload: async () => {} };
     const props = { visible: true, onClose() {}, a };
     assert.match(await ui.render(props), /Ajustes.*Buscar um ajuste.*Iniciativa e avisos.*Conectores.*Dispositivos.*Permissões.*Senhas e carteira.*Aparência.*Dados e backup/s);

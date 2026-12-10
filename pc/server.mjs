@@ -14,6 +14,7 @@ import { dataDirectory, panicEndpoint, hasIsolation, hasDesktopControl } from '.
 import { WebSocketServer, createWebSocketStream } from '../supervisor/node_modules/ws/wrapper.mjs';
 import { acceptApp } from './app-channel.mjs';
 import { runReply } from '../supervisor/queue.mjs';
+import { uuid } from '../supervisor/validation.mjs';
 import { accounts, DEFAULT_ACCOUNT } from '../lib/accounts.mjs';
 import { manageAccounts as manage } from '../supervisor/ai-accounts.mjs';
 import { Codex } from '../lib/codex.mjs';
@@ -400,7 +401,25 @@ export async function createNode({ directory = dataDirectory(), port = DEFAULT_P
         ready(phone); return;
       }
       if (message.type === 'rpc_reply') { (ws.phone.local ? localBridge : bridge).answer(message); return; }
-      if (message.type === 'event') { if (!ws.phone.local) ui.broadcast(message.event, message.data); if (worthSyncing(message.event)) sync?.kick(); return; }
+      if (message.type === 'app_reset_stop' && typeof message.rid === 'string' && Array.isArray(message.botIds)) {
+        await jobs.stopFor(message.botIds.filter(uuid));
+        send({ type: 'pc_result', rid: message.rid, result: { stopped: true } });
+        return;
+      }
+      if (message.type === 'event') {
+        if (message.event === 'app.reset' && Array.isArray(message.data?.botIds)) {
+          const ids = message.data.botIds.filter(uuid);
+          for (const id of ids) {
+            views.delete(id); assumed.delete(id); viewOptions.delete(id); browserModes.delete(id);
+            viewGovernor.next(id, { on: false });
+          }
+          jobs.discard(ids).catch(error => log(`Não consegui limpar os trabalhos do reset: ${error.message}`));
+          for (const id of ids) browser.discard?.(id)?.catch(error => log(`Não consegui limpar os downloads do reset: ${error.message}`));
+        }
+        if (!ws.phone.local && !(message.event === 'app.reset' && message.data?.replay)) ui.broadcast(message.event, message.data);
+        if (worthSyncing(message.event)) sync?.kick();
+        return;
+      }
       if (message.type === 'browser_view' && typeof message.botId === 'string') {
         ws.views ||= new Map();
         if (message.on && !ws.views.has(message.botId)) {

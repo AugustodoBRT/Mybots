@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { homedir } from 'node:os';
 import { chromeEndpoint, IMPORTED } from './browser-worker.mjs';
-import { mkdirSync, existsSync } from 'node:fs';
+import { mkdirSync, existsSync, rmSync } from 'node:fs';
 import { ACCOUNT_SLOT } from '../mobile/local.js';
 
 // "own" is the pre-v58 name of a bot's Chrome; those bots moved to the shared one.
@@ -76,6 +76,12 @@ export class PcBrowser {
     if (worker.multi) { worker.child.send({ botId, op: 'close' }, () => {}); worker.botIds.delete(botId); return; }
     this.workers.delete(key);
     killTree(worker.child.pid);
+  }
+  async discard(botId) {
+    if (this.running(botId)) await this.command(botId, 'close', {}).catch(() => this.stop(botId));
+    this.workers.get(this.key(botId))?.botIds.delete(botId);
+    this.modes.delete(botId);
+    rmSync(join(this.downloads, botId), { recursive: true, force: true });
   }
   close() {
     const closing = [...this.workers.values()].map(worker => new Promise(resolve => {

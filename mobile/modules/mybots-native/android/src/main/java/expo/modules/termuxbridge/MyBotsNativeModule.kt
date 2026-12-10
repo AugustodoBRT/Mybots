@@ -243,6 +243,15 @@ class MyBotsNativeModule : Module() {
       val context = appContext.currentActivity ?: appContext.reactContext ?: throw IllegalStateException("O MyBots não está pronto.")
       DeviceFiles.act(context, id, name, mime, action)
     }
+    AsyncFunction("resetBotCache") { generation: String, backend: String ->
+      val context = appContext.reactContext ?: throw IllegalStateException("O MyBots não está pronto.")
+      val resets = context.getSharedPreferences("mybots-resets", Context.MODE_PRIVATE)
+      if (resets.getString(backend, null) != generation) {
+        BotBrowser.closeBotTabs()
+        if (!File(context.cacheDir, "shared").deleteRecursively()) throw IllegalStateException("Alguns arquivos temporários ainda aguardam limpeza.")
+        resets.edit().putString(backend, generation).apply()
+      }
+    }
 
     AsyncFunction("readStore") {
       val context = appContext.reactContext ?: throw IllegalStateException("O MyBots não está pronto.")

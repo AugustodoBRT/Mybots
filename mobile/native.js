@@ -133,6 +133,7 @@ export const browserInfo = () => native.browserInfo();
 export const browserAction = (botId, action) => native.browserAction(botId, action);
 export const fileStage = (id, name, chunk, append) => native.fileStage(id, name, chunk, append);
 export const fileAction = (id, name, mime, action) => native.fileAction(id, name, mime, action);
+export const resetBotCache = async (generation, backend) => native?.resetBotCache?.(generation, backend);
 export const copyLogText = value => native?.copyText(value);
 // The phone's own MyBots inside the app: see EmbeddedRuntime.kt.
 export const embeddedSupported = () => { try { return Boolean(native?.embeddedSupported?.()); } catch { return false; } };

@@ -182,11 +182,11 @@ export function validateBackup(value) {
 export function conversationCache(previous, data, chats) {
   const recent = (item, kind) => {
     if (item.deletedAt) return { ...item, messages: [] };
-    const saved = previous?.[kind]?.find(old => old.id === item.id);
+    const saved = (previous?.reset || '') === (data.reset || '') ? previous?.[kind]?.find(old => old.id === item.id) : null;
     return { ...item, messages: (chats[item.id]?.messages || saved?.messages || []).slice(-40) };
   };
   // Where this phone's MyBots lives (the computer's or the phone's own) is the person's choice and must survive every save.
-  return { schema: 1, mode: 'phone', supervisorMigrated: true, ...(previous?.backend ? { backend: previous.backend } : {}),
+  return { schema: 1, mode: 'phone', supervisorMigrated: true, ...(previous?.backend ? { backend: previous.backend } : {}), ...(data.reset !== undefined ? { reset: data.reset } : {}),
     bots: [...(data.bots || []), ...(data.deletedBots || [])].map(bot => recent(bot, 'bots')),
     rooms: (data.rooms || []).filter(room => !room.deletedAt).map(room => recent(room, 'rooms')) };
 }

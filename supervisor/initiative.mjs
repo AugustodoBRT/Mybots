@@ -85,7 +85,7 @@ export class Initiative {
   chief() { return this.db.bots().find(bot => bot.isChief && !bot.deletedAt) || null; }
   /** What the app and the Chefe see: the settings, the watches and the next times. */
   status() {
-    const config = this.config(), state = this.schedule();
+    const config = this.config(), state = this.chief() ? this.schedule() : {};
     return { ...config, nextMorning: config.morningOn ? state.morningAt || null : null, nextRound: config.roundsOn ? state.roundAt || null : null, nextDiary: config.diaryOn ? state.diaryAt || null : null, spokenToday: this.spoken(state) };
   }
   set(patch) {

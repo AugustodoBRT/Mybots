@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { PhoneSetup } from './PhoneSetup';
 import { Modal, View, Text, Pressable, ScrollView, Switch, TextInput, useWindowDimensions } from 'react-native';
 import { styles } from '../styles';
@@ -166,8 +166,9 @@ export function SettingsSheet({ visible, inline, onClose, a }) {
   const { width } = useWindowDimensions();
   const wide = Boolean(inline && width >= 850);
   const [page, setPage] = useState(null), [query, setQuery] = useState(''), [passwords, setPasswords] = useState(null), [importing, setImporting] = useState(false);
+  const [resetOpen, setResetOpen] = useState(false);
   useEffect(() => {
-    if (!shownSheet) { setPage(null); setQuery(''); setImporting(false); }
+    if (!shownSheet) { setPage(null); setQuery(''); setImporting(false); setResetOpen(false); }
   }, [shownSheet]);
   useEffect(() => {
     if (!shownSheet || !(nativeAvailable || desktop)) return;
@@ -189,7 +190,7 @@ export function SettingsSheet({ visible, inline, onClose, a }) {
     { key: 'permissions', icon: 'shield', title: 'Permissões', summary: 'Acesso dos bots, tabelas e limites', keywords: ['github', 'tela', 'comandos', 'orçamento', 'gastos'] },
     ...(nativeAvailable || desktop ? [{ key: 'secrets', icon: 'key', title: nativeAvailable && !desktop ? 'Senhas e carteira' : 'Senhas', summary: passwords ? passwordSummary(passwords, bots) : 'Senhas de sites e acesso por bot', keywords: ['cartões', 'compras', 'pagamento', 'importar', 'cofre'] }] : []),
     { key: 'appearance', icon: 'sun', title: 'Aparência', summary: 'Tema claro, escuro ou do sistema', keywords: ['visual', 'cores'] },
-    { key: 'backup', icon: 'download', title: 'Dados e backup', summary: 'Cópias dos dados e importação de memória', keywords: ['restaurar', 'salvar', 'diagnóstico', 'copiar', 'conversas'] },
+    { key: 'backup', icon: 'download', title: 'Dados e backup', summary: 'Cópias dos dados, importação e reset', keywords: ['restaurar', 'salvar', 'diagnóstico', 'copiar', 'conversas', 'resetar', 'apagar'] },
     { key: 'about', icon: 'info', title: 'Novidades', summary: a.update?.info?.currentName ? `MyBots ${a.update.info.currentName}` : 'Versão, atualizações e privacidade', keywords: ['versão', 'atualização', 'privacidade'] },
     { key: 'report', icon: 'alert', title: 'Ajuda e relatar problema', summary: 'Guia de uso, diagnóstico e sugestões', keywords: ['erro', 'defeito', 'diagnóstico', 'melhoria', 'passo a passo'] }
   ];
@@ -308,6 +309,9 @@ export function SettingsSheet({ visible, inline, onClose, a }) {
         <Heading>Trazer de outro app</Heading>
         {group([{ icon: 'memory', title: 'Importar memória', sub: chief ? 'Do que outras IAs já sabem de você' : 'Crie o Chefe para organizar a memória importada',
           onPress: chief ? () => setImporting(true) : undefined }])}
+        <Heading>Zona de cuidado</Heading>
+        <Pill title="Resetar o MyBots" icon="trash" ghost color={C.red} disabled={a.busy || !data?.supervisorConnected}
+          onPress={() => setResetOpen(true)} />
       </> : null}
     </>;
     if (key === 'report') return <>
@@ -364,7 +368,54 @@ export function SettingsSheet({ visible, inline, onClose, a }) {
     </View> : active ? pane : navigation}
     {importing ? <HistoryImport visible call={a.call} onClose={() => setImporting(false)}
       onOpenChief={a.openChief ? () => { onClose(); a.openChief(); } : null} /> : null}
+    {resetOpen ? <ResetSheet onClose={() => setResetOpen(false)} onReset={a.resetApp} /> : null}
   </View>;
   if (inline) return inner;
   return <Modal visible={Boolean(visible)} animationType="slide" onRequestClose={back}>{visible ? inner : null}</Modal>;
+}
+
+export function ResetSheet({ onClose, onReset }) {
+  const [confirmation, setConfirmation] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const submitting = useRef(false);
+  const enabled = confirmation === 'RESETAR' && !busy;
+  const close = () => { if (!submitting.current) onClose(); };
+  const submit = async () => {
+    if (!enabled || submitting.current) return;
+    submitting.current = true;
+    setBusy(true); setError('');
+    try { await onReset(confirmation); }
+    catch (failure) { setError(failure.message || 'Não consegui resetar o MyBots. Tente de novo.'); }
+    finally { submitting.current = false; setBusy(false); }
+  };
+  return <Modal visible transparent animationType="fade" onRequestClose={close}>
+    <View style={styles.sheetBackdrop}>
+      <View style={[styles.sheet, { maxWidth: 520 }]} accessibilityViewIsModal>
+        <View style={styles.sheetHandle} />
+        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 12 }}>
+          <Text accessibilityRole="header" style={styles.sheetTitle}>Resetar o MyBots?</Text>
+          <Text style={styles.optionDetail}>Vale para este MyBots e o outro aparelho pareado. Se ele estiver desligado, o reset chega quando conectar.</Text>
+          <View style={{ flexDirection: 'row', gap: 16 }}>
+            {[
+              ['Vai apagar', 'Bots, conversas e salas', 'Tarefas, rotinas e metas', 'Memória, notas e arquivos', 'Canvas, aprovações e atividade'],
+              ['Vai manter', 'Contas e conectores', 'Pareamento e dispositivos', 'Senhas e carteira', 'Nome, aparência e limites']
+            ].map(([title, ...items]) => <View key={title} style={{ flex: 1, minWidth: 0, gap: 4 }}>
+              <Text style={s.title}>{title}</Text>
+              {items.map(item => <Text key={item} style={styles.optionDetail}>{item}</Text>)}
+            </View>)}
+          </View>
+          <Text style={styles.optionDetail}>O MyBots salva um backup antes. Digite RESETAR para confirmar.</Text>
+          <TextInput value={confirmation} onChangeText={setConfirmation} accessibilityLabel="Digite RESETAR para confirmar"
+            placeholder="RESETAR" placeholderTextColor={C.muted} autoCapitalize="none" autoCorrect={false} editable={!busy} style={[s.input, { minHeight: 48 }]} />
+          {error ? <Text accessibilityLiveRegion="polite" style={[styles.optionDetail, { color: C.red }]}>{error}</Text> : null}
+          {busy ? <Text accessibilityLiveRegion="polite" style={styles.optionDetail}>Salvando o backup e limpando os dados…</Text> : null}
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+            <Pill title="Cancelar" ghost disabled={busy} onPress={close} style={{ flexGrow: 1 }} />
+            <Pill title={busy ? 'Resetando…' : 'Resetar agora'} ghost color={C.red} disabled={!enabled} onPress={submit} style={{ flexGrow: 1 }} />
+          </View>
+        </ScrollView>
+      </View>
+    </View>
+  </Modal>;
 }

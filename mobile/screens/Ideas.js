@@ -1,4 +1,5 @@
 import { Text, View } from 'react-native';
+import { desktop } from '../desktop';
 import { C, F, Icon, themed } from '../theme';
 import { Card, Group, Heading, Note, Page, Pill, RoundButton, TopBar } from '../components/kit';
 import { ideaCatalog, offersFor } from '../state/ideas';
@@ -15,7 +16,7 @@ export function IdeasScreen({ data = {}, onBack, onDraft, onCreateChief }) {
   const offers = offersFor(data);
   const rows = ideas => ideas.map(({ prompt, ...row }) => ({ ...row, onPress: onDraft ? () => onDraft(prompt) : undefined }));
   return <View style={s.screen}>
-    <TopBar title="Ideias" left={<RoundButton icon="back" label="Voltar" onPress={onBack} />} />
+    <TopBar title="Ideias" left={desktop ? null : <RoundButton icon="back" label="Voltar" onPress={onBack} />} />
     <Page tabs={false}>
       <Card style={s.hero}>
         <Icon name="spark" size={27} color={C.accent} />

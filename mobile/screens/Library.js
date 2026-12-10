@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { BackHandler, Text, TextInput, View } from 'react-native';
+import { desktop } from '../desktop';
 import { C, F, themed } from '../theme';
 import { Card, Group, Heading, Note, Page, Pill, RoundButton, TopBar } from '../components/kit';
 import { MemoryScreen } from './Memory';
@@ -125,7 +126,7 @@ export function LibraryScreen({ data, call, version, initialArea = null, onBack,
   }));
   const title = kinds[area]?.[0] || chiefFiles.find(([key]) => key === area)?.[1] || 'Biblioteca';
   return <View style={s.screen}>
-    <TopBar title={title} left={<RoundButton icon="back" label="Voltar" onPress={back} />} />
+    <TopBar title={title} left={desktop && !filePreview && !watch && !area ? null : <RoundButton icon="back" label="Voltar" onPress={back} />} />
     <Page tabs={false}>
       {!area ? <>
         <View style={s.tiles}>{Object.entries(kinds).map(([key, [label, sub, icon]]) =>

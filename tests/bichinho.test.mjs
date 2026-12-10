@@ -479,3 +479,10 @@ test('Chromium: bichinho grande anima, cruza pose sem corte, aceno roda e para, 
   }, await page.locator('[data-mascot-pose="parado"]').first().elementHandle());
   assert.equal(new Set(reducedSamples).size, 1, 'reduzir movimento congela a animação');
 });
+
+test('as animações do bichinho não seguram a fila de interações (listas e telas que esperam o fim das interações)', () => {
+  const src = readFileSync(new URL('../mobile/Mascot.js', import.meta.url), 'utf8');
+  const timings = src.match(/Animated\.timing\([^)]*\)/g) || [];
+  assert.ok(timings.length > 0);
+  for (const call of timings) assert.match(call, /isInteraction: false/, call);
+});

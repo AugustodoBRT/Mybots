@@ -111,16 +111,18 @@ function loadChatHarness({ desktopMode = false, homeData = { bots: [], active: [
   };
 
   const sessionsMod = loadFile('state/sessions.js', {});
+  const mascotStateMod = loadFile('mascot-state.js', {});
   const motionMod = loadFile('components/Motion.js', { react: React, 'react/jsx-runtime': require('react/jsx-runtime'), 'react-native': rn, '../desktop': desktopMod });
   const chiefHeroMod = loadFile('components/ChiefHero.js', {
     react: React, 'react/jsx-runtime': require('react/jsx-runtime'), 'react-native': rn,
-    './shared': sharedMod, '../desktop': desktopMod, '../state/useStore': { useStore: sel => sel({ data: homeData }) }, '../theme': themeMod
+    './shared': sharedMod, '../desktop': desktopMod, '../state/useStore': { useStore: sel => sel({ data: homeData }) }, '../theme': themeMod, '../mascot-state': mascotStateMod
   });
   const chatMod = loadFile('screens/Chat.js', {
     react: React, 'react/jsx-runtime': require('react/jsx-runtime'), 'react-native': rn,
     '../components/ChiefTeam': { ChiefStatus: () => null, DelegationCards: () => null },
     '../components/ChiefHero': chiefHeroMod,
     '../state/sessions': sessionsMod,
+    '../mascot-state': mascotStateMod,
     '../state/conversation-memory': loadFile('state/conversation-memory.js', { react: React }),
     '../keyboard': { KeyboardArea: ({ children }) => children },
     '../state/useStore': { useStore: sel => sel({ data: homeData }) },
@@ -202,7 +204,7 @@ test('conversa contínua do Chefe: abre na última mensagem com dias separados e
   assert.equal(rendered.chatTops[0].faceless, false);
 });
 
-test('começo leve do Chefe: só quando não há mensagens, com bichinho parado e sugestões que escrevem na caixa', () => {
+test('começo leve do Chefe: só quando não há mensagens, com o bichinho vivo e sugestões que escrevem na caixa', () => {
   const { chatMod, chiefHeroMod, presses, rendered, render } = loadChatHarness();
   const drafts = [], sent = [];
   const bot = { id: 'chief-1', name: 'Pipo', isChief: true, messageCount: 0, messages: [] };
@@ -222,7 +224,7 @@ test('começo leve do Chefe: só quando não há mensagens, com bichinho parado 
   assert.equal(rendered.chatTops[0].faceless, true, 'topo sem rosto duplicado na abertura vazia');
   assert.match(emptyHtml, /Boa tarde, Augusto\./);
   assert.match(emptyHtml, /Diga o que precisa: Pipo cuida ou chama quem sabe\./);
-  assert.equal(rendered.avatars.some(a => a.bot?.id === 'chief-1' && a.animated === false), true, 'bichinho parado');
+  assert.equal(rendered.avatars.some(a => a.bot?.id === 'chief-1' && a.animated !== false), true, 'bichinho vivo no começo');
   assert.ok(chiefHeroMod.CHIEF_SUGGESTIONS.length >= 3 && chiefHeroMod.CHIEF_SUGGESTIONS.length <= 4, '3 ou 4 sugestões');
   for (const item of chiefHeroMod.CHIEF_SUGGESTIONS) assert.ok(emptyHtml.includes(item.label), `sugestão ${item.label}`);
 

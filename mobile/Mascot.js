@@ -183,7 +183,7 @@ function Mascot({ bot, size = 54, state = 'idle', mood: forced, animated = false
     const prevPose = layer.pose, prevKey = layer.key;
     setLayer({ pose, key, prevPose, prevKey });
     fade.setValue(0);
-    const cross = Animated.timing(fade, { toValue: 1, duration: CROSSFADE_MS, easing: EASE_OUT, useNativeDriver: true });
+    const cross = Animated.timing(fade, { toValue: 1, duration: CROSSFADE_MS, easing: EASE_OUT, useNativeDriver: true, isInteraction: false });
     cross.start(({ finished }) => {
       if (finished) setLayer(cur => (cur.pose === pose && cur.key === key ? { ...cur, prevPose: null, prevKey: null } : cur));
     });
@@ -214,50 +214,50 @@ function Mascot({ bot, size = 54, state = 'idle', mood: forced, animated = false
 
     if (shownPose === 'parado') {
       startLoop(Animated.sequence([
-        Animated.timing(motion, { toValue: 1, duration: 2100, easing: EASE_SIN, useNativeDriver: true }),
-        Animated.timing(motion, { toValue: 0, duration: 2100, easing: EASE_SIN, useNativeDriver: true })
+        Animated.timing(motion, { toValue: 1, duration: 2100, easing: EASE_SIN, useNativeDriver: true, isInteraction: false }),
+        Animated.timing(motion, { toValue: 0, duration: 2100, easing: EASE_SIN, useNativeDriver: true, isInteraction: false })
       ]));
       startLoop(Animated.sequence([
-        Animated.timing(blink, { toValue: 0, duration: 3600, easing: EASE_LINEAR, useNativeDriver: true }),
-        Animated.timing(blink, { toValue: 1, duration: 75, easing: EASE_OUT, useNativeDriver: true }),
-        Animated.timing(blink, { toValue: 0, duration: 110, easing: EASE_IN, useNativeDriver: true }),
-        Animated.timing(blink, { toValue: 0, duration: 900, easing: EASE_LINEAR, useNativeDriver: true })
+        Animated.timing(blink, { toValue: 0, duration: 3600, easing: EASE_LINEAR, useNativeDriver: true, isInteraction: false }),
+        Animated.timing(blink, { toValue: 1, duration: 75, easing: EASE_OUT, useNativeDriver: true, isInteraction: false }),
+        Animated.timing(blink, { toValue: 0, duration: 110, easing: EASE_IN, useNativeDriver: true, isInteraction: false }),
+        Animated.timing(blink, { toValue: 0, duration: 900, easing: EASE_LINEAR, useNativeDriver: true, isInteraction: false })
       ]));
     } else if (shownPose === 'trabalhando' || shownPose === 'pensando') {
       const step = shownPose === 'trabalhando' ? 320 : 650;
       startLoop(Animated.sequence([
-        Animated.timing(motion, { toValue: 1, duration: step, easing: EASE_SIN, useNativeDriver: true }),
-        Animated.timing(motion, { toValue: 0, duration: step, easing: EASE_SIN, useNativeDriver: true }),
-        Animated.timing(motion, { toValue: -1, duration: step, easing: EASE_SIN, useNativeDriver: true }),
-        Animated.timing(motion, { toValue: 0, duration: step, easing: EASE_SIN, useNativeDriver: true })
+        Animated.timing(motion, { toValue: 1, duration: step, easing: EASE_SIN, useNativeDriver: true, isInteraction: false }),
+        Animated.timing(motion, { toValue: 0, duration: step, easing: EASE_SIN, useNativeDriver: true, isInteraction: false }),
+        Animated.timing(motion, { toValue: -1, duration: step, easing: EASE_SIN, useNativeDriver: true, isInteraction: false }),
+        Animated.timing(motion, { toValue: 0, duration: step, easing: EASE_SIN, useNativeDriver: true, isInteraction: false })
       ]));
     } else if (shownPose === 'acenando') {
       const waveCycle = () => [
-        Animated.timing(motion, { toValue: 1, duration: 180, easing: EASE_SIN, useNativeDriver: true }),
-        Animated.timing(motion, { toValue: -1, duration: 300, easing: EASE_SIN, useNativeDriver: true }),
-        Animated.timing(motion, { toValue: 0, duration: 180, easing: EASE_SIN, useNativeDriver: true })
+        Animated.timing(motion, { toValue: 1, duration: 180, easing: EASE_SIN, useNativeDriver: true, isInteraction: false }),
+        Animated.timing(motion, { toValue: -1, duration: 300, easing: EASE_SIN, useNativeDriver: true, isInteraction: false }),
+        Animated.timing(motion, { toValue: 0, duration: 180, easing: EASE_SIN, useNativeDriver: true, isInteraction: false })
       ];
       const seq = Animated.sequence([...waveCycle(), ...waveCycle(), ...waveCycle()]);
       activeAnims.push(seq);
       seq.start(({ finished }) => { if (finished) setRunning(false); });
     } else if (shownPose === 'comemorando') {
       const seq = Animated.sequence([
-        Animated.timing(motion, { toValue: -0.35, duration: 90, easing: EASE_OUT, useNativeDriver: true }),
-        Animated.timing(motion, { toValue: 1, duration: 210, easing: EASE_OUT, useNativeDriver: true }),
-        Animated.timing(motion, { toValue: -0.15, duration: 160, easing: EASE_IN, useNativeDriver: true }),
-        Animated.timing(motion, { toValue: 0, duration: 130, easing: EASE_SIN, useNativeDriver: true })
+        Animated.timing(motion, { toValue: -0.35, duration: 90, easing: EASE_OUT, useNativeDriver: true, isInteraction: false }),
+        Animated.timing(motion, { toValue: 1, duration: 210, easing: EASE_OUT, useNativeDriver: true, isInteraction: false }),
+        Animated.timing(motion, { toValue: -0.15, duration: 160, easing: EASE_IN, useNativeDriver: true, isInteraction: false }),
+        Animated.timing(motion, { toValue: 0, duration: 130, easing: EASE_SIN, useNativeDriver: true, isInteraction: false })
       ]);
       activeAnims.push(seq);
       seq.start(({ finished }) => { if (finished) setRunning(false); });
     } else if (shownPose === 'dormindo') {
       startLoop(Animated.sequence([
-        Animated.timing(motion, { toValue: 1, duration: 2600, easing: EASE_SIN, useNativeDriver: true }),
-        Animated.timing(motion, { toValue: 0, duration: 2600, easing: EASE_SIN, useNativeDriver: true })
+        Animated.timing(motion, { toValue: 1, duration: 2600, easing: EASE_SIN, useNativeDriver: true, isInteraction: false }),
+        Animated.timing(motion, { toValue: 0, duration: 2600, easing: EASE_SIN, useNativeDriver: true, isInteraction: false })
       ]));
       startLoop(Animated.sequence([
-        Animated.timing(zzz, { toValue: 1, duration: 2400, easing: EASE_LINEAR, useNativeDriver: true }),
-        Animated.timing(zzz, { toValue: 0, duration: 1, easing: EASE_LINEAR, useNativeDriver: true }),
-        Animated.timing(zzz, { toValue: 0, duration: 600, easing: EASE_LINEAR, useNativeDriver: true })
+        Animated.timing(zzz, { toValue: 1, duration: 2400, easing: EASE_LINEAR, useNativeDriver: true, isInteraction: false }),
+        Animated.timing(zzz, { toValue: 0, duration: 1, easing: EASE_LINEAR, useNativeDriver: true, isInteraction: false }),
+        Animated.timing(zzz, { toValue: 0, duration: 600, easing: EASE_LINEAR, useNativeDriver: true, isInteraction: false })
       ]));
     }
 

@@ -7,28 +7,28 @@ import { native } from '../desktop';
 import { ownAccountBrowser } from '../local';
 
 const s = themed(() => ({
-  side: { flex: 1, marginTop: 8, marginRight: 8, marginBottom: 8, borderRadius: 14, borderWidth: 1, borderColor: C.line, backgroundColor: C.bg2, overflow: 'hidden' },
-  head: { flexDirection: 'row', alignItems: 'center', gap: 4, height: 44, paddingHorizontal: 8, borderBottomWidth: 1, borderBottomColor: C.line },
-  tab: { flexDirection: 'row', alignItems: 'center', gap: 7, maxWidth: 170, height: 30, paddingLeft: 10, paddingRight: 8, borderRadius: 9 },
-  tabOn: { backgroundColor: C.surface2 }, hover: { backgroundColor: C.surface },
+  side: { flex: 1, marginTop: 8, marginRight: 8, marginBottom: 8, borderRadius: 22, backgroundColor: C.surface, overflow: 'hidden' },
+  head: { flexDirection: 'row', alignItems: 'center', gap: 4, height: 48, paddingHorizontal: 10 },
+  tab: { flexDirection: 'row', alignItems: 'center', gap: 7, maxWidth: 170, height: 32, paddingLeft: 12, paddingRight: 8, borderRadius: 16 },
+  tabOn: { backgroundColor: C.surface2 }, hover: { backgroundColor: C.surface2 + '88' },
   tabText: { color: C.muted, fontFamily: F.b, fontSize: 12.5, flexShrink: 1 }, tabTextOn: { color: C.text },
   menu: { flex: 1, padding: 16, gap: 8 },
   menuTitle: { color: C.faint, fontFamily: F.s, fontSize: 11.5, marginBottom: 2, marginLeft: 2 },
-  item: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, paddingHorizontal: 10, borderRadius: 12, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line },
-  itemIcon: { width: 34, height: 34, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: C.surface2 },
+  item: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 11, paddingHorizontal: 12, borderRadius: 18, backgroundColor: C.surface2 },
+  itemIcon: { width: 36, height: 36, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: C.surface },
   itemText: { color: C.text, fontFamily: F.s, fontSize: 13.5 },
   itemNote: { color: C.muted, fontFamily: F.m, fontSize: 12, marginTop: 1 },
   badge: { minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 5, backgroundColor: C.accent, alignItems: 'center', justifyContent: 'center' },
   badgeText: { color: C.accentInk, fontFamily: F.x, fontSize: 10.5 },
   card: { gap: 8, alignItems: 'center' },
-  shot: { width: '100%', borderRadius: 10, overflow: 'hidden', backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, alignItems: 'center', justifyContent: 'center' },
+  shot: { width: '100%', borderRadius: 16, overflow: 'hidden', backgroundColor: C.surface2, alignItems: 'center', justifyContent: 'center' },
   cardTitle: { color: C.text2, fontFamily: F.m, fontSize: 12.5, textAlign: 'center', paddingHorizontal: 6 },
   note: { color: C.muted, fontFamily: F.m, fontSize: 13, textAlign: 'center', padding: 24, lineHeight: 20 },
   full: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, zIndex: 40, backgroundColor: C.bg },
   composer: { position: 'absolute', left: 0, right: 0, bottom: 22, alignItems: 'center', zIndex: 2 },
-  pill: { width: '60%', minWidth: 300, maxWidth: 640, flexDirection: 'row', alignItems: 'center', gap: 8, height: 42, paddingLeft: 16, paddingRight: 6, borderRadius: 21, backgroundColor: C.elevated, borderWidth: 1, borderColor: C.line2 },
+  pill: { width: '60%', minWidth: 300, maxWidth: 640, flexDirection: 'row', alignItems: 'center', gap: 8, height: 44, paddingLeft: 18, paddingRight: 6, borderRadius: 22, backgroundColor: C.surface },
   pillInput: { flex: 1, color: C.text, fontFamily: F.m, fontSize: 14, outlineStyle: 'none' },
-  go: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center', backgroundColor: C.text }
+  go: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: C.accent }
 }));
 
 export const SIDE_KINDS = {
@@ -168,16 +168,12 @@ function NativeFull({ bot, data, onClose, onSend, onControl }) {
     send(); const watch = typeof ResizeObserver === 'function' ? new ResizeObserver(send) : null; watch?.observe(node); globalThis.addEventListener('resize', send);
     return () => { watch?.disconnect(); globalThis.removeEventListener('resize', send); native.place(null); };
   }, []);
-  // The bot's face floats over the page (the window draws it above the tab); what is typed there comes back here.
+  // The bot's mascot floats over the page (the window draws it above the tab); what is typed there comes back here.
   const face = bot && { id: bot.id, name: bot.name, color: bot.color, avatar: bot.avatar, face: bot.face };
-  // The floating bubble is a transparent view over the page where WebGL is not drawn (it blacked the window on some cards): this window
-  // draws the bot's 3D picture and sends it along.
   useEffect(() => {
-    if (!face) return undefined; let alive = true;
-    const show = image => { if (alive) native.overlayShow({ bot: face, working: busy, ...(image ? { image } : {}) }); };
-    import('../office/avatar.js').then(({ renderStill }) => show(renderStill(face, { size: 56, mood: busy ? 'trabalhando' : 'normal' }))).catch(() => show(null));
-    return () => { alive = false; };
-  }, [bot?.id, bot?.name, bot?.face, busy]);
+    if (!face) return undefined;
+    native.overlayShow({ bot: face, working: busy });
+  }, [bot?.id, bot?.name, bot?.color, bot?.face?.color, busy]);
   useEffect(() => () => { native.overlayHide(); }, []);
   const sendRef = useRef(onSend); sendRef.current = onSend;
   useEffect(() => native.onOverlayMessage(text => sendRef.current(text)), []);
@@ -203,7 +199,7 @@ export function BrowserFull({ bot, data, call, onControl, onFile, onClose, onSen
     <BotBrowserPanel bot={bot} browser={data.browser} pc call={call} onControl={onControl} onClose={onClose} side onFile={onFile} color={color} keepView />
     <View pointerEvents="box-none" style={s.composer}><View style={s.pill}>
       <TextInput accessibilityLabel={`Mensagem para ${bot.name}`} value={text} onChangeText={setText} onSubmitEditing={go} placeholder={busy ? `${bot.name} está trabalhando…` : `Mensagem para ${bot.name}`} placeholderTextColor={C.faint} style={s.pillInput} selectionColor={C.accent} />
-      <Pressable accessibilityRole="button" accessibilityLabel="Enviar" disabled={!text.trim() || busy} onPress={go} style={[s.go, (!text.trim() || busy) && { opacity: 0.4 }]}><Icon name="send" size={15} color={C.bg} /></Pressable>
+      <Pressable accessibilityRole="button" accessibilityLabel="Enviar" disabled={!text.trim() || busy} onPress={go} style={[s.go, (!text.trim() || busy) && { opacity: 0.4 }]}><Icon name="send" size={15} color={C.accentInk} /></Pressable>
     </View></View>
   </View>;
 }

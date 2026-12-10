@@ -6,7 +6,6 @@ import { C, Icon, F, themed } from '../theme';
 import { desktopBus, native } from '../desktop';
 import { Avatar, RoomFaces, IconButton, Notice, ApprovalCard, DesktopPair, greeting, botLine, latestOf, latestInRoom, plain, shortTime, findModel, offline } from './shared';
 import { RoutinesSheet, NegotiationsSheet } from './Lists';
-import FaceArt from '../FaceArt';
 import { DesktopReveal } from './DesktopReveal';
 import { UsageRings } from './UsageRings';
 import { DesktopUpdate } from './DesktopUpdate';
@@ -17,68 +16,68 @@ import { browserMode, ownAccountBrowser } from '../local';
 
 const s = themed(() => ({
   desk: { flex: 1, flexDirection: 'row', backgroundColor: C.chrome || C.bg2 },
-  panel: { flex: 1, minWidth: 0, marginRight: 8, marginBottom: 8, borderRadius: 14, borderWidth: 1, borderColor: C.line, backgroundColor: C.bg, overflow: 'hidden' },
+  panel: { flex: 1, minWidth: 0, marginRight: 8, marginBottom: 8, borderRadius: 22, backgroundColor: C.bg, overflow: 'hidden' },
   rail: { width: 76, alignItems: 'center', paddingVertical: 10, gap: 3 },
   railNarrow: { width: 52, gap: 6 },
-  railItem: { width: 66, minHeight: 50, paddingVertical: 7, borderRadius: 12, alignItems: 'center', justifyContent: 'center', gap: 4 },
-  railItemNarrow: { width: 36, minHeight: 36, height: 36, paddingVertical: 0, borderRadius: 11 },
+  railItem: { width: 66, minHeight: 50, paddingVertical: 7, borderRadius: 16, alignItems: 'center', justifyContent: 'center', gap: 4 },
+  railItemNarrow: { width: 38, minHeight: 38, height: 38, paddingVertical: 0, borderRadius: 19 },
   railText: { color: C.muted, fontFamily: F.m, fontSize: 10.5, letterSpacing: -0.1 },
   railOn: { backgroundColor: C.surface2 }, railHover: { backgroundColor: C.surface },
   dot: { position: 'absolute', top: 5, right: 18, width: 9, height: 9, borderRadius: 5, backgroundColor: C.accent, borderWidth: 2, borderColor: C.bg },
   dotNarrow: { top: 7, right: 7 },
-  kbd: { minWidth: 20, height: 20, paddingHorizontal: 5, borderRadius: 6, borderWidth: 1, borderColor: C.line2, backgroundColor: C.surface, alignItems: 'center', justifyContent: 'center' },
+  kbd: { minWidth: 20, height: 20, paddingHorizontal: 5, borderRadius: 7, backgroundColor: C.surface2, alignItems: 'center', justifyContent: 'center' },
   kbdText: { color: C.muted, fontFamily: F.s, fontSize: 10.5 },
   paletteGroup: { color: C.faint, fontFamily: F.s, fontSize: 11, paddingHorizontal: 18, paddingTop: 12, paddingBottom: 4 },
   paletteFoot: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 14, paddingHorizontal: 16, paddingVertical: 10, borderTopWidth: 1, borderTopColor: C.line, backgroundColor: C.text + '05' },
   hintItem: { flexDirection: 'row', alignItems: 'center', gap: 5 }, hintText: { color: C.muted, fontFamily: F.m, fontSize: 12 },
   ringText: { color: C.muted, fontFamily: F.m, fontSize: 11, marginTop: 1 },
   list: {},
-  chief: { flexDirection: 'row', alignItems: 'center', gap: 11, padding: 10, marginHorizontal: 8, marginBottom: 6, borderRadius: 14, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line },
-  chiefOn: { backgroundColor: C.accent + '14', borderColor: C.accent + '55' },
+  chief: { flexDirection: 'row', alignItems: 'center', gap: 11, padding: 10, marginHorizontal: 8, marginBottom: 6, borderRadius: 18, backgroundColor: C.surface },
+  chiefOn: { backgroundColor: C.surface2 },
   chiefTag: { color: C.accent, fontFamily: F.s, fontSize: 10.5 },
   listHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingTop: 16, paddingBottom: 10 },
   listTitle: { color: C.text, fontFamily: F.x, fontSize: 16, letterSpacing: -0.4 },
-  find: { flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: 12, marginBottom: 8, paddingLeft: 11, paddingRight: 7, height: 34, borderRadius: 10, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line },
+  find: { flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: 12, marginBottom: 8, paddingLeft: 13, paddingRight: 8, height: 38, borderRadius: 19, backgroundColor: C.surface },
   findText: { flex: 1, color: C.faint, fontFamily: F.m, fontSize: 12 }, key: { color: C.faint, fontFamily: F.m, fontSize: 10 },
   section: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 16, paddingTop: 14, paddingBottom: 4 },
   sectionText: { flex: 1, color: C.faint, fontFamily: F.s, fontSize: 11.5 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 9, paddingHorizontal: 10, marginHorizontal: 8, marginVertical: 1, borderRadius: 11, borderWidth: 1, borderColor: 'transparent' },
-  rowOn: { backgroundColor: C.surface2, borderColor: C.line }, rowHover: { backgroundColor: C.surface },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 9, paddingHorizontal: 10, marginHorizontal: 8, marginVertical: 1, borderRadius: 16 },
+  rowOn: { backgroundColor: C.surface2 }, rowHover: { backgroundColor: C.surface },
   name: { color: C.text, fontFamily: F.s, fontSize: 13.5, flexShrink: 1 }, time: { marginLeft: 'auto', color: C.faint, fontFamily: F.m, fontSize: 10.5 },
   line: { color: C.muted, fontFamily: F.m, fontSize: 12 }, unread: { width: 8, height: 8, borderRadius: 4, backgroundColor: C.accent },
   divider: { width: 6, marginLeft: -3, marginRight: -3, zIndex: 5, cursor: 'col-resize' },
   main: { flex: 1, minWidth: 0 },
   // Above the panel: the usage details open downward over it.
   tabs: { flexDirection: 'row', alignItems: 'center', gap: 2, paddingLeft: 2, paddingRight: 8, height: 42, zIndex: 10, position: 'relative' },
-  tab: { flexDirection: 'row', alignItems: 'center', gap: 8, maxWidth: 190, paddingLeft: 10, paddingRight: 6, height: 28, borderRadius: 8 },
+  tab: { flexDirection: 'row', alignItems: 'center', gap: 8, maxWidth: 190, paddingLeft: 10, paddingRight: 8, height: 30, borderRadius: 15 },
   tabOn: { backgroundColor: C.surface2 }, tabHome: { paddingRight: 11 }, tabText: { color: C.muted, fontFamily: F.m, fontSize: 12, flexShrink: 1 }, tabTextOn: { color: C.text },
-  chip: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 30, paddingHorizontal: 12, borderRadius: 15, backgroundColor: C.surface2, borderWidth: 1, borderColor: C.line },
+  chip: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 32, paddingHorizontal: 14, borderRadius: 16, backgroundColor: C.surface2 },
   chipText: { color: C.text2, fontFamily: F.m, fontSize: 12.5 },
-  tool: { height: 32, paddingHorizontal: 11, borderRadius: 10, flexDirection: 'row', alignItems: 'center', gap: 6 },
+  tool: { height: 32, paddingHorizontal: 11, borderRadius: 16, flexDirection: 'row', alignItems: 'center', gap: 6 },
   toolText: { color: C.text2, fontFamily: F.m, fontSize: 13 },
-  optionRow: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 12, paddingHorizontal: 12, borderRadius: 12 },
+  optionRow: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 12, paddingHorizontal: 12, borderRadius: 16 },
   optionTitle: { color: C.text, fontFamily: F.b, fontSize: 14.5 },
   optionNote: { color: C.muted, fontFamily: F.m, fontSize: 12.5, marginTop: 2 },
   badge: { minWidth: 17, height: 17, borderRadius: 9, paddingHorizontal: 4, backgroundColor: C.accent, alignItems: 'center', justifyContent: 'center', marginLeft: 4 },
   badgeText: { color: C.accentInk, fontFamily: F.x, fontSize: 10.5 },
-  side: { flex: 1, borderLeftWidth: 1, borderLeftColor: C.line, backgroundColor: C.bg2 },
+  side: { flex: 1, backgroundColor: C.bg2 },
   sideTitle: { color: C.text, fontFamily: F.x, fontSize: 16, letterSpacing: -0.4 },
   group: { color: C.text2, fontFamily: F.b, fontSize: 14, marginTop: 18, marginBottom: 6 },
   welcome: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', padding: 32, gap: 6 },
   hi: { color: C.text, fontFamily: F.x, fontSize: 34, letterSpacing: -1.1, marginTop: 10 },
   sum: { color: C.muted, fontFamily: F.m, fontSize: 17, marginBottom: 14 },
   acts: { flexDirection: 'row', gap: 8, marginTop: 18, flexWrap: 'wrap', justifyContent: 'center' },
-  act: { flexDirection: 'row', alignItems: 'center', gap: 8, height: 40, paddingHorizontal: 16, borderRadius: 12, borderWidth: 1, borderColor: C.line2, backgroundColor: C.surface },
-  actMain: { backgroundColor: C.accent, borderColor: C.accent }, actHover: { backgroundColor: C.surface2 },
+  act: { flexDirection: 'row', alignItems: 'center', gap: 8, height: 42, paddingHorizontal: 18, borderRadius: 21, backgroundColor: C.surface },
+  actMain: { backgroundColor: C.accent }, actHover: { backgroundColor: C.surface2 },
   actText: { color: C.text, fontFamily: F.s, fontSize: 13.5 },
   scrim: { flex: 1, backgroundColor: '#000000A0', alignItems: 'center', paddingTop: 110 },
-  palette: { width: 600, maxWidth: '92%', borderRadius: 16, backgroundColor: C.elevated, borderWidth: 1, borderColor: C.line2, overflow: 'hidden', boxShadow: '0 24px 70px rgba(0,0,0,0.45)' },
+  palette: { width: 600, maxWidth: '92%', borderRadius: 22, backgroundColor: C.elevated, overflow: 'hidden', boxShadow: '0 24px 70px rgba(0,0,0,0.45)' },
   paletteHead: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 18, borderBottomWidth: 1, borderBottomColor: C.line },
   paletteInput: { flex: 1, color: C.text, fontFamily: F.m, fontSize: 15.5, paddingVertical: 15 },
-  paletteRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 7, paddingHorizontal: 10, marginHorizontal: 8, borderRadius: 10, borderWidth: 1, borderColor: 'transparent' },
+  paletteRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 7, paddingHorizontal: 10, marginHorizontal: 8, borderRadius: 14 },
   paletteFace: { width: 30, height: 30, alignItems: 'center', justifyContent: 'center' },
   hints: { color: C.faint, fontFamily: F.m, fontSize: 12.5, padding: 12, borderTopWidth: 1, borderTopColor: C.line },
-  menu: { position: 'absolute', minWidth: 190, paddingVertical: 6, borderRadius: 12, backgroundColor: C.elevated, borderWidth: 1, borderColor: C.line2 },
+  menu: { position: 'absolute', minWidth: 190, paddingVertical: 6, borderRadius: 18, backgroundColor: C.elevated, boxShadow: '0 16px 40px rgba(0,0,0,0.35)' },
   menuItem: { paddingVertical: 9, paddingHorizontal: 16 }, menuText: { color: C.text, fontFamily: F.m, fontSize: 14 }
 }));
 
@@ -168,7 +167,7 @@ function Welcome({ onCreateChief, data, error, onRespond, approvalBusy, onCreate
   const waiting = (data.approvals || []).length;
   const sum = bots.length ? [working.length ? `${working.length} trabalhando.` : '', waiting ? `${waiting} ${waiting > 1 ? 'esperam' : 'espera'} você.` : '', !working.length && !waiting ? 'Tudo em dia.' : ''].filter(Boolean).join(' ') : 'Seu pequeno time pessoal começa aqui.';
   return <ScrollView contentContainerStyle={s.welcome}>
-    {star ? <FaceArt bot={star} size={330} state={waiting && data.approvals.some(item => item.botId === star.id) ? 'waiting' : working.includes(star.id) ? 'working' : 'idle'} animated /> : <Avatar bot={{ name: 'MyBots' }} size={200} />}
+    {star ? <Avatar bot={star} size={200} state={waiting && data.approvals.some(item => item.botId === star.id) ? 'waiting' : working.includes(star.id) ? 'working' : 'idle'} animated /> : <Avatar bot={{ name: 'MyBots' }} size={180} />}
     <Text style={s.hi}>{greeting()}{data.person?.name ? `, ${data.person.name}` : ''}.</Text>
     <Text style={s.sum}>{sum}</Text>
     {error ? <Notice text={error} onRetry={onConnection} /> : null}

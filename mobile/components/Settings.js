@@ -75,16 +75,15 @@ function aiSummary(aiAccounts) {
 
 const s = themed(() => ({
   header: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 14 },
-  title: { flex: 1, color: C.text, fontFamily: desktop ? F.x : F.b, fontSize: desktop ? 26 : 22, letterSpacing: desktop ? -0.8 : -0.4 },
-  search: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: desktop ? 12 : 14, minHeight: desktop ? 38 : 48, borderRadius: desktop ? 11 : 22, backgroundColor: desktop ? C.surface2 : C.surface, borderWidth: desktop ? 1 : 0, borderColor: C.line, marginBottom: desktop ? 6 : 12 },
-  searchInput: { flex: 1, color: C.text, fontFamily: F.m, fontSize: desktop ? 13.5 : 15, paddingVertical: desktop ? 6 : 10 },
-  row: desktop ? { flexDirection: 'row', alignItems: 'center', gap: 16, paddingVertical: 16, borderBottomWidth: 1, borderBottomColor: C.line }
-    : { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 11, borderTopWidth: 1, borderTopColor: C.line },
+  title: { flex: 1, color: C.text, fontFamily: F.b, fontSize: desktop ? 24 : 22, letterSpacing: -0.5 },
+  search: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, minHeight: desktop ? 42 : 48, borderRadius: 22, backgroundColor: C.surface, marginBottom: 12 },
+  searchInput: { flex: 1, color: C.text, fontFamily: F.m, fontSize: desktop ? 14 : 15, paddingVertical: desktop ? 7 : 10 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 11, borderTopWidth: 1, borderTopColor: C.line },
   // The phone's list of categories: one card, each icon in a square (redesign).
   group: { backgroundColor: C.surface, borderRadius: 22, paddingHorizontal: 16 },
   square: { width: 40, height: 40, borderRadius: 13, alignItems: 'center', justifyContent: 'center', backgroundColor: C.surface2 },
-  rowTitle: { color: C.text, fontFamily: desktop ? F.b : F.s, fontSize: desktop ? 16.5 : 15 },
-  rowSummary: { color: C.muted, fontFamily: F.m, fontSize: desktop ? 14 : 13, marginTop: desktop ? 2 : 1 },
+  rowTitle: { color: C.text, fontFamily: F.s, fontSize: 15 },
+  rowSummary: { color: C.muted, fontFamily: F.m, fontSize: 13, marginTop: 1 },
   empty: { color: C.muted, fontFamily: F.m, fontSize: 14.5, lineHeight: 21, paddingVertical: 18 },
   botRow: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: C.line }
 }));

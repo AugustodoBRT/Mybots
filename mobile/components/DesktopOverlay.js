@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, View, Pressable, TextInput } from 'react-native';
 import { C, Icon, F, setTheme, resolveTheme } from '../theme';
 import { Image } from 'react-native';
-import { FacePlaceholder } from '../FaceArt';
+import Mascot from '../Mascot';
 import { native } from '../desktop';
 import { useFonts, PlusJakartaSans_400Regular, PlusJakartaSans_500Medium, PlusJakartaSans_600SemiBold, PlusJakartaSans_700Bold, PlusJakartaSans_800ExtraBold } from '@expo-google-fonts/plus-jakarta-sans';
 
@@ -38,14 +38,14 @@ export function OverlayApp() {
   const face = progress.interpolate({ inputRange: [0, 1], outputRange: [SMALL, BIG] });
   const scale = progress.interpolate({ inputRange: [0, 1], outputRange: [SMALL / BIG, 1] });
   return <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end' }}>
-    <Animated.View pointerEvents={open ? 'auto' : 'none'} style={{ flexGrow: progress, flexShrink: 1, flexBasis: 0, minWidth: 0, height: 44, marginRight: progress.interpolate({ inputRange: [0, 1], outputRange: [0, 10] }), overflow: 'hidden', opacity: progress, flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: 16, paddingRight: 4, borderRadius: 22, backgroundColor: C.elevated, borderWidth: 1, borderColor: C.line2 }}>
+    <Animated.View pointerEvents={open ? 'auto' : 'none'} style={{ flexGrow: progress, flexShrink: 1, flexBasis: 0, minWidth: 0, height: 44, marginRight: progress.interpolate({ inputRange: [0, 1], outputRange: [0, 10] }), overflow: 'hidden', opacity: progress, flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: 16, paddingRight: 4, borderRadius: 22, backgroundColor: C.surface }}>
       <TextInput ref={input} accessibilityLabel={`Mensagem para ${bot.name}`} value={text} onChangeText={setText} onSubmitEditing={send} onKeyPress={event => { if (event.nativeEvent.key === 'Escape') toggle(false); }}
         placeholder={working ? `${bot.name} está trabalhando… mande mais` : `Mensagem para ${bot.name}`} placeholderTextColor={C.faint} selectionColor={C.accent} style={{ flex: 1, minWidth: 0, color: C.text, fontFamily: F.m, fontSize: 14, outlineStyle: 'none' }} />
-      <Pressable accessibilityRole="button" accessibilityLabel="Enviar" disabled={!text.trim()} onPress={send} style={{ width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', backgroundColor: C.text, opacity: text.trim() ? 1 : 0.4 }}><Icon name="send" size={15} color={C.bg} /></Pressable>
+      <Pressable accessibilityRole="button" accessibilityLabel="Enviar" disabled={!text.trim()} onPress={send} style={{ width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', backgroundColor: C.accent, opacity: text.trim() ? 1 : 0.4 }}><Icon name="send" size={15} color={C.accentInk} /></Pressable>
     </Animated.View>
     <Pressable accessibilityRole="button" accessibilityLabel={open ? `Fechar a conversa com ${bot.name}` : `Falar com ${bot.name}`} onPress={() => toggle(!open)}>
-      <Animated.View style={{ width: face, height: face, borderRadius: 40, alignItems: 'center', justifyContent: 'center', backgroundColor: C.elevated, borderWidth: 1, borderColor: C.line2, shadowColor: '#000', shadowOpacity: 0.3, shadowRadius: 10 }}>
-        <Animated.View style={{ transform: [{ scale }] }}>{state.image ? <Image accessibilityIgnoresInvertColors source={{ uri: state.image }} style={{ width: BIG - 8, height: BIG - 8 }} /> : <FacePlaceholder bot={bot} size={BIG - 8} />}</Animated.View>
+      <Animated.View style={{ width: face, height: face, borderRadius: 40, alignItems: 'center', justifyContent: 'center', backgroundColor: C.surface, shadowColor: '#000', shadowOpacity: 0.3, shadowRadius: 10 }}>
+        <Animated.View style={{ transform: [{ scale }] }}>{state.image ? <Image accessibilityIgnoresInvertColors source={{ uri: state.image }} style={{ width: BIG - 8, height: BIG - 8, borderRadius: (BIG - 8) / 2 }} /> : <Mascot bot={bot} size={BIG - 8} state={working ? 'working' : 'idle'} head />}</Animated.View>
       </Animated.View>
     </Pressable>
   </View>;

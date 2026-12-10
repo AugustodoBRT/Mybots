@@ -9,18 +9,18 @@ export const pwa = Platform.OS === 'web' && !desktop;
 export const native = desktop && globalThis.mybotsNative ? globalThis.mybotsNative : null;
 // On the computer, sheets open as centered dialogs instead of rising from the bottom.
 export const dialogBackdrop = desktop ? { justifyContent: 'center', paddingVertical: 28, paddingHorizontal: 20 } : {};
-export const dialogShape = desktop ? { borderRadius: 18, borderWidth: 1 } : {};
+export const dialogShape = desktop ? { borderRadius: 24, borderWidth: 0 } : {};
 export const noHandle = desktop ? { display: 'none' } : {};
 // A wide window keeps the phone's layout as one centered column, sheets included.
-export const column = desktop ? { width: '100%', maxWidth: 820, marginHorizontal: 'auto' } : {};
+export const column = desktop ? { width: '100%', maxWidth: 720, marginHorizontal: 'auto' } : {};
 if (desktop) {
-  document.title = 'MyBots'; document.body.style.backgroundColor = '#000000';
+  document.title = 'MyBots'; document.body.style.backgroundColor = '#0C0D0E';
   const style = document.createElement('style'); style.id = 'mybots-scroll';
   style.textContent = '';
   const motion = document.createElement('style'); motion.id = 'mybots-motion';
   motion.textContent = `
     [role=button], [role=tab] { transition: background-color 150ms ease, border-color 150ms ease, opacity 150ms ease; }
-    [role=button]:focus-visible, [role=tab]:focus-visible { outline: 2px solid #EAB875; outline-offset: 3px; }
+    [role=button]:focus-visible, [role=tab]:focus-visible { outline: 2px solid var(--mybots-accent, #7EE2B8); outline-offset: 3px; }
     [data-desktop-message] { animation: message-in 220ms ease-out both; }
     [data-desktop-composer] textarea { field-sizing: content; }
     [data-hover-only=true] { opacity: 0; }
@@ -35,6 +35,7 @@ if (desktop) {
 export function paintPage(colors) {
   if (!desktop) return;
   document.body.style.backgroundColor = colors.bg; document.documentElement.style.colorScheme = colors.dark ? 'dark' : 'light';
+  if (colors.accent) document.documentElement.style.setProperty('--mybots-accent', colors.accent);
   const style = document.getElementById('mybots-scroll'); if (style) style.textContent = `::-webkit-scrollbar{width:6px;height:6px;background:transparent}::-webkit-scrollbar-thumb{background:${colors.line2};border-radius:5px}`;
 }
 
@@ -46,5 +47,5 @@ export const desktopBus = {
   on(name, fn) { if (!listeners.has(name)) listeners.set(name, new Set()); listeners.get(name).add(fn); return () => listeners.get(name).delete(fn); },
   emit(name, value) { listeners.get(name)?.forEach(fn => fn(value)); }
 };
-// Conversation text and the message field stay in a calm column of about 760 px.
-export const readingColumn = desktop ? { width: '100%', maxWidth: 1560, alignSelf: 'center' } : {};
+// Conversation text and the message field stay in a calm reading column.
+export const readingColumn = desktop ? { width: '100%', maxWidth: 880, alignSelf: 'center' } : {};

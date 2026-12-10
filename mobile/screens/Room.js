@@ -1,3 +1,5 @@
+import { AttachSheet } from '../components/Conversation';
+import { memoryMenu, useConversationMemory } from '../state/conversation-memory';
 import { KeyboardArea } from '../keyboard';
 import { useMemo } from 'react';
 import { useStore } from '../state/useStore';
@@ -16,7 +18,7 @@ import { desktop, pwa, readingColumn } from '../desktop';
 // Files in one message (the supervisor's attachments LIMITS.files says the same).
 const MAX_FILES = 20;
 
-function RoomView({ savedDraft, savedFiles, drafts, draftKeys, onPin, room, data, onBack, onSend, onEdit, onCancel, onRespond, approvalBusy, onFile, fileBusy, phone, call, more, onEarlier }) {
+function RoomView({ memoryVersion, savedDraft, savedFiles, drafts, draftKeys, onPin, room, data, onBack, onSend, onEdit, onCancel, onRespond, approvalBusy, onFile, fileBusy, phone, call, more, onEarlier }) {
   const openFile = useLiveCallback(onFile);
   const [draftTime] = useState(() => new Date().toISOString());
   const [held, setHeld] = useState(null); const hold = useLiveCallback(message => setHeld(message));
@@ -29,6 +31,9 @@ function RoomView({ savedDraft, savedFiles, drafts, draftKeys, onPin, room, data
   const draft = savedDraft ? savedDraft.value : localDraft, setDraft = savedDraft ? savedDraft.set : setLocalDraft;
   const files = savedFiles ? savedFiles.value : localFiles, setFiles = savedFiles ? savedFiles.set : setLocalFiles;
   const [sending, setSending] = useState(false); const [error, setError] = useState('');
+  const [attachOpen, setAttachOpen] = useState(false);
+  const memory = useConversationMemory(call, room.id, true, memoryVersion, room.messageCount ?? messages.length, setError);
+  const memoryItems = memoryMenu(memory);
   const members = room.botIds.map(id => data.bots.find(bot => bot.id === id)).filter(Boolean);
   const byId = Object.fromEntries(members.map(bot => [bot.id, bot]));
   // The room's loaded pages; older ones come on demand, a page at a time.
@@ -116,6 +121,7 @@ function RoomView({ savedDraft, savedFiles, drafts, draftKeys, onPin, room, data
     {away ? <ToEndButton onPress={toEnd} /> : null}
     </View>
     <View style={[styles.composerArea, readingColumn, !desktop && true && BOTTOM ? { paddingBottom: BOTTOM + 8 } : null]}>
+      {memory.memoryless ? <Text style={styles.thinkingStep}>Conversa sem memória</Text> : null}
       {error ? <Text style={styles.composerError}>{error}</Text> : null}
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.mentionBar} contentContainerStyle={{ gap: 8 }} keyboardShouldPersistTaps="handled">
         {members.map(bot => <Pressable key={bot.id} accessibilityRole="button" accessibilityLabel={`Chamar ${bot.name}`} onPress={() => mention(bot)} style={({ pressed }) => [styles.mentionChip, named.includes(bot) && styles.mentionChipOn, pressed && styles.pressed]}>
@@ -123,10 +129,12 @@ function RoomView({ savedDraft, savedFiles, drafts, draftKeys, onPin, room, data
       </ScrollView>
       {files.length ? <ScrollView horizontal style={styles.fileTray} contentContainerStyle={{ gap: 8 }} keyboardShouldPersistTaps="handled">{files.map((file, index) =>
         <View key={index} style={styles.fileChip}><FileChip file={file} onRemove={() => setFiles(old => old.filter((_, i) => i !== index))} /></View>)}</ScrollView> : null}
-      <Composer inputRef={input} value={draft} setValue={setDraft} onStop={working.length === 1 ? () => onCancel(working[0].id) : null} canSend={(Boolean(draft.trim()) || files.length > 0) && !sending} phone={phone} call={call} onError={setError}
-        onAttach={pwa ? attachWeb : phone ? attach : desktop ? attachWeb : null} attachDisabled={sending || files.length >= MAX_FILES}
+      <Composer inputRef={input} value={draft} setValue={setDraft} onStop={working.length === 1 ? () => onCancel(working[0].id) : null} canSend={(Boolean(draft.trim()) || files.length > 0) && !sending && !memory.busy} phone={phone} call={call} onError={setError}
+        onAttach={memoryItems.length ? () => setAttachOpen(true) : pwa || desktop ? attachWeb : phone ? attach : null} attachDisabled={memory.busy || sending || (!memoryItems.length && files.length >= MAX_FILES)}
         onSend={() => send(draft)} accessibilityLabel="Mensagem para a sala"
         placeholder={named.length ? `Só ${named.map(bot => bot.name).join(' e ')} ${named.length > 1 ? 'respondem' : 'responde'}…` : 'Sem @, todos os bots respondem…'} />
+      {attachOpen ? <AttachSheet visible onClose={() => setAttachOpen(false)} list={memoryItems}
+        grid={[{ key: 'file', label: 'Arquivo', icon: 'file', onPress: pwa || desktop ? attachWeb : attach, disabled: files.length >= MAX_FILES }]} /> : null}
     </View>
     </KeyboardArea>
     {dragging ? <View pointerEvents="none" style={styles.dropOverlay}><View style={styles.dropBox}><Icon name="plus" size={28} color={C.accent} /><Text style={styles.dropText}>Solte para anexar à mensagem da sala</Text></View></View> : null}

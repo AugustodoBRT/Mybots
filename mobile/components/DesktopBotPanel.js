@@ -95,7 +95,7 @@ function groupByDay(items) {
  */
 export function DesktopBotPanel({ bot, room, data, call, onClose, onProfile, onBrowser, onPage, onRespond, approvalBusy, onOpen }) {
   const [tab, setTab] = useState('activity');
-  const [identity, setIdentity] = useState({ botId: null, memories: [], notes: [] });
+  const [identity, setIdentity] = useState({ botId: null, memories: [], paused: false });
   const targetId = bot?.id || room?.id || null;
 
   const bots = (data?.bots || []).filter(item => !item.deletedAt);
@@ -104,21 +104,13 @@ export function DesktopBotPanel({ bot, room, data, call, onClose, onProfile, onB
   const targetIds = new Set(bot ? [bot.id] : members.map(item => item.id));
   const targetNames = new Set(bot ? [bot.name] : members.map(item => item.name));
 
-  // Load the bot's own memories & shared notes when Identidade is open.
+  // Load the topics this bot uses when Identidade is open.
   useEffect(() => {
     if (!bot?.id || tab !== 'identity' || typeof call !== 'function') return undefined;
     let live = true;
-    Promise.all([
-      call('bot.profile', { botId: bot.id }).catch(() => null),
-      call('notes.list', { botId: bot.id, limit: 8 }).catch(() => null)
-    ]).then(([profile, notesRes]) => {
-      if (!live) return;
-      setIdentity({
-        botId: bot.id,
-        memories: profile?.memories || [],
-        notes: notesRes?.notes || []
-      });
-    });
+    call('bot.profile', { botId: bot.id }).then(profile => {
+      if (live) setIdentity({ botId: bot.id, memories: profile.memories || [], paused: profile.memoryPaused });
+    }, () => {});
     return () => { live = false; };
   }, [bot?.id, tab, call]);
 
@@ -153,7 +145,6 @@ export function DesktopBotPanel({ bot, room, data, call, onClose, onProfile, onB
   const runningTasks = (data?.tasks || []).filter(task => targetIds.has(task.bot_id) && TASK_WORDS[task.state]);
   const modelInfo = bot ? findModel(data?.models || [], bot.model ? bot : data?.defaultSelection) : null;
   const shownMemories = identity.botId === bot?.id ? identity.memories : [];
-  const shownNotes = identity.botId === bot?.id ? identity.notes : [];
 
   const tabs = [
     ['activity', 'Atividade', 0],
@@ -261,11 +252,13 @@ export function DesktopBotPanel({ bot, room, data, call, onClose, onProfile, onB
             <Text style={s.cardBody}>{bot.instructions?.trim() || 'Nenhuma descrição definida ainda.'}</Text>
             {modelInfo ? <Text style={s.cardMeta}>Inteligência: {modelInfo.displayName}</Text> : null}
           </Card>
-          <Text style={s.sectionLabel}>O seu jeito</Text>
+          <Text style={s.sectionLabel}>Jeito e limites</Text>
           <Card style={{ paddingVertical: 12 }}>
-            {(data?.style || []).length ? (data.style || []).map((line, idx) => <View key={line} style={[s.row, { paddingVertical: 7 }, idx > 0 && s.rowRule]}>
-              <Text style={s.rowText}>{line}</Text>
-            </View>) : <Text style={s.cardMeta}>Ele aprende seu jeito conversando com você.</Text>}
+            <Text style={s.cardBody}>{bot.soul || 'Nenhum jeito definido no perfil.'}</Text>
+            {bot.isChief ? <>
+              <Text style={s.sectionLabel}>O seu jeito</Text>
+              {(data?.style || []).map(line => <Text key={line} style={s.cardMeta}>{line}</Text>)}
+            </> : null}
           </Card>
           <Text style={s.sectionLabel}>Memória</Text>
           {shownMemories.length ? <View style={s.group}>
@@ -274,13 +267,7 @@ export function DesktopBotPanel({ bot, room, data, call, onClose, onProfile, onB
               <Text style={s.memText}>{item.text}</Text>
             </View>)}
           </View> : null}
-          {shownNotes.length ? <View style={s.group}>
-            {shownNotes.slice(0, 6).map((note, idx) => <View key={note.path} style={[{ paddingVertical: 10 }, idx > 0 && s.rowRule]}>
-              <Text style={s.memKey} numberOfLines={1}>{note.title}</Text>
-              {note.snippet ? <Text style={s.memText} numberOfLines={2}>{note.snippet}</Text> : null}
-            </View>)}
-          </View> : null}
-          {!shownMemories.length && !shownNotes.length ? <Card style={{ paddingVertical: 12 }}><Text style={s.cardMeta}>Nenhuma lembrança guardada ainda.</Text></Card> : null}
+          {!shownMemories.length ? <Card style={{ paddingVertical: 12 }}><Text style={s.cardMeta}>{identity.paused ? 'A memória está pausada.' : 'Nenhuma lembrança guardada ainda.'}</Text></Card> : null}
           <View style={{ flexDirection: 'row', gap: 8, marginTop: 4 }}>
             {onProfile ? <Pill ghost title="Editar perfil" onPress={() => onProfile(bot)} style={{ flex: 1 }} /> : null}
             {onPage ? <Pill ghost title="Abrir Memória" onPress={() => onPage('memory')} style={{ flex: 1 }} /> : null}

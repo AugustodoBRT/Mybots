@@ -97,12 +97,18 @@ const hours = [
 ];
 const watchModes = { now: 'Avisa na hora', round: 'Na próxima ronda', ignore: 'Silenciado' };
 
-function InitiativePage({ value, call, reload, onOpenLibrary }) {
+function InitiativePage({ value, memory, call, reload, onOpenLibrary }) {
   const [editing, setEditing] = useState(null), [text, setText] = useState(''), [error, setError] = useState(''), [busy, setBusy] = useState(false);
   if (!value) return <Note>Conecte o MyBots para acessar os horários do Chefe.</Note>;
   const update = async patch => {
     setBusy(true); setError('');
     try { await call('initiative.set', patch); await reload(); setEditing(null); }
+    catch (failure) { setError(failure.message); }
+    finally { setBusy(false); }
+  };
+  const saveSensitive = async sensitive => {
+    setBusy(true); setError('');
+    try { await call('memory.settings', { sensitive }); await reload(); }
     catch (failure) { setError(failure.message); }
     finally { setBusy(false); }
   };
@@ -132,6 +138,10 @@ function InitiativePage({ value, call, reload, onOpenLibrary }) {
       <Pill title="Cancelar" ghost disabled={busy} onPress={() => setEditing(null)} />
     </Card></> : null}
     {error ? <Note style={{ color: C.red }}>{error}</Note> : null}
+    <Heading>Memória</Heading>
+    <Group rows={[{ key: 'sensitive', title: 'Guardar assuntos sensíveis', sub: 'Vale de agora em diante. O bot avisa na conversa sempre que guardar.', end:
+      <Switch accessibilityRole="switch" accessibilityLabel="Guardar assuntos sensíveis" value={Boolean(memory?.sensitive)} disabled={busy}
+        trackColor={{ false: C.line2, true: C.accent }} onValueChange={saveSensitive} /> }]} />
     <Heading>Assuntos que ele acompanha</Heading>
     {value.watch?.length ? <Group rows={value.watch.map(item => ({ key: item.id, title: item.what, sub: watchModes[item.mode], icon: item.mode === 'ignore' ? 'moon' : 'bell' }))} /> :
       <Note style={s.note}>Nenhum assunto acompanhado por enquanto.</Note>}
@@ -216,7 +226,7 @@ export function SettingsSheet({ visible, inline, onClose, a }) {
       {bots.length ? group(profiles(null, bot => bot.isChief ? 'Chefe da equipe' : 'Perfil e rotinas')) : <Note style={s.note}>Crie um bot para começar.</Note>}
       <Pill title="Novo bot" icon="plus" disabled={!data?.models?.length} onPress={() => { onClose(); a.onCreate(); }} style={{ marginTop: 10 }} />
     </>;
-    if (key === 'initiative') return <InitiativePage value={data?.initiative} call={a.call} reload={a.reload}
+    if (key === 'initiative') return <InitiativePage value={data?.initiative} memory={data?.memory} call={a.call} reload={a.reload}
       onOpenLibrary={a.openWatches ? () => { onClose(); a.openWatches(); } : null} />;
     if (key === 'ai') return <>
       {!remote && embeddedEnabled() ? <EmbeddedConnect connections={data?.connections} reload={a.reload} /> : null}

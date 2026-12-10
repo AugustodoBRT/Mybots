@@ -1,3 +1,4 @@
+import { memoryMenu, useConversationMemory } from '../state/conversation-memory';
 import { ChiefStatus, DelegationCards } from '../components/ChiefTeam';
 import { ChiefHero } from '../components/ChiefHero';
 import { openedLine } from '../state/sessions';
@@ -31,7 +32,7 @@ const readWebFile = file => ({ id: `${Date.now()}-${Math.random().toString(36).s
 
 // When this visit began: the team's replies from before it are not news on the empty start.
 const visitStart = new Date().toISOString();
-export function ChatView({ nav, connectionBusy, onMemory, onTeam, onTeamRoom, interactive = true, savedFiles, drafts, draftKeys, onQueuePause, onSteer, onCancelTask, onPin, bot, data, error, onLogs, draft, setDraft, sending, saving, mode, onBack, onSend, onRetry, onSettings, onConnection, onDelete, onCancel, onProfile, onRespond, approvalBusy, onActivity, onReserve, onBrowserControl, browserCall, onPhoneStop, onPhoneControl, onFile, fileBusy, incoming, onIncoming, passwordAsk, onPasswordAnswer, more, onEarlier }) {
+export function ChatView({ memoryVersion, nav, connectionBusy, onMemory, onTeam, onTeamRoom, interactive = true, savedFiles, drafts, draftKeys, onQueuePause, onSteer, onCancelTask, onPin, bot, data, error, onLogs, draft, setDraft, sending, saving, mode, onBack, onSend, onRetry, onSettings, onConnection, onDelete, onCancel, onProfile, onRespond, approvalBusy, onActivity, onReserve, onBrowserControl, browserCall, onPhoneStop, onPhoneControl, onFile, fileBusy, incoming, onIncoming, passwordAsk, onPasswordAnswer, more, onEarlier }) {
   const retryMessage = useLiveCallback(onRetry);
   const [draftTime] = useState(() => new Date().toISOString());
   const [held, setHeld] = useState(null);
@@ -159,10 +160,12 @@ export function ChatView({ nav, connectionBusy, onMemory, onTeam, onTeamRoom, in
   const useOther = async other => { setLimitBusy(true); try { await onReserve(other); await onSend(limit.text); } catch (e) { setComposerError(e.message); } finally { setLimitBusy(false); } };
   // The + on the phone opens "Adicionar": a file from here or from the computer, and shortcuts that start a request.
   const [attachOpen, setAttachOpen] = useState(false);
+  const memory = useConversationMemory(browserCall, mode === 'phone' ? bot.id : null, false, memoryVersion, lastUser?.id, setComposerError);
+  const memoryItems = memoryMenu(memory);
   const prefill = text => setDraft(old => old.trim() ? old : text);
-  const attachGrid = [{ key: 'file', label: 'Arquivo', icon: 'file', onPress: attach, disabled: typing || files.length >= MAX_FILES },
+  const attachGrid = [{ key: 'file', label: 'Arquivo', icon: 'file', onPress: desktop || pwa ? pickWebFile : attach, disabled: typing || files.length >= MAX_FILES },
     ...(computer ? [{ key: 'pc', label: 'Do PC', icon: 'laptop', onPress: () => prefill('Me mande do computador o arquivo ') }] : [])];
-  const attachList = [{ key: 'routine', label: 'Criar rotina', sub: 'Repetir um pedido', icon: 'bolt', onPress: () => prefill('Crie uma rotina: ') },
+  const attachList = [...memoryItems, { key: 'routine', label: 'Criar rotina', sub: 'Repetir um pedido', icon: 'bolt', onPress: () => prefill('Crie uma rotina: ') },
     { key: 'commands', label: 'Comandos', sub: 'Atalhos com /, como /nova', icon: 'term', onPress: () => prefill('/') },
     ...(bot.isChief ? [{ key: 'team', label: 'Chamar outro bot', sub: 'Para ajudar nesta conversa', icon: 'users', onPress: () => prefill('Chame outro bot da equipe para ') }] : [])];
   const hue = HUE_OF(bot);
@@ -244,15 +247,16 @@ export function ChatView({ nav, connectionBusy, onMemory, onTeam, onTeamRoom, in
     {dragging ? <View pointerEvents="none" style={styles.dropOverlay}><View style={styles.dropBox}><Icon name="plus" size={28} color={C.accent} /><Text style={styles.dropText}>Solte para anexar à mensagem</Text></View></View> : null}
     <View style={[styles.composerArea, readingColumn, !desktop && !bot.isChief && BOTTOM ? { paddingBottom: BOTTOM + 8 } : null]}>
       {error ? <Text style={styles.composerError}>A mensagem não foi enviada. Veja o aviso no topo.</Text> : null}
+      {memory.memoryless ? <Text style={styles.thinkingStep}>Conversa sem memória</Text> : null}
       {composerError ? <Text style={styles.composerError}>{composerError}</Text> : null}
       {files.length ? <ScrollView horizontal style={styles.fileTray} contentContainerStyle={{ gap: 8 }} keyboardShouldPersistTaps="handled">{files.map((file, index) =>
         <View key={index} style={styles.fileChip}><FileChip file={file} onRemove={() => setFiles(old => old.filter((_, i) => i !== index))} /></View>)}</ScrollView> : null}
-      <Composer inputRef={input} value={draft} setValue={setDraft} editable={mode === 'phone' || !typing} canSend={Boolean(canSend)} phone={phone} call={browserCall} onError={setComposerError}
+      <Composer inputRef={input} value={draft} setValue={setDraft} editable={mode === 'phone' || !typing} canSend={Boolean(canSend) && !memory.busy} phone={phone} call={browserCall} onError={setComposerError}
         onSend={async () => { haptic(); if (!desktop && pendingHere.length && draft.trim()) for (const approval of pendingHere) await onRespond(approval, false); if (await onSend(draft, files)) { setFiles([]); toEnd(); } }} accessibilityLabel="Sua mensagem"
         onStop={working ? onCancel : null}
         placeholder={mode !== 'phone' && typing ? 'Aguarde a resposta…' : !desktop && pendingHere.length ? 'Ou diga o que mudar' : busy ? (desktop ? 'Mande mais, ele lê na sequência…' : 'Mande outra coisa') : !desktop ? (bot.isChief ? 'Peça qualquer coisa' : 'Mensagem') : `Converse com ${bot.name}…`}
-        onAttach={pwa ? pickWebFile : phone ? () => setAttachOpen(true) : desktop ? pickWebFile : null} attachDisabled={pwa || desktop ? typing || files.length >= MAX_FILES : false} />
-      {phone ? <AttachSheet visible={attachOpen} onClose={() => setAttachOpen(false)} grid={attachGrid} list={attachList} /> : null}
+        onAttach={phone || memoryItems.length ? () => setAttachOpen(true) : pwa || desktop ? pickWebFile : null} attachDisabled={memory.busy || (!memoryItems.length && (pwa || desktop) && (typing || files.length >= MAX_FILES))} />
+      {phone || memoryItems.length || attachOpen ? <AttachSheet visible={attachOpen} onClose={() => setAttachOpen(false)} grid={attachGrid} list={attachList} /> : null}
     </View>
     </KeyboardArea>
     <MessageActionSheet message={held} onClose={() => setHeld(null)} onQuote={message => setDraft(old => quoteOf(message) + old)} onPin={onPin} onResend={message => onSend(message.text)} canResend={!typing} />

@@ -140,7 +140,7 @@ export function References({ label, items, onOpen }) {
   </View>;
 }
 
-export function MemoryScreen({ bots, call, version, onClose, onOpenChief, initialPath, initialKind }) {
+export function MemoryScreen({ bots, call, version, onClose, onOpenChief, initialPath, initialKind, documents = false }) {
   const L = look();
   const [stack, setStack] = useState(() => initialPath ? [initialPath] : []), path = stack.at(-1);
   const [note, setNote] = useState(null), [editor, setEditor] = useState(null), [confirm, setConfirm] = useState('');
@@ -208,24 +208,24 @@ export function MemoryScreen({ bots, call, version, onClose, onOpenChief, initia
     catch (e) { if (/não encontrada/i.test(e.message)) setEditor({ name: 'voce.md', text: '', person: true }); else setError(e.message); }
   }
   const narrow = width > 0 && width < 520;
-  const title = editor ? editor.person ? 'Você' : editor.base ? 'Editar nota' : 'Nova nota' : path ? latest ? `${KIND_NAMES[latest.kind] || ''} / ${latest.title}` : 'Nota' : 'Memória';
+  const title = editor ? editor.person ? 'Você' : editor.base ? 'Editar nota' : 'Nova nota' : path ? latest ? `${KIND_NAMES[latest.kind] || ''} / ${latest.title}` : 'Nota' : documents ? 'Documentos e mapa' : 'Memória';
 
   return <View style={[s.screen, { backgroundColor: L.bg }]} onLayout={e => setWidth(e.nativeEvent.layout.width)}>
     <View style={[s.bar, { borderBottomColor: L.panelBorder }]}>
       <BarIcon icon="back" label="Voltar" onPress={back} disabled={busy} />
       <Text style={[s.barTitle, { color: path || editor ? L.muted : L.text }]} numberOfLines={1}>{title}</Text>
       {browsing ? <><ViewToggle view={view} onChange={chooseView} />
-        {narrow ? null : <><Button label="Você" name="Abrir a nota Você" onPress={openPerson} />
-          <Button label="Importar das IAs" name="Importar o que as IAs já sabem de você" onPress={() => setImporting(true)} /></>}
+        {narrow ? null : <>{!documents ? <Button label="Você" name="Abrir a nota Você" onPress={openPerson} /> : null}
+          {!documents ? <Button label="Importar das IAs" name="Importar o que as IAs já sabem de você" onPress={() => setImporting(true)} /> : null}</>}
         <Button label={narrow ? '+' : 'Nova nota'} name="Nova nota" onPress={() => { setError(''); setEditor({ name: '', text: '' }); }} /></> : null}
       {path && !editor && latest ? latest.kind === 'arquivo' ? <Button label="Apagar para sempre" danger onPress={() => setConfirm('remove')} /> :
         <><Button label="Editar" onPress={() => { setConfirm(''); setError(''); setEditor({ base: latest, text: latest.body }); }} />
           {path === PERSON_NOTE ? null : <Button label="Arquivar" onPress={() => setConfirm('archive')} />}</> : null}
     </View>
     {/* On a phone the bar keeps its title: the person's note and the import get their own line below it. */}
-    {browsing && narrow ? <View style={[s.inline, { paddingHorizontal: 12, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: L.panelBorder }]}>
-      <Button label="Você" name="Abrir a nota Você" onPress={openPerson} />
-      <Button label="Importar das IAs" name="Importar o que as IAs já sabem de você" onPress={() => setImporting(true)} /></View> : null}
+    {browsing && narrow && !documents ? <View style={[s.inline, { paddingHorizontal: 12, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: L.panelBorder }]}>
+      {!documents ? <Button label="Você" name="Abrir a nota Você" onPress={openPerson} /> : null}
+      {!documents ? <Button label="Importar das IAs" name="Importar o que as IAs já sabem de você" onPress={() => setImporting(true)} /> : null}</View> : null}
     {error ? <Text accessibilityRole="alert" style={[s.notice, { color: L.danger }]}>{error}</Text> : null}
     {path === PERSON_NOTE && !editor && latest ? <Text style={[s.notice, { color: L.muted }]}>{latest.body.trim() ? 'Todos os bots leem esta nota para saber quem você é. Só o Chefe propõe mudanças, e você aprova antes.' : 'Escreva aqui quem você é, o que faz e como prefere as respostas: todos os bots leem esta nota. Ou use Importar das IAs para o Chefe montar a partir das suas conversas.'}</Text> : null}
     <HistoryImport visible={importing} onClose={() => setImporting(false)} call={call} onOpenChief={onOpenChief} />

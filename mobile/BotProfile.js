@@ -29,8 +29,8 @@ export function useKeyboardRoom(scroll) {
   }, []);
   return height;
 }
-export default function BotProfile({ chiefName, initialTab, visible, bot, models, defaultSelection, memories = [], items = [], routines = [], negotiations = [], onNegotiation, phone, active, connections, aiAccounts, skills = [], onSkill, loadAgentSkills, onAgentSkills, onFallback, FallbackSettings, googleAccounts = [], onGoogleAccount, onGoogleLogin, onPhoneControl, grants = [], onGithub, onDesktop, onClose, onSave, onComplete, onRoutine, onDelete, ModelSettings, PhoneControl, inline = false }) {
-  const initialForm = () => bot ? { name: bot.name, instructions: bot.instructions, aiAccount: bot.aiAccount || '', color: bot.color, avatar: bot.avatar || 'orbit', ...(bot.face ? { face: bot.face } : {}), autonomy: bot.autonomy || 'ask', provider: bot.provider, model: bot.model, reasoningEffort: bot.reasoningEffort } : { name: '', instructions: '', color: 'green', avatar: 'orbit', autonomy: 'ask', ...defaultSelection };
+export default function BotProfile({ chiefName, chiefStyle, onChiefStyle, initialTab, visible, bot, models, defaultSelection, memoryPaused, memories = [], items = [], routines = [], negotiations = [], onNegotiation, phone, active, connections, aiAccounts, skills = [], onSkill, loadAgentSkills, onAgentSkills, onFallback, FallbackSettings, googleAccounts = [], onGoogleAccount, onGoogleLogin, onPhoneControl, grants = [], onGithub, onDesktop, onClose, onSave, onComplete, onRoutine, onDelete, ModelSettings, PhoneControl, inline = false }) {
+  const initialForm = () => bot ? { name: bot.name, instructions: bot.instructions, soul: bot.soul || '', aiAccount: bot.aiAccount || '', color: bot.color, avatar: bot.avatar || 'orbit', ...(bot.face ? { face: bot.face } : {}), autonomy: bot.autonomy || 'ask', provider: bot.provider, model: bot.model, reasoningEffort: bot.reasoningEffort } : { name: '', instructions: '', color: 'green', avatar: 'orbit', autonomy: 'ask', ...defaultSelection };
   const scroll = useRef(null); const keyboard = useKeyboardRoom(scroll);
   const [form, setForm] = useState(initialForm); const [error, setError] = useState(''); const [saving, setSaving] = useState(false); const [tab, setTab] = useState('profile'); const [account, setAccount] = useState(''); const [openRoutine, setOpenRoutine] = useState(null);
   useEffect(() => {
@@ -86,6 +86,14 @@ export default function BotProfile({ chiefName, initialTab, visible, bot, models
             {toggle(form.isChief ?? Boolean(bot.isChief), value => field('isChief', value), 'Chefe da equipe')}
           </View>}
           <Text style={s.label}>O que ele faz</Text><TextInput accessibilityLabel="O que ele faz" value={form.instructions || ''} onChangeText={v => field('instructions', v)} maxLength={2000} multiline placeholder="Ex.: Me ajude com a faculdade: prazos, trabalhos e e-mails do curso." placeholderTextColor={C.faint} selectionColor={C.accent} style={[s.input, s.instructions]} />
+          {bot ? <>
+            <Text style={s.label}>Jeito e limites</Text>
+            <Text style={s.hint}>Descreva a personalidade, como ele fala e quais limites deve respeitar.</Text>
+            <TextInput accessibilityLabel="Jeito e limites do bot" value={form.soul || ''} onChangeText={value => field('soul', value)}
+              maxLength={2000} multiline placeholder="Ex.: Fale com calma e confirme antes de assumir um compromisso." placeholderTextColor={C.faint} style={[s.input, s.instructions]} />
+            {bot.isChief ? <><Text style={s.label}>O seu jeito</Text><Text style={s.hint}>{chiefStyle?.length ? chiefStyle.join('\n') : 'Preferências de conversa do Chefe.'}</Text>
+              {onChiefStyle ? <Pressable accessibilityRole="button" onPress={onChiefStyle} style={s.smallButton}><Text style={s.link}>Editar preferências</Text></Pressable> : null}</> : null}
+          </> : null}
           <Text style={s.label}>Inteligência</Text><ModelSettings models={models} connections={connections} selection={form} disabled={saving || active} onChange={(model, reasoningEffort, provider, account) => setForm(old => ({ ...old, model, reasoningEffort, provider, ...(account !== undefined ? { aiAccount: account === 'default' ? '' : account } : {}) }))} aiAccounts={aiAccounts} home={bot?.home || 'any'} account={form.aiAccount} />
           {bot && phone && onFallback && FallbackSettings ? <FallbackSettings models={models} bot={bot} disabled={saving || active} onChange={fallback => act(() => onFallback(fallback))} /> : null}
           <Text style={s.label}>Rosto</Text><FacePicker name={form.name} face={form.face || { seed: (bot?.name || form.name || 'bot').trim(), color: botColor(form) }} onChange={face => field('face', face)} showStage={false} />
@@ -158,8 +166,8 @@ export default function BotProfile({ chiefName, initialTab, visible, bot, models
                 <Pressable accessibilityRole="button" disabled={saving} onPress={() => act(() => onSkill('skill.remove', skill.id))} style={s.smallButton}><Icon name="trash" size={14} color={C.red} /><Text style={s.deleteText}>Remover</Text></Pressable></View>
             </View>)}</> : null}</>}
         {tab === 'negotiate' && bot && <NegotiationPanel bot={bot} negotiations={negotiations} onNegotiation={onNegotiation} disabled={saving} />}
-        {tab === 'memory' && <><Text style={s.sectionTitle}>O que {bot?.name} guardou</Text><Text style={s.hint}>Estas lembranças pertencem somente a este bot.</Text>
-          {memories.length ? memories.map(item => <View key={item.id} style={s.item}><Text style={s.itemTitle}>{item.key}</Text><Text selectable style={s.itemText}>{item.text}</Text></View>) : <View style={s.emptyBox}><Icon name="memory" size={26} color={C.faint} /><Text style={s.empty}>Nenhuma lembrança ainda. Peça para o bot guardar algo.</Text></View>}
+        {tab === 'memory' && <><Text style={s.sectionTitle}>Memória que {bot?.name} usa</Text><Text style={s.hint}>{memoryPaused ? 'A memória está pausada.' : 'A equipe usa as mesmas lembranças nas conversas.'}</Text>
+          {memories.length ? memories.map(item => <View key={item.id} style={s.item}><Text style={s.itemTitle}>{item.key}</Text><Text selectable style={s.itemText}>{item.text}</Text></View>) : <View style={s.emptyBox}><Icon name="memory" size={26} color={C.faint} /><Text style={s.empty}>{memoryPaused ? 'Volte à tela Memória para retomar.' : 'Nenhuma lembrança ainda. Peça para o bot guardar algo.'}</Text></View>}
           <Text style={s.label}>Pendências</Text>
           {items.length ? items.map(item => <View key={item.id} style={[s.item, item.state === 'done' && { opacity: 0.55 }]}>
             <View style={s.routineHead}><View style={[s.check, item.state === 'done' && s.checkDone]}>{item.state === 'done' ? <Icon name="check" size={13} color={C.accentInk} stroke={3} /> : null}</View><Text style={[s.itemTitle, { flex: 1 }]}>{item.course ? `${item.course} · ` : ''}{item.title}</Text></View>

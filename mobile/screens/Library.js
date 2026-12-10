@@ -12,7 +12,7 @@ const kinds = {
   canvas: ['Canvas', 'Quadro de trabalho da equipe', 'canvas']
 };
 const chiefFiles = [
-  ['style', 'O seu jeito', 'Como o Chefe aprendeu a conversar com você.', 'chat'],
+  ['style', 'O seu jeito', 'Preferências de conversa do Chefe.', 'chat'],
   ['diary', 'Diários', 'O que ajudou, o que está em andamento e o que fica para amanhã.', 'book'],
   ['watch', 'O que ele vigia', 'Assuntos que viram avisos, entram nas rondas ou ficam silenciados.', 'bell']
 ];
@@ -36,7 +36,7 @@ function Empty({ text, title, action }) {
 export function LibraryScreen({ data, call, version, initialArea = null, onBack, onDraft, onOpenChief, onCreateChief, onFile, renderCanvas, filePreview, onCloseFile }) {
   const [area, setArea] = useState(initialArea);
   const [note, setNote] = useState(null);
-  const [style, setStyle] = useState('');
+  const [style, setStyle] = useState(() => (data.style || []).join('\n'));
   const [watch, setWatch] = useState(null);
   const [rows, setRows] = useState(null);
   const [cursor, setCursor] = useState(null);
@@ -104,7 +104,7 @@ export function LibraryScreen({ data, call, version, initialArea = null, onBack,
     finally { setBusy(false); }
   };
   if (filePreview) return filePreview;
-  if (note || ['memory', 'deliveries'].includes(area)) return <MemoryScreen bots={data.bots || []} call={call} version={version}
+  if (note || ['memory', 'deliveries'].includes(area)) return <MemoryScreen documents bots={data.bots || []} call={call} version={version}
     initialPath={note || undefined} initialKind={area === 'deliveries' ? 'entrega' : undefined}
     onOpenChief={onOpenChief} onClose={note ? () => setNote(null) : () => open(null)} />;
   if (area === 'canvas') return renderCanvas(() => open(null));
@@ -131,8 +131,8 @@ export function LibraryScreen({ data, call, version, initialArea = null, onBack,
       {!area ? <>
         <View style={s.tiles}>{Object.entries(kinds).map(([key, [label, sub, icon]]) =>
           <Group key={key} style={s.tile} rows={[{ title: label, sub, icon, onPress: () => open(key) }]} />)}</View>
-        <Heading>Memória</Heading>
-        <Group rows={[{ title: 'Notas e arquivo', sub: 'Projetos, lembranças e entregas arquivadas', icon: 'memory', onPress: () => open('memory') }]} />
+        <Heading>Documentos da equipe</Heading>
+        <Group rows={[{ title: 'Notas e arquivo', sub: 'Documentos da equipe e mapa de ligações', icon: 'memory', onPress: () => open('memory') }]} />
         <Heading>Arquivos do Chefe</Heading>
         <Group rows={chiefFiles.map(([key, label, sub, icon]) => ({ title: label, sub, icon, onPress: () => open(key) }))} />
         <Heading>Arquivos recentes</Heading>
@@ -143,7 +143,7 @@ export function LibraryScreen({ data, call, version, initialArea = null, onBack,
             title={onDraft ? 'Pedir um arquivo' : 'Criar o Chefe'} action={ask('Ajude-me a preparar um arquivo. Primeiro, pergunte o que quero guardar.')} />) : null}
       {listing && area && rows?.length && cursor ? <Pill title="Ver mais" ghost disabled={fetching} onPress={more} style={{ marginTop: 10 }} /> : null}
       {area === 'style' ? <>
-        <Note style={s.note}>Uma preferência por linha, até 12 linhas curtas. Todos os bots usam essa lista nas conversas.</Note>
+        <Note style={s.note}>Uma preferência por linha, até 12 linhas curtas. O Chefe usa essa lista nas conversas.</Note>
         <TextInput accessibilityLabel="Preferências de conversa" multiline textAlignVertical="top" maxLength={1931}
           placeholder="Ex.: Prefiro respostas curtas." placeholderTextColor={C.muted} value={style} editable={!busy} onChangeText={setStyle} style={s.input} />
         <Pill title="Salvar preferências" disabled={busy} onPress={() => change('style.set', { lines: style.split(/\r?\n/).map(line => line.trim()).filter(Boolean) })} />

@@ -199,8 +199,10 @@ const addUsage = (app, botId, daysAgo, input, cached, output, model = 'gpt-6.1-s
   await seen('Nenhuma resposta nesta semana');
   for (const name of ['Atlas', 'Clara', 'Nico']) assert.ok(await page.getByText(name, { exact: true }).count() >= 1, `${name} aparece no gasto`);
   const spend = await page.getByText(/^US\$ \d/).allInnerTexts(); assert.ok(spend.length >= 3, 'valores em dólar na página');
-  const box = await page.getByText('Gasto nos últimos 7 dias', { exact: true }).first().boundingBox(); const side = await page.getByText('Precisa de você', { exact: true }).first().boundingBox();
-  assert.ok(box.x < side.x && side.x > 700, 'o gasto ocupa a área principal e as listas ficam ao lado');
+  // Atividade is in tabs (Feito, Em andamento, Aprovações, Uso): Uso fills the page beside the icon bar.
+  const box = await page.getByText('Gasto nos últimos 7 dias', { exact: true }).first().boundingBox();
+  assert.ok(box && box.x > 60, 'o gasto fica na página, ao lado da barra de ícones');
+  await page.getByRole('tab', { name: 'Aprovações' }).click(); await seen('Esperando você');
   await app.rpc('bot.create', { name: 'Chefe', isChief: true, ...selection });
   await page.getByLabel('Rotinas', { exact: true }).first().click(); await seen('Nenhuma rotina ainda'); await railStays();
   await page.getByLabel('Nova rotina', { exact: true }).click();
@@ -230,7 +232,7 @@ const addUsage = (app, botId, daysAgo, input, cached, output, model = 'gpt-6.1-s
   const original = app.db.usage.bind(app.db);
   app.db.usage = (...args) => { const usage = original(...args); for (const entry of Object.values(usage.bots)) delete entry.cost; usage.days = usage.days.map(({ cost, ...rest }) => rest); return usage; };
   await page.setViewportSize({ width: 1440, height: 900 }); await page.reload();
-  await page.getByLabel('Atividade', { exact: true }).first().click(); await seen('Uso nos últimos 7 dias');
+  await page.getByLabel('Atividade', { exact: true }).first().click(); await page.getByRole('tab', { name: 'Uso' }).click(); await seen('Uso nos últimos 7 dias');
   await page.getByText('O supervisor do celular ainda é de uma versão anterior', { exact: false }).first().waitFor();
   assert.ok(await page.getByText(/^≈ US\$ \d/).count() >= 1, 'o valor de cada bot vira estimativa local');
   assert.equal(await page.getByText('US$ 0,00', { exact: true }).count() < 4, true);

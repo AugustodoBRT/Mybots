@@ -1,6 +1,6 @@
 import { ChiefStatus, DelegationCards } from '../components/ChiefTeam';
 import { ChiefHero } from '../components/ChiefHero';
-import { sessionsOf, openedLine } from '../state/sessions';
+import { openedLine } from '../state/sessions';
 import { KeyboardArea } from '../keyboard';
 import { useMemo } from 'react';
 import { useStore } from '../state/useStore';
@@ -29,56 +29,34 @@ const MAX_FILES = 20;
 // stays a Blob here and goes to the phone in parts when the message is sent (uploadWebFiles in App.js).
 const readWebFile = file => ({ id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, name: file.name, mime: file.type || 'application/octet-stream', size: file.size, blob: file });
 
-const launchPast = new Map();
 // When this visit began: the team's replies from before it are not news on the empty start.
 const visitStart = new Date().toISOString();
-function ChatView({ nav, connectionBusy, onResume, onMemory, onTeam, onTeamRoom, interactive = true, savedFiles, drafts, draftKeys, onQueuePause, onSteer, onCancelTask, onPin, bot, data, error, onLogs, draft, setDraft, sending, saving, mode, onBack, onSend, onRetry, onSettings, onConnection, onDelete, onCancel, onProfile, onRespond, approvalBusy, onActivity, onReserve, onBrowserControl, browserCall, onPhoneStop, onPhoneControl, onFile, fileBusy, incoming, onIncoming, passwordAsk, onPasswordAnswer, more, onEarlier }) {
+export function ChatView({ nav, connectionBusy, onMemory, onTeam, onTeamRoom, interactive = true, savedFiles, drafts, draftKeys, onQueuePause, onSteer, onCancelTask, onPin, bot, data, error, onLogs, draft, setDraft, sending, saving, mode, onBack, onSend, onRetry, onSettings, onConnection, onDelete, onCancel, onProfile, onRespond, approvalBusy, onActivity, onReserve, onBrowserControl, browserCall, onPhoneStop, onPhoneControl, onFile, fileBusy, incoming, onIncoming, passwordAsk, onPasswordAnswer, more, onEarlier }) {
   const retryMessage = useLiveCallback(onRetry);
   const [draftTime] = useState(() => new Date().toISOString());
   const [held, setHeld] = useState(null);
   const hold = useLiveCallback(message => setHeld(message));
   const openFile = useLiveCallback(onFile);
-  // Opening the app lands on an empty conversation with the Chefe: every visit is a new session, like a new chat. What was said
-  // before stays in the sessions list ("Ver sessões"), and the first message sent now starts the new one.
-  // What existed when this visit began is remembered for the whole visit (not per screen), so leaving the Chefe's screen and coming back
-  // does not hide the conversation started since, nor bring the old one back.
-  const [sessionsOpen, setSessionsOpen] = useState(false); const [, refreshPast] = useState(0);
-  const past = launchPast.get(bot.id);
-  useEffect(() => {
-    if (!bot.isChief || launchPast.has(bot.id)) return;
-    if (bot.messages.length) launchPast.set(bot.id, { ids: new Set(bot.messages.map(item => item.id)) });
-    else if (!bot.messageCount) launchPast.set(bot.id, { ids: new Set() });
-    else return;
-    refreshPast(n => n + 1);
-  }, [bot.id, bot.isChief, bot.messages, bot.messageCount]);
-  const sessions = useMemo(() => bot.isChief ? sessionsOf(bot.messages) : [], [bot.isChief, bot.messages]);
-  // The newest session (the one being used on the other device too), offered on the empty start when it was used in the last day.
-  const latestSession = useMemo(() => { const item = sessions[0]; return item && Date.now() - Date.parse(item.last) < 24 * 3600 * 1000 ? item : null; }, [sessions]);
-  // The open session is the one of the newest message written or picked in this visit; until then the screen is the empty start.
-  const current = useMemo(() => {
-    if (!bot.isChief || !past) return null;
-    const fresh = [...bot.messages].reverse().find(item => !past.ids.has(item.id));
-    return fresh ? sessions.find(item => item.id === (fresh.session || 'base')) || null : null;
-  }, [bot.isChief, bot.messages, past, sessions]);
-  const messages = useMemo(() => (bot.isChief ? [...(current?.messages || [])].filter(item => !openedLine(item)) : [...bot.messages]).reverse(), [bot.isChief, bot.messages, current]);
+  const input = useRef(null);
+  // Continuous conversation: all messages stay in chronological order (newest at the bottom), hiding legacy session-open markers.
+  const messages = useMemo(() => [...bot.messages].filter(item => !openedLine(item)).reverse(), [bot.messages]);
   const liveText = drafts?.[bot.id];
   const rows = useMemo(() => liveText ? [{ id: draftKeys?.[bot.id] || 'draft:' + bot.id, role: 'assistant', text: liveText, status: 'complete', streaming: true, createdAt: draftTime }, ...messages] : messages, [messages, liveText, draftKeys, bot.id, draftTime]);
-  // On the phone the conversation is split by day, like one long chat (Muse); the computer's window keeps its plain list.
-  const shown = useMemo(() => desktop ? rows : withDays(rows), [rows]);
-  // What arrives while the screen is open slides in; what was already there (or a whole session opened at once) just shows.
+  const shown = useMemo(() => withDays(rows), [rows]);
+  // What arrives while the screen is open slides in; what was already there just shows.
   const played = useRef(null);
   const fresh = useMemo(() => {
-    if (!played.current) { played.current = new Set(shown.map(messageKey)); return new Set(); }
+    if (!played.current) {
+      if (!shown.length && bot.messageCount > 0) return new Set();
+      played.current = new Set(shown.map(messageKey));
+      return new Set();
+    }
     const added = shown.filter(row => !played.current.has(messageKey(row)));
     for (const row of added) played.current.add(messageKey(row));
     return added.length <= 3 ? new Set(added.map(messageKey)) : new Set();
-  }, [shown]);
-  const heroAllowed = bot.isChief && !sessionsOpen && !messages.length && !sending && !saving && !data.active?.includes(bot.id) && !(data.approvals || []).some(item => item.botId === bot.id);
-  // The start screen is for a conversation that is really empty: a list empty for an instant (it is being renewed) must not bring it back over the messages.
-  const hadMessages = useRef(0); if (!heroAllowed) hadMessages.current = Date.now();
-  const [, settleHero] = useState(0); const heroWait = hadMessages.current ? hadMessages.current + 2000 - Date.now() : 0;
-  useEffect(() => { if (!heroAllowed || heroWait <= 0) return undefined; const timer = setTimeout(() => settleHero(n => n + 1), heroWait + 20); return () => clearTimeout(timer); }, [heroAllowed, heroWait > 0]);
-  const showHero = heroAllowed && heroWait <= 0;
+  }, [shown, bot.messageCount]);
+  const loadingMessages = Boolean(bot.messageCount) && !bot.messages.length;
+  const showHero = Boolean(bot.isChief) && !loadingMessages && !more && !messages.length && !liveText && !sending && !saving && !data.active?.includes(bot.id) && !(data.approvals || []).some(item => item.botId === bot.id);
   const { scroll, toEnd, away, props: scrollProps } = useStickyScroll();
   const newBelow = useNewWhileAway(rows, away);
   const [showModels, setShowModels] = useState(false);
@@ -217,12 +195,11 @@ function ChatView({ nav, connectionBusy, onResume, onMemory, onTeam, onTeamRoom,
     <View style={side ? { width: Math.max(360, Math.round(width * 0.42)) } : { flex: 1 }}>
     <KeyboardArea>
     <View style={styles.messagesWrap}>
-    {sessionsOpen ? <SessionList sessions={sessions} current={current?.id} more={more} onEarlier={onEarlier} onPick={id => { setSessionsOpen(false); if (id !== current?.id) onResume?.(id); }} onClose={() => setSessionsOpen(false)} /> : null}
     <FlatList showsVerticalScrollIndicator={!desktop} ref={scroll} style={[styles.messages, readingColumn]} contentContainerStyle={styles.messagesContent} keyboardShouldPersistTaps="handled"
       inverted data={shown} keyExtractor={messageKey} initialNumToRender={15} windowSize={7} maxToRenderPerBatch={4}
       {...scrollProps} removeClippedSubviews={false} maintainVisibleContentPosition={away ? { minIndexForVisible: 0 } : undefined}
-      onEndReached={more && !bot.isChief ? () => onEarlier().catch(() => {}) : undefined} onEndReachedThreshold={0.25}
-      ListFooterComponent={more && !bot.isChief ? <EarlierButton onPress={onEarlier} /> : null}
+      onEndReached={more ? () => onEarlier().catch(() => {}) : undefined} onEndReachedThreshold={0.25}
+      ListFooterComponent={more ? <EarlierButton onPress={onEarlier} /> : null}
       ListEmptyComponent={<View>
       {!bot.messageCount && !bot.isChief && <View style={styles.chatEmpty}><Avatar bot={bot} size={96} state={asleep ? 'sleeping' : 'idle'} /><Text style={styles.chatEmptyTitle}>Diga oi para {bot.name}.</Text>
         <Text style={styles.chatEmptyText}>Conte o que você precisa. Em Perfil você vê e muda o que este bot pode fazer.</Text>
@@ -261,7 +238,7 @@ function ChatView({ nav, connectionBusy, onResume, onMemory, onTeam, onTeamRoom,
       </View>}
       </View>} />
     {/* The start screen fades away under the first message instead of being cut. */}
-    {bot.isChief ? <FadePresence show={showHero} style={FILL}><ChiefHero bot={bot} call={browserCall} state={waiting ? 'waiting' : asleep ? 'sleeping' : working ? 'working' : 'idle'} onSessions={bot.messageCount ? () => setSessionsOpen(true) : null} resume={latestSession?.title} onResume={latestSession ? () => onResume?.(latestSession.id) : null} /></FadePresence> : null}
+    {bot.isChief ? <FadePresence show={showHero} style={FILL}><ChiefHero bot={bot} state={waiting ? 'waiting' : asleep ? 'sleeping' : working ? 'working' : 'idle'} onPick={prompt => { setDraft(prompt); input.current?.focus?.(); }} /></FadePresence> : null}
     {desktop ? (away ? <ToEndButton onPress={toEnd} /> : null) : <FadePresence show={away} style={FILL}><ToEndButton onPress={toEnd} count={newBelow} /></FadePresence>}
     </View>
     {dragging ? <View pointerEvents="none" style={styles.dropOverlay}><View style={styles.dropBox}><Icon name="plus" size={28} color={C.accent} /><Text style={styles.dropText}>Solte para anexar à mensagem</Text></View></View> : null}
@@ -270,7 +247,7 @@ function ChatView({ nav, connectionBusy, onResume, onMemory, onTeam, onTeamRoom,
       {composerError ? <Text style={styles.composerError}>{composerError}</Text> : null}
       {files.length ? <ScrollView horizontal style={styles.fileTray} contentContainerStyle={{ gap: 8 }} keyboardShouldPersistTaps="handled">{files.map((file, index) =>
         <View key={index} style={styles.fileChip}><FileChip file={file} onRemove={() => setFiles(old => old.filter((_, i) => i !== index))} /></View>)}</ScrollView> : null}
-      <Composer value={draft} setValue={setDraft} editable={mode === 'phone' || !typing} canSend={Boolean(canSend)} phone={phone} call={browserCall} onError={setComposerError}
+      <Composer inputRef={input} value={draft} setValue={setDraft} editable={mode === 'phone' || !typing} canSend={Boolean(canSend)} phone={phone} call={browserCall} onError={setComposerError}
         onSend={async () => { haptic(); if (!desktop && pendingHere.length && draft.trim()) for (const approval of pendingHere) await onRespond(approval, false); if (await onSend(draft, files)) { setFiles([]); toEnd(); } }} accessibilityLabel="Sua mensagem"
         onStop={working ? onCancel : null}
         placeholder={mode !== 'phone' && typing ? 'Aguarde a resposta…' : !desktop && pendingHere.length ? 'Ou diga o que mudar' : busy ? (desktop ? 'Mande mais, ele lê na sequência…' : 'Mande outra coisa') : !desktop ? (bot.isChief ? 'Peça qualquer coisa' : 'Mensagem') : `Converse com ${bot.name}…`}
@@ -298,20 +275,5 @@ const FILL = { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 };
 function DayLine({ text }) {
   return <View accessibilityRole="header" style={{ alignItems: 'center', paddingVertical: 6 }}>
     <Text style={{ color: C.muted, fontFamily: F.s, fontSize: 12, paddingHorizontal: 12, paddingVertical: 4, borderRadius: 12, backgroundColor: C.surface, overflow: 'hidden' }}>{text}</Text>
-  </View>;
-}
-
-// "Ver sessões": every visit with the Chefe, newest first, each named by what the person said first.
-function SessionList({ sessions, current, more, onEarlier, onPick, onClose }) {
-  return <View style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: C.bg, zIndex: 5 }}>
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, paddingVertical: 12 }}>
-      <IconButton icon="back" label="Voltar" onPress={onClose} size={38} /><Text style={{ color: C.text, fontFamily: F.x, fontSize: 18, flex: 1 }}>Sessões</Text></View>
-    <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 24 }}>
-      {sessions.length ? sessions.map(item => <Pressable key={item.id} accessibilityRole="button" onPress={() => onPick(item.id)} style={({ pressed }) => [{ paddingVertical: 12, borderBottomWidth: 1, borderColor: C.line, gap: 2 }, pressed && { opacity: 0.7 }]}>
-        <Text style={{ color: C.text, fontFamily: F.s, fontSize: 15 }} numberOfLines={2}>{item.title}</Text>
-        <Text style={{ color: item.id === current || item.id === sessions[0]?.id ? C.accent : C.muted, fontFamily: F.m, fontSize: 12.5 }}>{item.id === current ? 'Aberta · ' : item.id === sessions[0]?.id ? 'Atual · ' : ''}{new Date(item.last).toLocaleString('pt-BR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })} · {item.count} {item.count === 1 ? 'mensagem' : 'mensagens'}</Text></Pressable>)
-        : <Text style={{ color: C.muted, fontFamily: F.m, fontSize: 14, paddingTop: 12 }}>Nenhuma sessão carregada ainda.</Text>}
-      {more ? <EarlierButton onPress={onEarlier} /> : null}
-    </ScrollView>
   </View>;
 }

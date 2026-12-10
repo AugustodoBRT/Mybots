@@ -95,7 +95,14 @@ test('real stdio MCP handshake routes through HTTP and UI approval response with
   child.stdout.on('data', chunk => { buffer += chunk; let i; while ((i = buffer.indexOf('\n')) >= 0) { replies.push(JSON.parse(buffer.slice(0, i))); buffer = buffer.slice(i + 1); } });
   const send = (id, method, params) => child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id, method, params }) + '\n');
   send(1, 'initialize', { protocolVersion: '2024-11-05', capabilities: {}, clientInfo: { name: 'test', version: '1' } }); await until(() => replies.some(r => r.id === 1)); assert.equal(replies[0].result.serverInfo.name, 'mybots-tools');
-  send(2, 'tools/list'); await until(() => replies.some(r => r.id === 2)); assert.equal(replies.find(r => r.id === 2).result.tools.length, 75);
+  send(2, 'tools/list'); await until(() => replies.some(r => r.id === 2));
+  const names = replies.find(r => r.id === 2).result.tools.map(tool => tool.name);
+  for (const name of ['person_memory_read', 'person_memory_save', 'person_memory_forget']) {
+    assert.ok(names.includes(name), name);
+  }
+  for (const name of ['memory_read', 'memory_write', 'memory_delete', 'profile_read', 'profile_write', 'style_write']) {
+    assert.ok(!names.includes(name), name);
+  }
   send(3, 'tools/call', { name: 'task_create_item', arguments: { title: 'Estudar' } });
   await until(() => replies.some(r => r.id === 3)); assert.equal(replies.find(r => r.id === 3).result.isError, undefined); assert.equal(app.db.all('SELECT * FROM pending_items').length, 1);
   assert.ok(!JSON.stringify(app.state()).includes(cap.token));
@@ -205,7 +212,9 @@ test('new session: the IA session is forgotten, the conversation and memories st
   const { promptFor } = await import('../mobile/local.js');
   const withoutSession = { ...f.db.requireBot(f.bot.id), messages: f.db.page({ botId: f.bot.id, limit: 50 }).messages };
   const short = promptFor(withoutSession, f.db.page({ botId: f.bot.id, limit: 50 }).messages.find(item => item.role === 'user').id, { tools: true, maxChars: 24000 });
-  assert.match(short, /sessão nova.*memory_read/s); assert.doesNotMatch(short, /Nova sessão da IA iniciada/, 'the line is not part of what the person said');
+  assert.match(short, /Esta é uma sessão nova .*só as mensagens mais recentes/);
+  assert.match(short, /Se ela perguntar o que você sabe dela, consulte person_memory_read/);
+  assert.doesNotMatch(short, /Nova sessão da IA iniciada/, 'the line is not part of what the person said');
 });
 
 test('a conversation with a new-session line still backs up, restores and merges (the phone opened with "mensagem inválida")', async t => {

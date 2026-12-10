@@ -37,8 +37,9 @@ export function checkNote(row) {
   if (!validPath(row?.path) || kinds[row.path.split('/')[0]] !== row.kind || typeof row.title !== 'string' ||
       !(row.bot_id === null || typeof row.bot_id === 'string') ||
       ![row.created_at, row.updated_at].every(at => typeof at === 'string' && Number.isFinite(Date.parse(at)))) throw new Error('Nota inválida.');
-  checkBody(row.body);
-  checkBody(row.title);
+  if (row.path.startsWith('arquivo/importado-privado/')) {
+    if (typeof row.body !== 'string' || row.body.length > 8000 || row.title.length > 8000) throw new Error('Documento importado inválido.');
+  } else { checkBody(row.body); checkBody(row.title); }
 }
 
 const slug = value => value.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
@@ -146,7 +147,8 @@ export function noteTool(db, bot, tool, args) {
       message: (note ? '' : 'Você ainda não escreveu o índice; ') + 'a parte "auto" é gerada sozinha pelo MyBots a cada leitura (projetos, entregas recentes, notas): não a copie para o índice.' };
   }
   if (tool === 'shared.note_read') {
-    if (args.list) return { notes: db.all('SELECT path,title,bot_id,updated_at FROM notes WHERE instr(path,?)=1 ORDER BY updated_at DESC,path LIMIT 100', args.prefix) };
+    if (args.list) return { notes: db.all("SELECT path,title,bot_id,updated_at FROM notes WHERE instr(path,?)=1 AND path NOT LIKE 'arquivo/importado-privado/%' ORDER BY updated_at DESC,path LIMIT 100", args.prefix) };
+    if (args.path.startsWith('arquivo/importado-privado/')) throw new Error('Este documento importado está disponível na Biblioteca da pessoa.');
     const note = read(args.path), moved = !note && args.path.startsWith('entregas/') && read('arquivo/' + args.path.slice(9));
     if (moved) return { ...moved, movedFrom: args.path, message: 'Esta entrega já foi para o arquivo.' };
     if (!note) throw new Error('Nota não encontrada.');

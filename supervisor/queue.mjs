@@ -1,3 +1,4 @@
+import { memoryContext, memoryForTask } from './person-memory.mjs';
 import { styleText } from './style.mjs';
 import { EventEmitter } from 'node:events';
 import os from 'node:os';
@@ -159,9 +160,14 @@ export class Queue extends EventEmitter {
         // An IA session lives on the machine that made it: a bot that changed device starts a new one, with the history.
         const marker = 'session.lane.' + (turn ? turn.room_id + '.' : '') + task.bot_id;
         const laneMode = next.lane === 'pc' && (browserMode(this.db.requireBot(task.bot_id)) === 'claude') ? 'pc:claude-chrome' : next.lane === 'pc' && browserMode(this.db.requireBot(task.bot_id)) === 'mine' ? 'pc:mine' : next.lane;
-        const sessionLane = this.db.requireBot(task.bot_id).isChief ? laneMode + ':chief' : laneMode;
+        const memory = memoryForTask(this.db, task.id);
+        const blocked = memory.paused || memory.memoryless;
+        const context = memoryContext(this.db, blocked);
+        const sessionLane = laneMode + (this.db.requireBot(task.bot_id).isChief ? ':chief' : '') +
+          (blocked || context.text ? ':' + context.stamp : '');
         if ((this.db.get('SELECT value FROM metadata WHERE key=?', marker)?.value || 'phone') !== sessionLane) {
           if (turn) this.db.run('DELETE FROM room_sessions WHERE room_id=? AND bot_id=?', turn.room_id, task.bot_id); else this.db.run('DELETE FROM codex_sessions WHERE bot_id=?', task.bot_id);
+          this.db.run('DELETE FROM metadata WHERE key IN (?,?)', 'session.compact.' + (turn ? turn.room_id + '.' : '') + task.bot_id, 'session.handoff.' + (turn ? turn.room_id + '.' : '') + task.bot_id);
           this.db.run('INSERT INTO metadata VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', marker, sessionLane);
         }
         // Too big a session is replaced before this turn (not while it is running, never for a routine's one-off), with the latest messages only.
@@ -170,15 +176,16 @@ export class Queue extends EventEmitter {
           if (tooBig(load)) this.db.newSession(task.bot_id, `Nova sessão da IA, iniciada sozinha para economizar contexto (${why(load)}). A conversa, as memórias e as pendências continuam; só as mensagens mais recentes vão para a sessão nova. Para recomeçar quando quiser, escreva /clear.`, { roomId: turn?.room_id || null });
         }
         const compactKey = 'session.compact.' + (turn ? turn.room_id + '.' : '') + task.bot_id;
-        const handoff = this.db.get('SELECT 1 FROM metadata WHERE key=?', compactKey) ? this.db.handoff(task.bot_id, turn?.room_id || null) : null;
+        const handoff = !blocked && this.db.get('SELECT 1 FROM metadata WHERE key=?', compactKey) ? this.db.handoff(task.bot_id, turn?.room_id || null) : null;
         const compact = handoff ? HANDOFF_TAIL : this.db.get('SELECT 1 FROM metadata WHERE key=?', compactKey) ? COMPACT_CHARS : undefined;
         const owner = this.db.requireBot(task.bot_id);
         const bot = turn ? { ...owner, codexSessionId: this.db.roomSession(turn.room_id, owner.id) } : owner;
         // Account apps: only the ones picked for this bot; the rest of the account's connectors are blocked.
         const connectors = false, connectorDeny = [];
-        const personNote = this.db.get("SELECT body FROM notes WHERE path='chefe/voce.md'")?.body?.trim();
-        const styleNote = styleText(this.db);
-        const prompt = turn ? this.rooms.prompt(bot, task.id, { tools: Boolean(this.tools), resumed: Boolean(bot.codexSessionId), maxChars: compact, handoff }) : promptFor(this.chat(bot, task.message_id), task.message_id, { tools: Boolean(this.tools), maxChars: compact, handoff, personNote, styleNote });
+        const personMemory = context.text;
+        const styleNote = owner.isChief && !blocked ? styleText(this.db) : '';
+        const options = { tools: Boolean(this.tools), maxChars: compact, handoff, personMemory, styleNote, memoryBlocked: blocked };
+        const prompt = turn ? this.rooms.prompt(bot, task.id, { ...options, resumed: Boolean(bot.codexSessionId) }) : promptFor(this.chat(bot, task.message_id), task.message_id, options);
         // The reply as it is being written: the owner of the draft is the room (with the bot) or the private chat.
         const draftOf = text => { this.emit('changed', { event: 'message.draft', taskId: task.id, botId: task.bot_id, ...(turn ? { roomId: turn.room_id } : {}), text }); };
         // One try of the turn with `runBot`: the bot itself, or its reserve model when the subscription limit ended.
@@ -220,7 +227,7 @@ export class Queue extends EventEmitter {
             this.db.record('session_reset', 'A sessão guardada da IA não existe mais; a conversa continua numa sessão nova, com o histórico.', owner.id, task.id);
             capability?.close(); capability = this.tools?.open(task, controller.signal, next.lane);
             const fresh = { ...bot, codexSessionId: undefined };
-            reply = await attempt(fresh, turn ? this.rooms.prompt(fresh, task.id, { tools: Boolean(this.tools), resumed: false }) : promptFor(this.chat(fresh, task.message_id), task.message_id, { tools: Boolean(this.tools), personNote }), false);
+            reply = await attempt(fresh, turn ? this.rooms.prompt(fresh, task.id, { ...options, resumed: false }) : promptFor(this.chat(fresh, task.message_id), task.message_id, options), false);
           }
         }
         catch (error) {
@@ -230,7 +237,7 @@ export class Queue extends EventEmitter {
           capability?.close(); capability = this.tools?.open(task, controller.signal, next.lane);
           const spare = { ...owner, ...reserve, codexSessionId: undefined, ...(browserMode(owner) === 'claude' ? { browserMode: 'shared' } : {}) };
           this.db.record('model_fallback', `Limite do ${PROVIDER_NAMES[owner.provider] || 'Codex'} atingido; respondendo com o ${PROVIDER_NAMES[reserve.provider] || 'Codex'}.`, owner.id, task.id);
-          try { reply = await attempt(spare, promptFor(this.chat(spare, task.message_id), task.message_id, { tools: Boolean(this.tools), personNote }), true); }
+          try { reply = await attempt(spare, promptFor(this.chat(spare, task.message_id), task.message_id, options), true); }
           catch (second) { delete second.codexSessionId; second.provider = reserve.provider; throw second; }
           // Its session is the other CLI's: drop the bot's own so its next turn starts fresh from the saved history.
           reply = { ...reply, codexSessionId: undefined, fallback: true, provider: reserve.provider };
@@ -321,7 +328,8 @@ export class Queue extends EventEmitter {
     if (bot.codexSessionId) return { ...bot, messages: [this.db.message(messageId)].filter(Boolean).map(framed) };
     const page = this.db.page({ botId: bot.id, limit: PROMPT_WINDOW });
     // The Chefe's session in use: a new IA session reads only that chat's messages, not the other sessions'.
-    const open = bot.isChief ? this.db.chatSession(bot.id) : undefined;
+    const trigger = this.db.message(messageId);
+    const open = bot.isChief || trigger?.memoryless ? trigger?.session || null : undefined;
     const messages = open === undefined ? page.messages : page.messages.filter(message => (message.session || null) === open);
     return { ...bot, messages: messages.map(framed), earlier: page.more };
   }

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { nextRun } from '../mobile/routine-text.js';
-import { diaryPath, styleLines } from './style.mjs';
+import { diaryPath } from './style.mjs';
 
 /**
  * The Chefe speaks first (redesign, stage 2), like Muse: some things it tells as soon as they arrive, the rest waits for a round.
@@ -72,8 +72,8 @@ export function validWatch(args) {
 }
 
 export class Initiative {
-  constructor(db, { routines, queue, notify = async () => {}, changed = () => {}, clock = () => Date.now() } = {}) {
-    Object.assign(this, { db, routines, queue, notify, changed, clock });
+  constructor(db, { routines, queue, reviewMemory, notify = async () => {}, changed = () => {}, clock = () => Date.now() } = {}) {
+    Object.assign(this, { db, routines, queue, reviewMemory, notify, changed, clock });
     queue?.on('changed', change => { if (change?.event === 'task.done') this.finished(change.taskId).catch(() => {}); });
   }
   // The person's settings and watches travel with the other device (metadata 'initiative.config'); the cursors stay here.
@@ -167,7 +167,7 @@ export class Initiative {
       .map(event => ({ ...this.brief(event), ...(config.watch.find(watch => watch.mode === 'round' && matchesWatch(watch, event)) ? { watch: config.watch.find(watch => watch.mode === 'round' && matchesWatch(watch, event)).what } : {}) }));
   }
   /** Whether the person wrote to any bot since then (their own messages, not routines or the Chefe's own turns). */
-  talked(since) { return Boolean(this.db.get("SELECT 1 AS ok FROM messages WHERE json_extract(body,'$.role')='user' AND json_extract(body,'$.origin') IS NULL AND json_extract(body,'$.createdAt') >= ? LIMIT 1", since || '')?.ok); }
+  talked(since) { return Boolean(this.db.get("SELECT 1 AS ok FROM messages WHERE json_extract(body,'$.role')='user' AND json_extract(body,'$.origin') IS NULL AND coalesce(json_extract(body,'$.memoryless'),0)=0 AND json_extract(body,'$.createdAt') >= ? LIMIT 1", since || '')?.ok); }
   failures(since) {
     return this.db.all("SELECT bot_id, error, updated_at FROM tasks WHERE state='failed' AND updated_at > ? ORDER BY updated_at DESC LIMIT 5", since || now())
       .map(row => `- ${this.db.bot(row.bot_id)?.name || 'Um bot'} não terminou um trabalho: ${clip(row.error || 'erro', 160)}`);
@@ -183,6 +183,7 @@ export class Initiative {
       else { state.morningAt = new Date(this.next([config.morning])).toISOString(); this.saveLocal(state); }
     }
     if (state.roundAt <= stamp) {
+      if (config.roundsOn && !this.quiet()) this.reviewMemory?.(chief);
       if (config.roundsOn && !this.quiet()) { if (this.launch(chief, 'round', state, config)) return; }
       else { state.roundAt = new Date(this.next(config.rounds)).toISOString(); this.saveLocal(state); }
     }
@@ -198,11 +199,9 @@ export class Initiative {
     const rules = 'Só leia e avise: enviar, responder, pagar ou apagar só com a pessoa pedindo. Se houver um próximo passo claro, ofereça com user_decide (botões), incluindo a opção "Não me avise mais disso"; se ela escolher essa opção, registre com watch_add mode ignore.';
     const data = items.length ? [`O que chegou (${EXTERNAL}):`, ...items.slice(-INITIATIVE.eventsPerRun).map(item => this.line(item))] : [];
     const day = this.wall().day, yesterday = this.wall(this.clock() - 86400000).day;
-    const style = styleLines(this.db);
     const goals = 'Se houver uma novidade confirmada que afete uma meta, consulte goal_list e use goal_update para registrar o que aconteceu, o próximo passo e a data se conhecida. Preserve o que continua valendo e não invente progresso nem prazos.';
     if (kind === 'diary') return [`[${TITLES.diary} · ${time}]`,
-      `Execução automática do MyBots, no fim do dia; a pessoa não vê esta execução. Releia a conversa de hoje (e team_status, se houver equipe) e escreva o seu diário com shared_note_write em ${diaryPath(day)}, curto, em quatro partes: "## Ajudou" (o que deu certo e o que ela gostou), "## Errei" (o que saiu errado ou ela corrigiu, e como evitar), "## Em andamento" e "## Para amanhã" (o que deixar pronto ou lembrar no resumo da manhã). Depois veja se aprendeu algo sobre o jeito dela falar (tamanho das mensagens, formalidade, gírias, emojis) ou sobre como ela prefere as coisas; se sim, atualize com style_write a lista inteira (até 12 linhas curtas, mantendo o que continua valendo).`,
-      style.length ? `O seu jeito, como está hoje:\n${style.map(line => '- ' + line).join('\n')}` : 'Ainda não há nada anotado sobre o jeito dela.',
+      `Execução automática do MyBots, no fim do dia; a pessoa não vê esta execução. Releia a conversa de hoje (e team_status, se houver equipe) e escreva o seu diário com shared_note_write em ${diaryPath(day)}, curto, em quatro partes: "## Ajudou" (o que deu certo e o que ela gostou), "## Errei" (o que saiu errado ou ela corrigiu, e como evitar), "## Em andamento" e "## Para amanhã" (o que deixar pronto ou lembrar no resumo da manhã). A memória é guardada durante a conversa. Nesta revisão do dia, deixe style_write de fora.`,
       goals,
       `Não mande mensagem à pessoa: termine respondendo exatamente ${SILENT}.`].join('\n');
     const parts = kind === 'morning' ? [`[${TITLES.morning} · ${time}]`,

@@ -157,7 +157,36 @@ export class Attachments {
     return saved;
   }
   bytes(botId, id) { this.meta(botId, id); return readFileSync(this.path(id)); }
-  discard(items) { for (const item of items) { rmSync(this.path(item.id), { force: true }); this.db.run('DELETE FROM attachments WHERE id=?', item.id); } }
+  async forgetMatches(match, signal) {
+    const files = [];
+    let unreadable = 0;
+    for (const file of this.db.all('SELECT id,name,mime,size FROM attachments')) {
+      signal?.throwIfAborted();
+      if (match(file.name)) { files.push(file); continue; }
+      if (file.size > LIMITS.bytes || !this.has(file.id)) { unreadable++; continue; }
+      try {
+        const bytes = readFileSync(this.path(file.id));
+        let text = officeText(bytes, file.mime, file.name);
+        if (text === null && (TEXT.test(file.mime) || TEXT_NAMES.test(file.name))) text = bytes.toString('utf8');
+        if (text === null && this.pdf && (file.mime === 'application/pdf' || /\.pdf$/i.test(file.name))) {
+          const data = bytes.toString('base64');
+          let pages = 1;
+          for (let firstPage = 1; firstPage <= pages; firstPage += LIMITS.pdfPages) {
+            signal?.throwIfAborted();
+            const result = await this.pdf({ data, firstPage, maxPages: LIMITS.pdfPages, images: 'none' });
+            pages = result.pages;
+            if (match(result.text.map(page => page.text).join('\n'))) { text = result.text.map(page => page.text).join('\n'); break; }
+            if (result.text.some(page => !page.text.trim())) unreadable++;
+          }
+          if (text === null) text = '';
+        }
+        if (text === null) unreadable++;
+        else if (match(text)) files.push(file);
+      } catch { unreadable++; }
+    }
+    return { files, unreadable };
+  }
+  discard(items) { for (const item of items) { rmSync(this.path(item.id), { force: true }); this.db.run('DELETE FROM room_files WHERE attachment_id=?', item.id); this.db.run('DELETE FROM attachments WHERE id=?', item.id); } }
   async read(botId, id, { offset = 0, page = 1, asImage = false } = {}) {
     const row = this.meta(botId, id);
     // A big file (a video, a long recording) is not read here: it is for the person, who gets it with Open, Share and Save.

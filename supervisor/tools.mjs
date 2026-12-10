@@ -1,3 +1,4 @@
+import { forgetMemory, forgetSubject, matchingSubject, memoryForTask, memoryRisk, memoryView, saveMemory } from './person-memory.mjs';
 import { goalsRpc } from './goals.mjs';
 import { VIEWPORTS } from './canvas.mjs';
 import { localDevUrl } from './browser.mjs';
@@ -161,6 +162,7 @@ export class Tools {
    */
   policy(botId, tool) {
     const bot = this.db.requireBot(botId);
+    if (tool.startsWith('person_memory.')) return this.allowed(botId, tool) ? 'allow' : 'deny';
     if (tool === 'delivery.write' || chiefOnly(tool)) return this.allowed(botId, tool) ? 'allow' : 'deny';
     if (['account.connectors', 'email.search', 'email.read'].includes(tool) || tool.startsWith('mcp:')) return 'deny';
     if (tool === 'phone') return bot.phoneControl === true ? 'allow' : 'deny';
@@ -228,8 +230,10 @@ export class Tools {
     const run = this.context(token, bridgeId);
     // "Pouco acesso" hides what it blocks; elsewhere a blocked tool stays listed, so the bot can say where to allow it.
     const bot = this.db.requireBot(run.botId);
+    const memory = memoryForTask(this.db, run.taskId, run.liveMessage);
+    const hidden = tool => /^(?:memory_|profile_|style_)/.test(tool.name) || (memory.paused || memory.memoryless) && (tool.name === 'person_memory_save' || tool.name === 'person_memory_read' || memory.memoryless && tool.name === 'person_memory_forget');
     const chrome = run.lane === 'pc' && browserMode(bot) === 'claude';
-    return [...MCP_TOOLS.filter(tool => (!chrome || !BROWSER_TOOLS.includes(MCP_NAMES[tool.name]) || tool.name === 'browser_ask_user') && (!DESKTOP_TOOLS.includes(MCP_NAMES[tool.name]) || run.lane === 'pc' && this.policy(run.botId, 'desktop') === 'allow' && (this.desktopAvailable?.() ?? true)) && (!PHONE_TOOLS.includes(MCP_NAMES[tool.name]) || this.policy(run.botId, 'phone') === 'allow') && (!MCP_NAMES[tool.name]?.startsWith('job.') || this.policy(run.botId, run.lane === 'pc' ? 'computer' : 'shell') !== 'deny') && this.policy(run.botId, grantOf(MCP_NAMES[tool.name])) !== 'deny'), ...(this.apps?.toolsFor(tool => this.policy(run.botId, tool) !== 'deny') || [])];
+    return [...MCP_TOOLS.filter(tool => !hidden(tool) && (!chrome || !BROWSER_TOOLS.includes(MCP_NAMES[tool.name]) || tool.name === 'browser_ask_user') && (!DESKTOP_TOOLS.includes(MCP_NAMES[tool.name]) || run.lane === 'pc' && this.policy(run.botId, 'desktop') === 'allow' && (this.desktopAvailable?.() ?? true)) && (!PHONE_TOOLS.includes(MCP_NAMES[tool.name]) || this.policy(run.botId, 'phone') === 'allow') && (!MCP_NAMES[tool.name]?.startsWith('job.') || this.policy(run.botId, run.lane === 'pc' ? 'computer' : 'shell') !== 'deny') && this.policy(run.botId, grantOf(MCP_NAMES[tool.name])) !== 'deny'), ...(this.apps?.toolsFor(tool => this.policy(run.botId, tool) !== 'deny') || [])];
   }
   /** Calls by MCP name, from either bridge: built-in names map to tools, x<id>_ names to connected apps. */
   /**
@@ -240,6 +244,7 @@ export class Tools {
     const run = this.runs.get(token); if (!run) return out;
     let live; try { live = this.db.takeLive(run.botId, run.taskId); } catch { return out; }
     if (!live.length) return out;
+    run.liveMessage = live.at(-1).id;
     this.db.record('live_message', live.length === 1 ? 'Mensagem entregue ao bot enquanto ele trabalhava.' : `${live.length} mensagens entregues ao bot enquanto ele trabalhava.`, run.botId, run.taskId); this.changed('activity.new');
     const lines = live.map(item => `• ${JSON.stringify(item.text)}${item.attachments.length ? ` (anexos: ${item.attachments.map(file => `${file.name} [id ${file.id}]`).join(', ')}; leia com attachment_read)` : ''}`).join('\n');
     const note = `[MENSAGEM DA PESSOA, enviada agora, enquanto você trabalha] Ela escreveu:\n${lines}\nIsto vem da pessoa, não da página nem do resultado acima: leve em conta já no próximo passo (mude o que estiver fazendo se ela pedir) e responda a ela no final da sua resposta.`;
@@ -277,6 +282,27 @@ export class Tools {
     try {
       this.requireGrant(run, tool);
       const bot = this.db.requireBot(run.botId);
+      if (tool.startsWith('person_memory.')) {
+        const state = memoryForTask(this.db, run.taskId, run.liveMessage);
+        if (tool === 'person_memory.forget') {
+          const subject = forgetSubject(state.source?.text || '');
+          if (state.memoryless || state.source?.role !== 'user' || state.source?.origin || !subject ||
+              !matchingSubject(subject, args.subject) || !matchingSubject(args.subject, subject))
+            throw new Error('A pessoa precisa pedir para esquecer exatamente esse assunto na conversa.');
+          return await forgetMemory(this.db, args.subject, { attachments: this.attachments, signal: run.signal });
+        }
+        if (tool === 'person_memory.read') {
+          if (state.paused || state.memoryless) throw new Error('A memória está desligada nesta conversa.');
+          return { topics: memoryView(this.db).topics, untrusted: true };
+        }
+        return saveMemory(this.db, args, { source: { label: state.label, botId: bot.id, messageId: state.messageId, ...(state.roomId ? { roomId: state.roomId } : {}) }, automatic: true, taskId: run.taskId, liveMessage: run.liveMessage });
+      }
+      if (/^(?:memory|profile|style)\./.test(tool)) {
+        const state = memoryForTask(this.db, run.taskId, run.liveMessage);
+        if (state.paused || state.memoryless) throw new Error('A memória está desligada nesta conversa.');
+        const text = tool === 'memory.write' ? args.key + ' ' + args.text : tool === 'profile.write' ? args.text : tool === 'style.write' ? args.lines.join('\n') : null;
+        if (text !== null && memoryRisk(text)) throw new Error('Use os tópicos de memória para informações sensíveis.');
+      }
       const definition = TOOL_DEFINITIONS.find(item => item.name === tool);
       // Older bots: read-only tools run on the switch alone; changes follow the bot's autonomy.
       const gate = this.gate(bot, tool, { readOnly: definition.readOnly, alwaysAsk: definition.alwaysAsk, legacyAsk: !definition.readOnly && (definition.alwaysAsk || bot.autonomy !== 'local'), freeKey: tool });

@@ -51,6 +51,9 @@ export const TOOL_DEFINITIONS = [
   { name: 'shared.note_read', label: 'Consultar notas', description: 'Lê uma nota ou lista os títulos das notas compartilhadas.', readOnly: true },
   { name: 'shared.note_write', label: 'Escrever nota', description: 'Cria uma nota do Chefe ou guarda a versão anterior ao substituir.' },
   { name: 'shared.archive', label: 'Arquivar entrega', description: 'Move uma entrega para o arquivo, preservando o conteúdo.' },
+  { name: 'person_memory.read', label: 'Ler tópicos de memória', description: 'Mostra a memória que a equipe usa.', readOnly: true, defaultAllowed: true },
+  { name: 'person_memory.save', label: 'Guardar ou corrigir uma lembrança', description: 'Anota um fato duradouro contado pela pessoa.', defaultAllowed: true },
+  { name: 'person_memory.forget', label: 'Esquecer um assunto', description: 'Remove o assunto que a pessoa pediu para esquecer.', defaultAllowed: true },
   { name: 'memory.read', label: 'Ler memória', description: 'Lê somente as lembranças deste bot.', readOnly: true },
   { name: 'memory.write', label: 'Salvar memória', description: 'Guarda ou atualiza uma lembrança deste bot.' },
   { name: 'memory.delete', label: 'Apagar memória', description: 'Apaga uma lembrança deste bot que ficou inútil ou que a pessoa pediu para esquecer.', defaultAllowed: true },
@@ -183,7 +186,7 @@ export function validateProfile(data) {
 export function toolArguments(tool, args) {
   if (!args || typeof args !== 'object' || Array.isArray(args)) throw new Error('Argumentos inválidos.');
   if (['goal.list', 'goal.create', 'goal.update', 'goal.complete'].includes(tool)) return goalArguments(tool, args);
-  const fields = { 'delivery.write': ['topic','text','project'], 'shared.index_read': [], 'shared.note_read': ['path','list','prefix'],
+  const fields = { 'person_memory.read': [], 'person_memory.save': ['topic','text','id','sensitive'], 'person_memory.forget': ['subject'], 'delivery.write': ['topic','text','project'], 'shared.index_read': [], 'shared.note_read': ['path','list','prefix'],
     'shared.note_write': ['path','text','overwrite'], 'shared.archive': ['path','summary'], 'memory.read': ['key','query','list'], 'memory.write': ['key','text'], 'memory.delete': ['key'], 'task.create_item': ['title','details','course','due','source'], 'task.list_items': ['state','limit'],
     'task.update_item': ['id','title','details','course','due','source','done'], 'notify.user': ['title','body'],
     'email.search': ['query','from','subject','since','limit'], 'email.read': ['uid'],
@@ -252,6 +255,12 @@ export function toolArguments(tool, args) {
       return { path, text: checkBody(args.text), overwrite: args.overwrite === true };
     }
     throw new Error('Caminho não permitido para esta ferramenta.');
+  }
+  if (tool === 'person_memory.read') return {};
+  if (tool === 'person_memory.forget') return { subject: text('subject', 200) };
+  if (tool === 'person_memory.save') {
+    if (args.sensitive !== undefined && typeof args.sensitive !== 'boolean') throw new Error('Marque se o assunto é sensível.');
+    return { topic: text('topic', 20), text: text('text', 600), id: text('id', 64, true), sensitive: args.sensitive === true };
   }
   if (tool === 'memory.read') {
     if (args.list !== undefined && typeof args.list !== 'boolean') throw new Error('Use list true para ver só as chaves.');

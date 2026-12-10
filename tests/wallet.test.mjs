@@ -63,24 +63,28 @@ test('browser_pay validates what the bot declares and converts reais to centavos
   assert.equal(toolArguments('browser.pay', { ...purchase, card: '3831' }).card, '3831');
 });
 
-test('with full access a purchase runs directly; the app gets the intent in centavos and the activity records it', async t => {
+test('with full access a purchase asks; the app gets the approved intent in centavos and activity records it', async t => {
   const f = await setup(t, 'full', paid);
   const run = f.open();
   const pending = run.call('browser_pay', purchase);
+  await f.respond(true);
   const result = await pending;
   assert.equal(result.paid, true); assert.equal(result.card, 'final 4242'); assert.match(result.next, /finalizar/);
   const sent = f.phone.seen.find(command => command.op === 'pay');
   assert.deepEqual(sent.args.intent, { ...purchase, total: 8990 }); assert.equal(sent.args.botName, 'Compras');
   assert.match(f.app.state().activity.map(entry => entry.detail).join('\n'), /Compras pagou R\$ 89,90 em loja\.example: Livro de receitas/);
-  await run.call('browser_pay', purchase);
+  const another = run.call('browser_pay', purchase);
+  await f.respond(true);
+  await another;
   assert.equal(f.app.state().approvals.length, 0);
   assert.equal(f.phone.seen.filter(command => command.op === 'pay').length, 2);
 });
 
-test('retired always-ask settings do not add a permission card before paying', async t => {
+test('wallet approval is asked by default and respects its explicit setting', async t => {
   const f = await setup(t, 'free', paid);
   const run = f.open();
   const asked = run.call('browser_pay', purchase);
+  await f.respond(true);
   await asked;
   await f.app.rpc('free.set', { ask: ['risky'] });
   await run.call('browser_pay', purchase);
@@ -100,6 +104,7 @@ test('Congelar from the app or the notice stops the paying turn at once', async 
   await f.app.rpc('free.set', { ask: [] });
   let paidNow; const done = new Promise(resolve => { paidNow = resolve; });
   const task = f.app.db.enqueue(f.bot.id, randomUUID(), 'Compre', selection);
+  await f.app.rpc('free.set', { ask: [] });
   f.app.queue.execute = async (bot, prompt, { tools, signal }) => {
     const bridgeId = randomUUID(); f.app.tools.context(tools.token, bridgeId, true);
     await f.app.tools.callMcp(tools.token, { bridgeId, callId: randomUUID(), name: 'browser_pay', args: purchase });

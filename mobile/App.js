@@ -9,7 +9,7 @@ import { useFonts, PlusJakartaSans_400Regular, PlusJakartaSans_500Medium, PlusJa
 import { useColorScheme, View, BackHandler, Linking, AppState, Alert, useWindowDimensions, StatusBar, Text, Pressable, Modal, ScrollView, ActivityIndicator } from 'react-native';
 import { styles } from './styles';
 import { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
-import { nativeMessage, formatRunLog, shareText, DesktopNetwork, Avatar, PrimaryButton, DesktopPair, RoomSheet, ModelSettings, FallbackSettings, SheetHeader, PersonName, ThemeChoice, ScreenOff, ComputerPanel, WidgetRow, PhoneAccess, PhoneControlAccess, WalletPanel, UpdateCard, ApprovalCard, ItemsByDeadline, ShareSheet, ShareTargets, RunLogModal } from './components/shared';
+import { nativeMessage, formatRunLog, shareText, DesktopNetwork, Avatar, PrimaryButton, DesktopPair, RoomSheet, ModelSettings, FallbackSettings, SheetHeader, PersonName, ThemeChoice, ScreenOff, ComputerPanel, WidgetRow, PhoneAccess, PhoneControlAccess, WalletPanel, UpdateCard, ApprovalCard, ShareSheet, ShareTargets, RunLogModal } from './components/shared';
 import { Splash } from './components/Splash';
 import { decisionHandler, routineHandler } from './components/Message';
 import { SearchSheet } from './components/Search';
@@ -17,8 +17,7 @@ import { SettingsSheet } from './components/Settings';
 import { NewBot } from './components/NewBot';
 import { DesktopShell } from './components/DesktopShell';
 import { RoomsPage, WalletPage } from './components/DesktopPages';
-import { ActivityColumns, ActivityPage } from './components/Activity';
-import { UsagePanel } from './components/Usage';
+import { ActivityPage } from './components/Activity';
 import { desktop, pwa, column, paintPage, desktopBus, pendingBrowser } from './desktop';
 import { downloadFromComputer } from './web-file';
 import { DEFAULT_ACCOUNT } from './ai-accounts';
@@ -710,10 +709,10 @@ function AppMain() {
       setLogsCopied(true);
     } catch { setLogsCopied(false); }
   };
-  const respondApproval = async (approval, approved, always = false) => {
+  const respondApproval = async (approval, approved, always = false, reason = '') => {
     setApprovalBusy(approval.id);
-    try { await supervisor.current.call(...(approval.kind === 'negotiation' ? ['negotiation.respond', { offerId: approval.offerId, accept: approved }] : ['approval.respond', { approvalId: approval.id, actionHash: approval.actionHash, approved, always }])); await loadSupervisorState(); }
-    catch (error) { setLoadError(error.message); }
+    try { await supervisor.current.call(...(approval.kind === 'negotiation' ? ['negotiation.respond', { offerId: approval.offerId, accept: approved, reason }] : ['approval.respond', { approvalId: approval.id, actionHash: approval.actionHash, approved, always, reason }])); await loadSupervisorState(); }
+    catch (error) { Alert.alert('Não consegui registrar a decisão', nativeMessage(error)); }
     finally { setApprovalBusy(null); }
   };
   const saveProfile = async payload => {
@@ -901,7 +900,7 @@ function AppMain() {
       remote={backend === 'pc'} pcLink={currentLink()} pcVia={data?.via} setupBusy={setupBusy} setupError={setupError} pairPc={pairPc} forgetPc={forgetPc} useComputerOnly={useComputerOnly}
       onAsk={text => { if (!chiefId) return; goHome(); setDraft(text); }} onOpenBot={openDesktopBot} onFileAction={fileAct} fileBusy={fileBusy} fileNote={fileNote} allowShare={nativeAvailable && !desktop} />
     : pageTab === 'me' ? <MyBotScreen onStyleSave={async lines => { await supervisor.current.call('style.set', { lines }); await loadSupervisorState(); }} loadDiary={() => supervisor.current.call('diary.latest', {})} onMenu={openMenu} menuDot={waitingAny} onProfile={(target, tab) => { setProfileTab(tab || null); setProfileId(target.id); }}
-      onMemory={mode === 'phone' ? () => setDeskPage('memory') : null} onOpenMap={mode === 'phone' ? () => setDeskPage('library-map') : null} onCanvas={() => setDeskPage('canvas')} onTeam={openTeam} onUsage={() => setActivityVisible(true)}
+      onMemory={mode === 'phone' ? () => setDeskPage('memory') : null} onOpenMap={mode === 'phone' ? () => setDeskPage('library-map') : null} onCanvas={() => setDeskPage('canvas')} onTeam={openTeam} onUsage={() => setActivityVisible('usage')}
       onSettings={() => setMaintenanceVisible(true)} onCreateChief={canCreateChief ? startChief : null} call={(method, params) => supervisor.current.call(method, params)} reload={loadSupervisorState}
       onAsk={text => { if (!chiefId) return; goHome(); setDraft(text); }} onRefreshLimits={async provider => { await supervisor.current.call('limits.refresh', { provider }); await loadSupervisorState(); }} />
     : null) : null;
@@ -915,7 +914,8 @@ function AppMain() {
     ...(mode === 'phone' ? [{ key: 'library', label: 'Biblioteca', icon: 'folder', onPress: () => setDeskPage('library') }] : []),
     { key: 'canvas', label: 'Canvas', icon: 'canvas', onPress: () => setDeskPage('canvas') },
     { key: 'routines', label: 'Rotinas', icon: 'bolt', count: (data.routines || []).filter(item => item.enabled).length || null, onPress: () => openRoutines() },
-    { key: 'activity', label: 'Atividade', icon: 'activity', dot: waitingAny, onPress: () => setActivityVisible(true) },
+    { key: 'activity', label: 'Atividade', icon: 'activity', onPress: () => setActivityVisible(true) },
+    { key: 'approvals', label: 'Aprovações', icon: 'shield', dot: Boolean(data.approvals?.length), onPress: () => setActivityVisible('approvals') },
     ...(nativeAvailable && backend !== 'pc' ? [{ key: 'wallet', label: 'Carteira', icon: 'wallet', onPress: () => setWalletVisible(true) }] : []),
     { key: 'settings', label: 'Ajustes', icon: 'settings', onPress: () => setMaintenanceVisible(true) },
     ...((data.bots || []).some(item => !item.deletedAt && !item.isChief) ? [{ key: 'bots', section: desktop ? 'Conversas' : 'Seus bots' }] : []),
@@ -925,6 +925,14 @@ function AppMain() {
     { key: 'new', label: 'Novo bot', icon: 'plus', onPress: () => setCreateVisible(true) }
   ] : [];
   // On the computer these are whole pages beside the icon bar instead of sheets.
+  const openActivityOrigin = ({ roomId: originRoom, botId: originBot }) => {
+    setActivityVisible(false); setDeskPage(null);
+    if (originRoom && data?.rooms?.some(item => item.id === originRoom && !item.deletedAt)) openDesktopRoom(originRoom);
+    else if (originBot && data?.bots?.some(item => item.id === originBot && !item.deletedAt)) openDesktopBot(originBot);
+  };
+  const activityPage = (initialTab, onClose) => <ActivityPage data={data} reload={loadSupervisorState} cancelTask={cancelTask}
+    completeItem={completeItem} initialTab={initialTab} onClose={onClose} onOrigin={openActivityOrigin}
+    call={{ respond: respondApproval, busy: approvalBusy, method: (method, params) => supervisor.current.call(method, params) }} />;
   const canvasPage = onClose => data ? <Canvas data={data} call={callNotes} onSend={canvasSend} sending={sending} onClose={onClose}
     onOpenBot={id => { setDeskPage(null); desktop ? openDesktopBot(id) : navigate({ kind: 'bot', id }); }}
     onOpenBrowser={id => { if (desktop) { desktopBus.emit('browser-full', { botId: id }); return; } pendingBrowser.botId = id; setDeskPage(null); navigate({ kind: 'bot', id }); }}
@@ -968,7 +976,7 @@ function AppMain() {
       remote={false} pcLink={currentLink()} pcVia={data?.via} setupBusy={setupBusy} setupError={setupError} pairPc={pairPc} forgetPc={forgetPc} useComputerOnly={useComputerOnly}
       onAsk={text => { if (!chiefId) return; setDeskPage(null); goHome(); setDraft(text); }} onOpenBot={id => { setDeskPage(null); openDesktopBot(id); }} onFileAction={fileAct} fileBusy={fileBusy} fileNote={fileNote} allowShare={false} />,
     me: <MyBotScreen onStyleSave={async lines => { await supervisor.current.call('style.set', { lines }); await loadSupervisorState(); }} loadDiary={() => supervisor.current.call('diary.latest', {})} onMenu={() => {}} menuDot={false} onProfile={(target, tab) => { setProfileTab(tab || null); setProfileId(target.id); }}
-      onMemory={() => setDeskPage('memory')} onOpenMap={() => setDeskPage('library-map')} onCanvas={() => setDeskPage('canvas')} onTeam={() => setDeskPage('bots')} onUsage={() => setDeskPage('activity')}
+      onMemory={() => setDeskPage('memory')} onOpenMap={() => setDeskPage('library-map')} onCanvas={() => setDeskPage('canvas')} onTeam={() => setDeskPage('bots')} onUsage={() => setDeskPage('activity-usage')}
       onSettings={() => setDeskPage('settings')} onCreateChief={canCreateChief ? startChief : null} call={(method, params) => supervisor.current.call(method, params)} reload={loadSupervisorState}
       onAsk={text => { if (!chiefId) return; setDeskPage(null); goHome(); setDraft(text); }} onRefreshLimits={async provider => { await supervisor.current.call('limits.refresh', { provider }); await loadSupervisorState(); }} />,
     bots: <TeamScreen onBack={null} onOpen={id => { setDeskPage(null); openDesktopBot(id); }} onProfile={target => { setProfileTab(null); setProfileId(target.id); }} onCreate={() => setCreateVisible(true)}
@@ -976,7 +984,9 @@ function AppMain() {
     rooms: <RoomsPage rooms={data?.rooms || []} bots={data?.bots || []} onRoom={id => { setDeskPage(null); openDesktopRoom(id); }} onNewRoom={() => setRoomSheet({})} onEditRoom={target => setRoomSheet({ room: target })} />,
     wallet: <WalletPage bots={(data?.bots || []).filter(item => !item.deletedAt)} negotiations={data?.negotiations || []} onOpenProfile={(target, tab) => { setProfileTab(tab || null); setProfileId(target.id); }} />,
     memory: memoryView,
-    activity: <ActivityPage data={data} reload={loadSupervisorState} cancelTask={cancelTask} completeItem={completeItem} call={{ respond: respondApproval, busy: approvalBusy, method: (method, params) => supervisor.current.call(method, params) }} />,
+    activity: activityPage('done'),
+    approvals: activityPage('approvals'),
+    'activity-usage': activityPage('usage'),
     settings: <SettingsSheet inline onClose={() => setDeskPage(null)} a={settingsContext} />,
     canvas: canvasPage(null)
   } : {};
@@ -1056,37 +1066,8 @@ function AppMain() {
       onOpenRoutine={item => { if (desktop) { setDeskPage(null); openDesktopBot(item.botId); } setProfileTab('routines'); setProfileId(item.botId); }}
       onOpenGoal={() => setDeskPage('goals')}
       onOpenMemory={item => { setMemoryTopic(item.topic || null); setDeskPage('memory'); }} />
-    <Modal transparent visible={activityVisible} animationType="slide" onRequestClose={() => setActivityVisible(false)}>
-      <View style={styles.sheetBackdrop}><View style={[styles.sheet, styles.sheetTall, desktop && { maxWidth: 1180, width: '100%', alignSelf: 'center' }]}>
-        <View style={styles.sheetHandle} />
-        <SheetHeader title="Atividade" subtitle={`${data?.supervisorConnected ? 'Supervisor conectado' : 'Supervisor desconectado'} · último sinal ${data?.heartbeat ? new Date(data.heartbeat).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : 'não confirmado'}`} onClose={() => setActivityVisible(false)} />
-        {desktop ? <ActivityColumns data={data} reload={loadSupervisorState} cancelTask={cancelTask} completeItem={completeItem} call={{ respond: respondApproval, busy: approvalBusy, method: (method, params) => supervisor.current.call(method, params) }} /> : <ScrollView style={styles.sheetOptions} contentContainerStyle={{ paddingBottom: 18 }}>
-          {mode === 'phone' ? <><Text style={styles.sheetSection}>Uso</Text><UsagePanel usage={data?.usage} bots={data?.bots || []} connections={data?.connections}
-            onRefresh={async provider => { await supervisor.current.call('limits.refresh', { provider }); await loadSupervisorState(); }} /></> : null}
-          {mode === 'phone' ? <Text style={styles.sheetSection}>Funcionamento</Text> : null}
-          {mode === 'phone' ? <View style={styles.modeOption}>
-            <Text style={styles.optionLabel}>Interrupções · {(data?.interruptions || []).length ? `${data.interruptions.filter(item => Date.now() - Date.parse(item.created_at) < 7 * 86400000).length} nos últimos 7 dias` : 'nenhuma registrada'}</Text>
-            {(data?.interruptions || []).slice(0, 5).map(item => <View key={item.id} style={styles.interruption}><Icon name={item.kind === 'supervisor_restarted' ? 'refresh' : 'pause'} size={14} color={item.kind === 'supervisor_restarted' ? C.accent : C.amber} /><Text style={[styles.optionDetail, { flex: 1, marginTop: 0 }]}>{item.detail}</Text></View>)}
-            {!(data?.interruptions || []).length ? <Text style={styles.optionDetail}>Quando o celular pausar ou parar o supervisor, aparece aqui quando foi e como ele voltou.</Text> : null}
-          </View> : null}
-          {(data?.approvals || []).length ? <Pressable accessibilityRole="button" onPress={() => { setActivityVisible(false); openTeam(); }} style={[styles.modeOption, styles.rowOption]}>
-            <View style={[styles.rowIcon, { backgroundColor: C.accent + '22' }]}><Icon name="hand" size={19} color={C.accent} /></View>
-            <View style={{ flex: 1 }}><Text style={styles.optionLabel}>{data.approvals.length > 1 ? `${data.approvals.length} decisões esperam você` : '1 decisão espera você'}</Text><Text style={styles.optionDetail}>Aprove ou recuse na tela inicial ou na conversa do bot. Cada decisão aparece num lugar só.</Text></View>
-            <Icon name="right" size={16} color={C.faint} /></Pressable> : null}
-          <ItemsByDeadline items={(data?.pendingItems || []).filter(item => item.state === 'open')} bots={data?.bots || []} onComplete={completeItem} />
-          {(data?.tasks || []).filter(task => ['queued','running','waiting_approval'].includes(task.state)).length ? <Text style={styles.sheetSection}>Em andamento</Text> : null}
-          {(data?.tasks || []).filter(task => ['queued','running','waiting_approval'].includes(task.state)).map(task => <View key={task.id} style={[styles.modeOption, styles.rowOption]}>
-            <Avatar bot={data.bots.find(item => item.id === task.bot_id) || { name: 'Bot' }} size={36} state={task.state === 'waiting_approval' ? 'waiting' : 'working'} tile={false} />
-            <View style={{ flex: 1 }}><Text style={styles.optionLabel}>{data?.bots?.find(item => item.id === task.bot_id)?.name || 'Bot'}</Text><Text style={styles.optionDetail}>{({ queued: 'Na fila', running: 'Respondendo', waiting_approval: 'Aguardando decisão' })[task.state]}</Text></View>
-            <Pressable accessibilityRole="button" onPress={() => cancelTask(task.id)} style={styles.stopButton}><Icon name="stop" size={13} color={C.muted} /><Text style={styles.stopText}>Parar</Text></Pressable>
-          </View>)}
-          <Text style={styles.sheetSection}>Histórico</Text>
-          <View style={styles.timeline}>{(data?.activity || []).slice(0, 40).map(item => <View key={item.id} style={styles.timelineRow}>
-            <View style={[styles.timelineDot, /fail|denied|late|error/.test(item.kind) && { backgroundColor: C.red }, /approval/.test(item.kind) && { backgroundColor: C.amber }, /done|created|accepted|reminder|downloaded/.test(item.kind) && { backgroundColor: C.accent }]} />
-            <View style={{ flex: 1 }}><Text style={styles.timelineText}>{item.detail}</Text><Text style={styles.timelineMeta}>{data.bots.find(bot => bot.id === item.bot_id)?.name ? `${data.bots.find(bot => bot.id === item.bot_id).name} · ` : ''}{new Date(item.created_at).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</Text></View>
-          </View>)}</View>
-        </ScrollView>}
-      </View></View>
+    <Modal visible={Boolean(activityVisible)} animationType="fade" onRequestClose={() => setActivityVisible(false)}>
+      {activityVisible ? activityPage(activityVisible === true ? 'done' : activityVisible, () => setActivityVisible(false)) : null}
     </Modal>
     <Modal transparent visible={!desktop && !inLibrary && Boolean(fileSheet)} animationType="slide" onRequestClose={() => { setFileSheet(null); setFileNote(''); }}>
       <View style={styles.sheetBackdrop}><View style={styles.sheet}>

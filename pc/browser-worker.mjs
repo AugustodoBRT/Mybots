@@ -2,7 +2,7 @@ import { chromium } from 'playwright-core';
 import { findChrome, chromeProfile, userAgentFor } from './chrome.mjs';
 import { generateKeyPairSync, randomBytes, privateDecrypt, createDecipheriv } from 'node:crypto';
 import { lookup } from 'node:dns/promises';
-import { readPage, inspectPoint, markPage, captchaState } from '../supervisor/browser-page.mjs';
+import { readPage, inspectPoint, submissionFields, isSubmission, markPage, captchaState } from '../supervisor/browser-page.mjs';
 import { viewSize } from '../supervisor/browser-frame.mjs';
 import { redactCardNumbers } from '../supervisor/card-pan.mjs';
 import { readCheckoutTotal } from '../supervisor/wallet-checkout.mjs';
@@ -39,6 +39,12 @@ export async function allowedUrl(value, { local = false, home = homedir() } = {}
   const ips = await lookup(url.hostname.replace(/^\[|\]$/g, ''), { all: true });
   for (const { address } of ips) safeUrl(`${url.protocol}//${address.includes(':') ? '[' + address + ']' : address}/`);
   return url.href;
+}
+
+function verifyTarget(actual, expected) {
+  if (expected && ['kind', 'label', 'url', 'fields'].some(key => JSON.stringify(actual[key]) !== JSON.stringify(expected[key]))) {
+    throw new Error('O alvo mudou. Leia a página e tente de novo.');
+  }
 }
 
 export const CHROME_SETUP = 'Abra o Chrome e ligue a depuração em chrome://inspect/#remote-debugging (uma vez).';
@@ -746,10 +752,21 @@ export class BrowserSession {
     const selector = `[data-mybots-id="${id}"]`;
     return (this.elementFrames?.get(id) || this.page).locator(selector);
   }
-  async inspect(id) {
+  async inspect(id, submit = false) {
     const target = this.target(id);
     if (await target.count() !== 1) throw new Error('Elemento não encontrado. Use browser_read de novo.');
-    return target.evaluate((el, source) => ({ kind: el.type === 'password' ? 'password' : el.type === 'file' ? 'file' : el.type === 'submit' || el.type === 'image' || el.tagName === 'BUTTON' && el.type !== 'button' ? 'submit' : 'field', label: (0, eval)(`(${source})`)(el) ? 'Campo de cartão' : (el.getAttribute('aria-label') || el.labels?.[0]?.textContent || el.placeholder || el.textContent || el.name || '').replace(/\s+/g, ' ').trim().slice(0, 200), url: location.href }), CARD_FIELD_SOURCE);
+    return target.evaluate((el, { card, fields, detect, submit }) => {
+      const secret = el.type === 'password' || (0, eval)('(' + card + ')')(el);
+      const label = secret ? 'Campo protegido' : (el.getAttribute('aria-label') || el.labels?.[0]?.textContent || el.placeholder || el.textContent || el.name || '').replace(/\s+/g, ' ').trim().slice(0, 200);
+      const sends = !secret && (submit || (0, eval)('(' + detect + ')')(el, 'click', label));
+      const kind = secret ? 'password' : el.type === 'file' ? 'file' : sends ? 'submit' : 'field';
+      return { kind, label, url: location.href, ...(sends ? { fields: (0, eval)('(' + fields + ')')(el) } : {}) };
+    }, { card: CARD_FIELD_SOURCE, fields: submissionFields.toString(), detect: isSubmission.toString(), submit });
+  }
+  inspectPosition(args) {
+    return this.pageData(({ args, point, fields, detect }) =>
+      (0, eval)('(' + point + ')')(args, (0, eval)('(' + fields + ')'), (0, eval)('(' + detect + ')')),
+    { args, point: inspectPoint.toString(), fields: submissionFields.toString(), detect: isSubmission.toString() });
   }
   async command(op, input = {}) {
     if (op !== 'login_cancel' && op !== 'pay_clear') {
@@ -821,10 +838,11 @@ export class BrowserSession {
       return this.info();
     }
     if (op === 'act') {
-      const target = await this.pageData(inspectPoint, args);
-      if (expectedTarget && ['kind','label','url'].some(key => target[key] !== expectedTarget[key])) throw new Error('O alvo mudou. Leia a página e tente de novo.');
+      const target = await this.inspectPosition(args);
+      verifyTarget(target, expectedTarget);
       const mouse = this.page.mouse, before = this.downloadSerial, popups = this.popupSerial;
       await this.showAction('act', args, target, target.rect, ['key','scroll'].includes(args.action) ? null : { x: args.x, y: args.y });
+      if (expectedTarget) verifyTarget(await this.inspectPosition(args), expectedTarget);
       if (args.action === 'key') await this.page.keyboard.press(args.key);
       else if (args.action === 'hover') await mouse.move(args.x, args.y);
       else if (args.action === 'scroll') { await mouse.move(args.x, args.y); await mouse.wheel(args.dx, args.dy); }
@@ -840,24 +858,28 @@ export class BrowserSession {
         if (args.submit) await this.page.keyboard.press('Enter');
       }
       else await mouse.click(args.x, args.y, { button: args.action === 'right_click' ? 'right' : 'left' });
-      const { rect, ...shown } = target;
+      const { rect, fields, ...shown } = target;
       await this.afterPopup(popups);
       return this.withCopied(this.withDownload(this.withTabNote({ ...await this.info(), target: shown }), await this.awaitDownload(before)));
     }
-    if (op === 'inspect') return args.action ? this.pageData(inspectPoint, args) : this.inspect(args.id);
+    if (op === 'inspect') return args.action ? this.inspectPosition(args) : this.inspect(args.id, args.submit === true);
     if (op === 'click') {
       const inspected = await this.inspect(args.id), before = this.downloadSerial;
+      verifyTarget(inspected, expectedTarget);
       await this.showAction('click', args, inspected, await this.target(args.id).boundingBox().catch(() => null));
       const popups = this.popupSerial;
+      if (expectedTarget) verifyTarget(await this.inspect(args.id), expectedTarget);
       await this.target(args.id).click({ noWaitAfter: true });
       await this.afterPopup(popups);
       return this.withCopied(this.withDownload(this.withTabNote(await this.info()), await this.awaitDownload(before)));
     }
     if (op === 'type') {
-      const target = this.target(args.id); const inspected = await this.inspect(args.id);
+      const target = this.target(args.id); const inspected = await this.inspect(args.id, args.submit);
+      verifyTarget(inspected, expectedTarget);
       if (inspected.kind === 'password') throw new Error('Senhas só por browser_login ou pela pessoa no Chrome.');
       if (await target.evaluate((el, source) => !!(0, eval)(`(${source})`)(el), CARD_FIELD_SOURCE)) throw new Error('Campos de cartão só podem ser preenchidos pela carteira ou pela pessoa.');
       await this.showAction('type', args, inspected, await target.boundingBox().catch(() => null));
+      if (expectedTarget) verifyTarget(await this.inspect(args.id, args.submit), expectedTarget);
       if (await target.evaluate(el => el.tagName === 'SELECT')) await target.selectOption({ label: args.text });
       else await target.fill(args.text);
       if (args.submit) await target.press('Enter', { noWaitAfter: true });

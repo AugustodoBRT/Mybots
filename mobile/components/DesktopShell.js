@@ -275,7 +275,8 @@ export function DesktopShell({ team, onTeam, onCreateChief, data: fallback, erro
     ['memory', 'Memória', () => openPage('memory'), page === 'memory', false],
     ['canvas', 'Canvas', () => openPage('canvas'), page === 'canvas', false],
     ['bolt', 'Rotinas', () => openPage('routines'), page === 'routines', false],
-    ['activity', 'Atividade', () => openPage('activity'), page === 'activity', waiting > 0 && page !== 'activity'],
+    ['activity', 'Atividade', () => openPage('activity'), ['activity', 'activity-usage'].includes(page), false],
+    ['shield', 'Aprovações', () => openPage('approvals'), page === 'approvals', Boolean(data.approvals?.length) && page !== 'approvals'],
     ['spark', 'Ideias', () => openPage('ideas'), page === 'ideas', false],
     ['calendar', 'Metas', () => openPage('goals'), page === 'goals', false],
     ['folder', 'Biblioteca', () => openPage('library'), ['library', 'library-watches', 'library-style', 'library-map'].includes(page), false],
@@ -378,7 +379,7 @@ export function DesktopShell({ team, onTeam, onCreateChief, data: fallback, erro
               : <>{data.browser?.control?.[bot.id] === 'person' ? <View style={{ padding: 12 }}><ReturnCard bot={bot} onReturn={() => onBrowserControl(bot.id, 'bot')} /></View> : null}
                 <BrowserCards key={bot.id} bot={bot} call={call} onOpen={() => setFull(true)} /></>}
           </View>
-          : <DesktopBotPanel bot={bot} room={room} data={data} call={call} onClose={() => setSide(old => ({ ...old, open: false }))} onProfile={target => onProfile?.(target)} onBrowser={() => setSide(old => ({ ...old, view: 'browser' }))} onPage={openPage} onRespond={onRespond} approvalBusy={approvalBusy} onOpen={targetId => { onPage(null); onOpen?.(targetId); }} />}
+          : <DesktopBotPanel bot={bot} room={room} data={data} call={call} onClose={() => setSide(old => ({ ...old, open: false }))} onProfile={target => onProfile?.(target)} onBrowser={() => setSide(old => ({ ...old, view: 'browser' }))} onPage={openPage} onRespond={onRespond} approvalBusy={approvalBusy} onRoom={targetId => { onPage(null); onRoom?.(targetId); }} onOpen={targetId => { onPage(null); onOpen?.(targetId); }} />}
       </SideFrame>
     </DesktopReveal>
     {(() => { const shown = (fullBotId && bots.find(item => item.id === fullBotId)) || bot; return full && (shown || native) ? <BrowserFull bot={shown} data={data} call={call} onControl={who => onBrowserControl(shown.id, who)} onFile={onFile} onClose={() => setFull(false)} onSend={shown && shown.id !== bot?.id && onSendTo ? text => onSendTo(shown.id, text) : onSend} /> : null; })()}

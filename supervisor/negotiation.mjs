@@ -43,15 +43,21 @@ export class Negotiations {
   }
   view(row) {
     const offers = this.offers(row.id); const mandate = this.mandate(row);
-    return { ...mandate, offers, lastOffer: [...offers].reverse().find(item => item.state !== 'refused' && item.state !== 'blocked') || null, proposal: offers.find(item => item.state === 'proposed') || null };
+    return { ...mandate, offers, lastOffer: [...offers].reverse().find(item => !['refused', 'blocked', 'expired', 'cancelled'].includes(item.state)) || null, proposal: offers.find(item => item.state === 'proposed') || null };
   }
-  /** Mandates past their deadline end, with any open proposal refused; the clock is the supervisor's. */
+  /** Mandates past their deadline end, with any open proposal expired; the clock is the supervisor's. */
   expire() {
-    for (const row of this.db.all(`SELECT * FROM negotiations WHERE status IN ('active','awaiting_you') AND deadline<?`, new Date(this.clock()).toISOString())) {
+    for (const row of this.db.all(`SELECT * FROM negotiations WHERE status IN ('active','awaiting_you') AND deadline<=?`, new Date(this.clock()).toISOString())) {
+      const proposal = row.status === 'awaiting_you' && this.db.get("SELECT * FROM negotiation_offers WHERE negotiation_id=? AND state='proposed'", row.id);
       this.db.transaction(() => {
         this.db.run("UPDATE negotiations SET status='expired',updated_at=? WHERE id=?", now(), row.id);
-        this.db.run("UPDATE negotiation_offers SET state='refused' WHERE negotiation_id=? AND state='proposed'", row.id);
+        this.db.run("UPDATE negotiation_offers SET state='expired',body=json_set(body,'$.resolvedAt',?) WHERE negotiation_id=? AND state='proposed'", now(), row.id);
+        if (proposal) {
+          const offer = JSON.parse(proposal.body);
+          this.note(row.bot_id, offer.roomId, `O pedido de aprovação expirou · proposta de ${reais(offer.amount)}.`, offer.session);
+        }
       });
+      if (proposal) this.answer(row.bot_id, `[Negociação] O pedido de aprovação expirou. Encerre a negociação “${JSON.parse(row.body).objective}”.`);
       this.db.record('negotiation_expired', `Mandato vencido: ${JSON.parse(row.body).objective}`.slice(0, 300), row.bot_id);
       this.changed('activity.new');
     }
@@ -60,14 +66,31 @@ export class Negotiations {
   /** What the app shows: the proposals waiting for the person (the Aceitar/Recusar cards) and each bot's mandates. */
   pending() { return this.list().filter(item => item.proposal).map(item => ({ negotiationId: item.id, botId: item.botId, objective: item.objective, side: item.side, limit: item.limit, canClose: item.canClose, deadline: item.deadline, proposal: item.proposal, outside: !within(item, item.proposal.amount) })); }
   /** The proposals as cards of the same shape as an approval, so the app lists them with the others (Aceitar / Recusar). */
+  approvalCard(mandate, offer) {
+    const buy = mandate.side === 'buy';
+    const reason = offer.approvalReason || (offer.outside ? `A proposta é para ${mandate.objective} e ficou fora do limite de ${reais(mandate.limit)}.`
+      : `A proposta é para ${mandate.objective} e o mandato pede sua confirmação.`);
+    return { id: 'neg:' + offer.id, kind: 'negotiation', offerId: offer.id, negotiationId: mandate.id, botId: mandate.botId, roomId: offer.roomId,
+      taskId: offer.taskId, canAlways: false, expiresAt: mandate.deadline, createdAt: offer.at, resolvedAt: offer.resolvedAt,
+      state: ({ accepted: 'consumed', refused: 'denied', expired: 'expired', cancelled: 'cancelled' })[offer.state] || 'pending',
+      title: `Fechar ${buy ? 'a compra' : 'a venda'} por ${reais(offer.amount)}`, reason, refusalReason: offer.refusalReason,
+      summary: [`${CHANNELS[offer.channel]} · ${offer.to}`, offer.text].filter(Boolean).join('\n') };
+  }
   cards() {
-    return this.pending().map(item => {
-      const offer = item.proposal; const buy = item.side === 'buy';
-      const why = item.outside ? `Fora do mandato: ${buy ? 'o teto é' : 'o mínimo é'} ${reais(item.limit)}.` : 'Dentro do mandato, mas ele não pode fechar sozinho.';
-      return { id: 'neg:' + offer.id, kind: 'negotiation', offerId: offer.id, negotiationId: item.negotiationId, botId: item.botId, actionHash: 'negotiation', canAlways: false, expiresAt: item.deadline,
-        title: `fechar ${buy ? 'a compra' : 'a venda'} por ${reais(offer.amount)}`,
-        summary: [item.objective, `${CHANNELS[offer.channel]} · ${offer.to}`, offer.text, why, 'Aceitar fecha o negócio; Recusar volta a negociar dentro do mandato.'].filter(Boolean).join('\n') };
-    });
+    return this.list().filter(item => item.proposal).map(item => this.approvalCard(item, item.proposal));
+  }
+  approvalHistory() {
+    return this.db.all(`SELECT offer.id,offer.body,offer.state,offer.created_at, offer.negotiation_id
+      FROM negotiation_offers AS offer WHERE offer.state IN ('accepted','refused','expired','cancelled')
+      AND (json_extract(offer.body,'$.approvalRequested')=1 OR json_extract(offer.body,'$.needsPermission') IS NOT NULL) ORDER BY offer.rowid DESC LIMIT 60`)
+      .map(row => this.approvalCard(this.mandate(this.get(row.negotiation_id)), { ...JSON.parse(row.body), id: row.id, state: row.state, at: row.created_at }));
+  }
+  note(botId, roomId, text, session = null) {
+    if (roomId) {
+      if (this.db.room(roomId) && !this.db.room(roomId).deletedAt) this.db.sessionNote(text, { roomId });
+    } else if (this.db.bot(botId) && !this.db.bot(botId).deletedAt) {
+      this.db.appendMessage(botId, { id: randomUUID(), role: 'system', status: 'complete', text, createdAt: now(), session });
+    }
   }
   get(id) {
     const row = this.db.get('SELECT * FROM negotiations WHERE id=?', id);
@@ -109,7 +132,7 @@ export class Negotiations {
     if (!OPEN.includes(row.status)) throw new Error('Este mandato já terminou.');
     this.db.transaction(() => {
       this.db.run("UPDATE negotiations SET status='cancelled',updated_at=? WHERE id=?", now(), id);
-      this.db.run("UPDATE negotiation_offers SET state='refused' WHERE negotiation_id=? AND state='proposed'", id);
+      this.db.run("UPDATE negotiation_offers SET state='cancelled',body=json_set(body,'$.resolvedAt',?) WHERE negotiation_id=? AND state='proposed'", now(), id);
     });
     this.db.record('negotiation_cancelled', `Mandato encerrado: ${JSON.parse(row.body).objective}`.slice(0, 300), row.bot_id);
     this.changed('activity.new'); return { cancelled: true };
@@ -160,7 +183,7 @@ export class Negotiations {
     return { approved: true, send: text, channel, message: `Oferta de ${reais(value)} liberada. Envie exatamente este texto pelo canal ${CHANNELS[channel]} (WhatsApp pelo app ou navegador, OLX/Marketplace pelo navegador, e-mail pela conta).` };
   }
   /** The other side's price is one the bot would take: close inside the mandate when allowed, else bring it to the person. */
-  close(botId, { negotiation, channel, to, amount, summary }) {
+  close(botId, { negotiation, channel, to, amount, summary }, { taskId, roomId, session, approvalReason } = {}) {
     const mandate = this.forBot(botId, negotiation); const value = cents(amount, 'amount');
     if (!mandate.channels.includes(channel)) throw new Error(`O canal ${CHANNELS[channel] || channel} não está no mandato.`);
     if (mandate.status === 'awaiting_you') throw new Error('Já há uma proposta esperando a decisão da pessoa.');
@@ -171,29 +194,36 @@ export class Negotiations {
       this.db.record('negotiation_closed', `Negócio fechado por ${reais(value)}: ${mandate.objective}`.slice(0, 300), botId); this.changed('activity.new');
       return { closed: true, amount: reais(value), message: mandate.side === 'buy' ? `Negócio fechado por ${reais(value)}. Confirme com a outra parte e, se houver pagamento online, use browser_pay (a carteira confere as regras).` : `Negócio fechado por ${reais(value)}. Confirme com a outra parte.` };
     }
-    const offer = this.record(mandate.id, { direction: 'in', amount: value, channel, to, text: String(summary).slice(0, 2000), outside: !inside, needsPermission: inside && !mandate.canClose }, 'proposed');
-    this.db.run("UPDATE negotiations SET status='awaiting_you',updated_at=? WHERE id=?", now(), mandate.id);
+    const offer = this.db.transaction(() => {
+      const id = this.record(mandate.id, { direction: 'in', amount: value, channel, to, text: String(summary).slice(0, 2000),
+        outside: !inside, needsPermission: inside && !mandate.canClose, approvalRequested: true, taskId, roomId, session, approvalReason }, 'proposed');
+      this.db.run("UPDATE negotiations SET status='awaiting_you',updated_at=? WHERE id=?", now(), mandate.id);
+      return id;
+    });
     this.db.record('negotiation_proposal', `Proposta de ${reais(value)} esperando a sua decisão: ${mandate.objective}`.slice(0, 300), botId);
     this.changed('approval.request', { negotiationId: mandate.id, offerId: offer }); this.changed('activity.new');
     this.notify({ title: 'Proposta esperando você', body: `${mandate.objective.slice(0, 120)}: ${reais(value)}` }, { id: 'mybots-negotiation-' + mandate.id, botId }).catch(() => {});
     return { closed: false, waitingForPerson: true, message: 'Não feche sozinho: a pessoa vai ver a proposta com os botões Aceitar e Recusar. Diga à outra parte que você vai confirmar e termine esta resposta. Você recebe a decisão em uma nova mensagem.' };
   }
   /** Aceitar / Recusar on the card. Accepting closes the deal; refusing reopens the negotiation. */
-  respond(offerId, accept) {
+  respond(offerId, accept, reason = '') {
     this.expire();
-    if (typeof accept !== 'boolean') throw new Error('Decisão inválida.');
+    if (typeof accept !== 'boolean' || typeof reason !== 'string' || reason.length > 300) throw new Error('Decisão inválida.');
     const row = this.db.get('SELECT * FROM negotiation_offers WHERE id=?', offerId);
     if (!row || row.state !== 'proposed') throw new Error('Esta proposta já foi respondida ou o prazo acabou.');
     const negotiation = this.get(row.negotiation_id); const mandate = this.mandate(negotiation); const offer = JSON.parse(row.body);
+    const refusalReason = accept ? '' : reason.trim().replace(/\s+/g, ' ');
     this.db.transaction(() => {
-      this.db.run('UPDATE negotiation_offers SET state=? WHERE id=?', accept ? 'accepted' : 'refused', offerId);
+      this.db.run('UPDATE negotiation_offers SET state=?,body=? WHERE id=?', accept ? 'accepted' : 'refused',
+        JSON.stringify({ ...offer, refusalReason, resolvedAt: now() }), offerId);
       this.db.run('UPDATE negotiations SET status=?,updated_at=? WHERE id=?', accept ? 'closed' : 'active', now(), negotiation.id);
+      this.db.record(accept ? 'negotiation_accepted' : 'negotiation_refused', `${accept ? 'Você aceitou' : 'Você recusou'} a proposta de ${reais(offer.amount)}: ${mandate.objective}`.slice(0, 300), mandate.botId, offer.taskId ?? null);
+      if (!accept) this.note(mandate.botId, offer.roomId, `Pedido recusado · proposta de ${reais(offer.amount)}.${refusalReason ? ' Motivo: ' + refusalReason : ''}`, offer.session);
     });
-    this.db.record(accept ? 'negotiation_accepted' : 'negotiation_refused', `${accept ? 'Você aceitou' : 'Você recusou'} a proposta de ${reais(offer.amount)}: ${mandate.objective}`.slice(0, 300), mandate.botId);
     this.changed('activity.new');
     this.answer(mandate.botId, accept
       ? `[Negociação] A pessoa ACEITOU a proposta de ${reais(offer.amount)} (${mandate.objective}). Confirme o negócio com a outra parte${mandate.side === 'buy' ? '; se houver pagamento online, use browser_pay' : ''}.`
-      : `[Negociação] A pessoa RECUSOU a proposta de ${reais(offer.amount)} (${mandate.objective}). O mandato continua aberto: responda à outra parte e siga negociando dentro do ${mandate.side === 'buy' ? 'teto' : 'mínimo'} de ${reais(mandate.limit)}.`);
+      : `[Negociação] A pessoa RECUSOU a proposta de ${reais(offer.amount)} (${mandate.objective}).${refusalReason ? ' Motivo: ' + refusalReason + '.' : ''} O mandato continua aberto: responda à outra parte e siga negociando dentro do ${mandate.side === 'buy' ? 'teto' : 'mínimo'} de ${reais(mandate.limit)}.`);
     return { responded: true, accepted: accept };
   }
   record(negotiationId, body, state) {

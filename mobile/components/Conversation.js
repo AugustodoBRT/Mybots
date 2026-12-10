@@ -1,3 +1,4 @@
+import { ApprovalDetails, ApprovalRefusal } from './shared';
 import { useRef, useState } from 'react';
 import { View, Text, Pressable, TextInput, Modal, ActivityIndicator } from 'react-native';
 import { C, F, Icon, themed } from '../theme';
@@ -80,19 +81,17 @@ export const sends = title => /^(enviar|mandar|responder|publicar|postar|encamin
  */
 export function ApprovalPrompt({ approval, onRespond, onEdit, busy }) {
   const [editing, setEditing] = useState(false); const [note, setNote] = useState('');
+  const [refusing, setRefusing] = useState(false);
   const negotiation = approval.kind === 'negotiation';
   const title = approval.title || TITLES[approval.tool] || 'Executar uma ação';
   const send = sends(title);
-  const summary = approval.summary ?? Object.values(approval.args || {}).filter(value => typeof value === 'string' && value).join('\n');
-  const expires = approval.expiresAt ? new Date(approval.expiresAt) : null;
   return <View style={s.card}>
     <View style={{ flexDirection: 'row', gap: 12, alignItems: 'center' }}>
       <View style={s.shield}><Icon name="shield" size={20} color={C.amber} /></View>
       <Text style={[s.title, { flex: 1 }]}>{negotiation ? 'Posso aceitar esta proposta?' : `Posso ${title.replace(/^./, letter => letter.toLocaleLowerCase()).replace(/[.?!]+$/, '')}?`}</Text>
     </View>
-    {summary ? <Text selectable style={s.body}>{summary}</Text> : null}
-    {expires && !Number.isNaN(expires.getTime()) ? <Text style={s.hint}>{negotiation ? 'Vale até ' + expires.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : 'Expira às ' + expires.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}. Nada acontece sem você.</Text> : null}
-    {editing ? <View style={{ gap: 10 }}>
+    <ApprovalDetails approval={approval} />
+    {refusing ? <ApprovalRefusal approval={approval} onRespond={onRespond} busy={busy} onCancel={() => setRefusing(false)} /> : editing ? <View style={{ gap: 10 }}>
       <TextInput accessibilityLabel="O que mudar?" placeholder="O que mudar?" placeholderTextColor={C.faint} value={note} onChangeText={setNote} multiline autoFocus style={s.input} />
       <View style={s.row}>
         <Button label="Cancelar" onPress={() => { setEditing(false); setNote(''); }} disabled={busy} />
@@ -100,12 +99,12 @@ export function ApprovalPrompt({ approval, onRespond, onEdit, busy }) {
       </View>
     </View> : <>
       <View style={s.row}>
-        <Button label={busy ? 'Aguarde…' : negotiation ? 'Aceitar' : send ? 'Enviar' : 'Aprovar'} kind="primary" disabled={busy} onPress={() => onRespond(approval, true)} />
+        <Button label={busy ? 'Aguarde…' : negotiation ? 'Aceitar' : send ? 'Enviar uma vez' : 'Aprovar uma vez'} kind="primary" disabled={busy} onPress={() => onRespond(approval, true)} />
         {onEdit && !negotiation ? <Button label="Editar" disabled={busy} onPress={() => setEditing(true)} /> : null}
       </View>
-      <Button label={send ? 'Não enviar' : 'Recusar'} kind="danger" wide disabled={busy} onPress={() => onRespond(approval, false)} />
-      {approval.canAlways ? <Pressable accessibilityRole="button" accessibilityLabel="Sempre permitir" disabled={busy} onPress={() => onRespond(approval, true, true)} style={s.always}>
-        <Icon name="shield" size={14} color={C.amber} /><Text style={s.alwaysText}>Sempre permitir</Text></Pressable> : null}
+      <Button label={send ? 'Não enviar' : 'Recusar'} kind="danger" wide disabled={busy} onPress={() => setRefusing(true)} />
+      {approval.canAlways ? <Pressable accessibilityRole="button" accessibilityLabel={`Sempre permitir para ${approval.recipient}`} disabled={busy} onPress={() => onRespond(approval, true, true)} style={s.always}>
+        <Icon name="shield" size={14} color={C.amber} /><Text style={s.alwaysText}>Sempre permitir para {approval.recipient}</Text></Pressable> : null}
     </>}
   </View>;
 }

@@ -170,6 +170,35 @@ function AppearancePage({ value, onSave }) {
   </>;
 }
 
+function SavedApprovalPermissions({ items, bots, call, reload }) {
+  const [selected, setSelected] = useState(null);
+  const [working, setWorking] = useState(false);
+  const [error, setError] = useState('');
+  const revoke = async () => {
+    setWorking(true); setError('');
+    try {
+      await call('approval.permission.revoke', { id: selected });
+      await reload();
+      setSelected(null);
+    } catch { setError('Não consegui revogar a permissão. Tente de novo.'); }
+    finally { setWorking(false); }
+  };
+  return <>
+    <Heading>Permissões por destinatário</Heading>
+    {items.length ? <Group rows={items.map(item => ({
+      key: item.id, icon: 'shield', title: `${item.label} para ${item.recipient}`,
+      sub: `${bots.find(bot => bot.id === item.botId)?.name || 'Bot'} · Permitir`,
+      onPress: () => { if (!working) { setSelected(item.id); setError(''); } }
+    }))} /> : <Note style={s.note}>Use “Sempre permitir” em um pedido para permitir novas ações do mesmo tipo para aquele destinatário.</Note>}
+    {selected && items.some(item => item.id === selected) ? <View style={{ gap: 8, marginTop: 8 }}>
+      <Note>Ao revogar, o bot volta a perguntar antes de agir.</Note>
+      <Pill title={working ? 'Revogando…' : 'Revogar permissão'} disabled={working} onPress={revoke} />
+      <Pill title="Voltar" ghost disabled={working} onPress={() => setSelected(null)} />
+    </View> : null}
+    {error ? <Note style={{ color: C.red }}>{error}</Note> : null}
+  </>;
+}
+
 export function SettingsSheet({ visible, inline, onClose, a }) {
   const { data, mode } = a;
   const phone = mode === 'phone', remote = a.backend === 'pc', shownSheet = Boolean(visible || inline);
@@ -280,6 +309,7 @@ export function SettingsSheet({ visible, inline, onClose, a }) {
     if (key === 'setup') return <PhoneSetup data={data} remote={remote} busy={a.setupBusy} error={a.setupError}
       onEmbedded={a.enableEmbedded} reload={a.reload} onCreate={() => { onClose(); a.onCreate(); }} />;
     if (key === 'permissions') return <>
+      <SavedApprovalPermissions items={data?.approvalPermissions || []} bots={bots} call={a.call} reload={a.reload} />
       <Heading>Acesso por bot</Heading>
       {bots.length ? group(profiles('tools', bot => bot.phoneControl ? 'Controla o celular · acesso da conta e do computador' : 'Acesso à conta e ao computador')) :
         <Note style={s.note}>As permissões de cada bot aparecem aqui depois que você o criar.</Note>}

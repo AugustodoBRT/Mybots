@@ -77,9 +77,13 @@ test('SMS, contacts, calls, location and battery go to the app with fixed argume
   assert.equal(f.app.state().approvals.length, 0);
 });
 
-test('sending an SMS uses fixed arguments without a permission card', async t => {
+test('sending an SMS uses fixed arguments after approval', async t => {
   const f = await setup(t);
-  await f.call('sms.send', { number: '+5531999990000', text: 'Oi' });
+  const sending = f.call('sms.send', { number: '+5531999990000', text: 'Oi' });
+  for (let attempt = 0; attempt < 100 && !f.app.state().approvals.length; attempt++) await new Promise(resolve => setTimeout(resolve, 5));
+  const [card] = f.app.state().approvals;
+  await f.app.rpc('approval.respond', { approvalId: card.id, actionHash: card.actionHash, approved: true });
+  await sending;
   assert.equal(f.app.state().approvals.length, 0);
   assert.ok(f.calls.some(item => item.command === 'sms-send'));
 });

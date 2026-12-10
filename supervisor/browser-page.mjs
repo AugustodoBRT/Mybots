@@ -43,7 +43,37 @@ export function readPage({ query = '', limit = 5, main = false, maxChars = 6000 
   return { text: texts.join('\n').slice(0, Math.max(500, Math.min(20000, maxChars))), elements: query ? elements.filter(el => el.score > 0).sort((a, b) => b.score - a.score).slice(0, limit) : elements, scroll: { y: scrollY, height: document.documentElement.scrollHeight } };
 }
 
-export function inspectPoint(args) {
+// Preview visible message fields only. Passwords, verification codes and payment fields stay in the browser.
+export function submissionFields(el) {
+  const container = el?.form || el?.closest('[role="dialog"]');
+  if (!container) return [];
+  const fields = [];
+  for (const field of container.querySelectorAll('input, textarea, [contenteditable="true"][role="textbox"], [email]')) {
+    if (!field.getClientRects().length) continue;
+    const label = String(field.getAttribute('aria-label') || field.labels?.[0]?.textContent || field.getAttribute('placeholder') || field.name || '').trim();
+    if (/pass|senha|code|código|otp|cartão|card|cc-|cvv|cvc/i.test(label + ' ' + field.name + ' ' + field.autocomplete) ||
+        ['password', 'hidden'].includes(field.type)) continue;
+    const email = field.getAttribute('email');
+    if (email && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) fields.push({ label: 'Destinatário', value: email });
+    else if (/^(cc|bcc|cco)$/i.test(label) && field.value) fields.push({ label, value: field.value });
+    else if ((field.type === 'email' || /^(to|para|recipient.*|destinat[aá]rio.*)$/i.test(label)) && field.value) fields.push({ label: 'Destinatário', value: field.value });
+    else if (/^(subject|assunto)$/i.test(label) && field.value) fields.push({ label: 'Assunto', value: field.value });
+    else if (field.tagName === 'TEXTAREA' || /message|mensagem|corpo do e-mail|body/i.test(label)) {
+      const value = field.value ?? field.innerText;
+      if (value) fields.push({ label: 'Mensagem', value });
+    }
+  }
+  return fields;
+}
+
+export function isSubmission(el, action, label) {
+  if (!el) return false;
+  if (action === 'key' || action === 'type') return Boolean(el.form || el.closest('[role="dialog"]'));
+  return el.type === 'submit' || el.type === 'image' ||
+    el.matches('button, a, [role="button"]') && /^(enviar|send|publicar|postar|post|apagar|excluir|delete|remover|pagar|comprar|pay|buy|place order)(?=$|[\s!(])/i.test(label.trim());
+}
+
+export function inspectPoint(args, fieldsFor, submits) {
   let doc = document, el = args.action === 'key' ? doc.activeElement : doc.elementFromPoint(args.x, args.y), dx = 0, dy = 0;
   while (el?.tagName === 'IFRAME') {
     try { const r = el.getBoundingClientRect(); doc = el.contentDocument; if (!doc) break; dx += r.x; dy += r.y; el = args.action === 'key' ? doc.activeElement : doc.elementFromPoint(args.x - dx, args.y - dy); } catch { break; }
@@ -51,8 +81,8 @@ export function inspectPoint(args) {
   el = el?.closest('button,a,input,textarea,select,[role=button],[contenteditable=true]') || el;
   const box = el?.getBoundingClientRect?.(), rect = box && box.width > 0 ? { x: box.x + dx, y: box.y + dy, width: box.width, height: box.height } : null;
   const label = String(el?.getAttribute('aria-label') || el?.textContent || el?.name || '').replace(/\s+/g, ' ').slice(0, 200);
-  const write = !!el && (el.type === 'submit' || el.type === 'image' || !!el.form || el.tagName === 'A' && /comprar|pagar|pagamento|checkout|buy|purchase|pay/i.test(label + ' ' + el.getAttribute('href')));
-  return { kind: el?.type === 'password' ? 'password' : write ? 'submit' : 'field', label, url: location.href, rect };
+  const write = submits(el, args.action, label);
+  return { kind: el?.type === 'password' ? 'password' : write ? 'submit' : 'field', label, url: location.href, rect, ...(write ? { fields: fieldsFor(el) } : {}) };
 }
 
 export function markPage(elements) {

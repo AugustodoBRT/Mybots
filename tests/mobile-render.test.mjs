@@ -214,17 +214,23 @@ test('phone conversation: the work card checks the steps done, spins on the curr
   assert.match(render(exports.WorkCard, { steps: [] }), /Pensando…/);
 });
 
-test('phone conversation: an approval asks "Posso…?"; a send says Enviar / Não enviar, and the rest Aprovar / Recusar', async () => {
-  const { exports, presses, render } = await loadMobile('components/Conversation.js', THEMED);
+test('phone conversation: an approval offers one-time and recipient-scoped approval', async () => {
+  const React = require('react');
+  const { exports, presses, render } = await loadMobile('components/Conversation.js', { ...THEMED, './shared': {
+    ApprovalDetails: ({ approval }) => React.createElement('div', null, approval.summary, approval.reason),
+    ApprovalRefusal: () => null
+  } });
   const answers = [];
-  const approval = { id: 'a', title: 'Enviar um e-mail', summary: 'Para: marina@exemplo.com\nOi, Marina', canAlways: true, expiresAt: new Date(Date.now() + 60000).toISOString() };
+  const approval = { id: 'a', title: 'Enviar um e-mail', summary: 'Para: marina@exemplo.com\nOi, Marina', reason: 'Confirmar a reunião.', recipient: 'marina@exemplo.com', canAlways: true, expiresAt: new Date(Date.now() + 60000).toISOString() };
   const html = render(exports.ApprovalPrompt, { approval, onRespond: (item, approved, always) => answers.push([item.id, approved, Boolean(always)]), onEdit() {} });
   assert.match(html, /Posso enviar um e-mail\?/); assert.match(html, /Oi, Marina/);
-  for (const name of ['Enviar', 'Editar', 'Não enviar', 'Sempre permitir']) assert.ok(presses[name], name);
-  presses['Enviar'](); presses['Não enviar'](); presses['Sempre permitir']();
-  assert.deepEqual(answers, [['a', true, false], ['a', false, false], ['a', true, true]]);
+  assert.match(html, /Confirmar a reunião/);
+  const always = 'Sempre permitir para marina@exemplo.com';
+  for (const name of ['Enviar uma vez', 'Editar', 'Não enviar', always]) assert.ok(presses[name], name);
+  presses['Enviar uma vez'](); presses[always]();
+  assert.deepEqual(answers, [['a', true, false], ['a', true, true]]);
   const other = render(exports.ApprovalPrompt, { approval: { id: 'b', tool: 'memory.write', args: { text: 'x' } }, onRespond() {} });
-  assert.match(other, /Posso guardar uma lembrança\?/); assert.match(other, /aria-label="Aprovar"/); assert.match(other, /aria-label="Recusar"/);
+  assert.match(other, /Posso guardar uma lembrança\?/); assert.match(other, /aria-label="Aprovar uma vez"/); assert.match(other, /aria-label="Recusar"/);
   assert.ok(!/aria-label="Editar"/.test(other), 'without onEdit there is no Editar');
   assert.equal(exports.sends('Responder à Ana'), true); assert.equal(exports.sends('Apagar um arquivo'), false);
 });

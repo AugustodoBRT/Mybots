@@ -328,7 +328,7 @@ internal object BotBrowser {
       // The timeline's picture of this moment, small.
       "thumb" -> maskedScreenshot(context, botId, false, 480f, 60)
       "read" -> js(context, botId, "JSON.stringify(($READ_PAGE)($args))").also { result -> onMain { tabs[botId]?.dialog }?.let { result.put("dialog", it) } }
-      "inspect" -> if (args.has("action")) js(context, botId, "JSON.stringify(($POINT_JS)($args))") else js(context, botId, "($INSPECT_JS)($id)")
+      "inspect" -> if (args.has("action")) js(context, botId, "JSON.stringify(($POINT_JS)($args, $SUBMISSION_FIELDS, $IS_SUBMISSION))") else js(context, botId, "($INSPECT_JS)($id,${args.optBoolean("submit")})")
       // Back, forward and reload from the window of the computer (the person holds the browser there).
       "nav" -> { onMain { action(context, botId, args.getString("action")) }; page(context, botId) }
       "tabs" -> throw IllegalStateException("Disponível só quando o bot responde pelo computador.")
@@ -336,8 +336,8 @@ internal object BotBrowser {
       "act" -> {
         if (args.optString("action") in listOf("drag", "right_click")) throw IllegalStateException("Disponível só quando o bot responde pelo computador.")
         args.optJSONObject("expectedTarget")?.let { expected ->
-          val actual = js(context, botId, "JSON.stringify(($POINT_JS)($args))")
-          if (listOf("kind", "label", "url").any { actual.optString(it) != expected.optString(it) }) throw IllegalStateException("O alvo mudou. Leia a página e tente de novo.")
+          val actual = js(context, botId, "JSON.stringify(($POINT_JS)($args, $SUBMISSION_FIELDS, $IS_SUBMISSION))")
+          if (listOf("kind", "label", "url", "fields").any { actual.optString(it) != expected.optString(it) }) throw IllegalStateException("O alvo mudou. Leia a página e tente de novo.")
         }
         js(context, botId, "($ACT_JS)($args)")
         if (args.optString("action") == "hover") onMain {
@@ -352,6 +352,10 @@ internal object BotBrowser {
         page(context, botId)
       }
       "click" -> {
+        args.optJSONObject("expectedTarget")?.let { expected ->
+          val actual = js(context, botId, "($INSPECT_JS)($id,${args.optBoolean("submit")})")
+          if (listOf("kind", "label", "url", "fields").any { actual.optString(it) != expected.optString(it) }) throw IllegalStateException("O alvo mudou. Leia a página e tente de novo.")
+        }
         val before = DeviceFiles.downloadSerial()
         showAction(context, botId, id, "Clicando")
         onMain { tabs[botId]?.failure = null }; js(context, botId, "($CLICK_JS)($id)"); waitLoaded(botId, 12_000)
@@ -360,6 +364,10 @@ internal object BotBrowser {
         page(context, botId).also { result -> file?.let { result.put("download", it) } }
       }
       "type" -> {
+        args.optJSONObject("expectedTarget")?.let { expected ->
+          val actual = js(context, botId, "($INSPECT_JS)($id,${args.optBoolean("submit")})")
+          if (listOf("kind", "label", "url", "fields").any { actual.optString(it) != expected.optString(it) }) throw IllegalStateException("O alvo mudou. Leia a página e tente de novo.")
+        }
         val input = JSONObject().put("id", id).put("text", args.optString("text")).put("submit", args.optBoolean("submit"))
         showAction(context, botId, id, "Digitando")
         js(context, botId, "($TYPE_JS)($input)")
@@ -780,7 +788,34 @@ internal object BotBrowser {
   return { text: texts.join('\n').slice(0, Math.max(500, Math.min(20000, maxChars))), elements: query ? elements.filter(el => el.score > 0).sort((a, b) => b.score - a.score).slice(0, limit) : elements, scroll: { y: scrollY, height: document.documentElement.scrollHeight } };
 }""".trimIndent()
   private val READ_JS = "JSON.stringify(($READ_PAGE)({}))"
-  private val POINT_JS = """function inspectPoint(args) {
+  private val SUBMISSION_FIELDS = """function submissionFields(el) {
+  const container = el?.form || el?.closest('[role="dialog"]');
+  if (!container) return [];
+  const fields = [];
+  for (const field of container.querySelectorAll('input, textarea, [contenteditable="true"][role="textbox"], [email]')) {
+    if (!field.getClientRects().length) continue;
+    const label = String(field.getAttribute('aria-label') || field.labels?.[0]?.textContent || field.getAttribute('placeholder') || field.name || '').trim();
+    if (/pass|senha|code|código|otp|cartão|card|cc-|cvv|cvc/i.test(label + ' ' + field.name + ' ' + field.autocomplete) ||
+        ['password', 'hidden'].includes(field.type)) continue;
+    const email = field.getAttribute('email');
+    if (email && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) fields.push({ label: 'Destinatário', value: email });
+    else if (/^(cc|bcc|cco)$/i.test(label) && field.value) fields.push({ label, value: field.value });
+    else if ((field.type === 'email' || /^(to|para|recipient.*|destinat[aá]rio.*)$/i.test(label)) && field.value) fields.push({ label: 'Destinatário', value: field.value });
+    else if (/^(subject|assunto)$/i.test(label) && field.value) fields.push({ label: 'Assunto', value: field.value });
+    else if (field.tagName === 'TEXTAREA' || /message|mensagem|corpo do e-mail|body/i.test(label)) {
+      const value = field.value ?? field.innerText;
+      if (value) fields.push({ label: 'Mensagem', value });
+    }
+  }
+  return fields;
+}""".trimIndent()
+  private val IS_SUBMISSION = """function isSubmission(el, action, label) {
+  if (!el) return false;
+  if (action === 'key' || action === 'type') return Boolean(el.form || el.closest('[role="dialog"]'));
+  return el.type === 'submit' || el.type === 'image' ||
+    el.matches('button, a, [role="button"]') && /^(enviar|send|publicar|postar|post|apagar|excluir|delete|remover|pagar|comprar|pay|buy|place order)(?=$|[\s!(])/i.test(label.trim());
+}""".trimIndent()
+  private val POINT_JS = """function inspectPoint(args, fieldsFor, submits) {
   let doc = document, el = args.action === 'key' ? doc.activeElement : doc.elementFromPoint(args.x, args.y), dx = 0, dy = 0;
   while (el?.tagName === 'IFRAME') {
     try { const r = el.getBoundingClientRect(); doc = el.contentDocument; if (!doc) break; dx += r.x; dy += r.y; el = args.action === 'key' ? doc.activeElement : doc.elementFromPoint(args.x - dx, args.y - dy); } catch { break; }
@@ -788,8 +823,8 @@ internal object BotBrowser {
   el = el?.closest('button,a,input,textarea,select,[role=button],[contenteditable=true]') || el;
   const box = el?.getBoundingClientRect?.(), rect = box && box.width > 0 ? { x: box.x + dx, y: box.y + dy, width: box.width, height: box.height } : null;
   const label = String(el && ($CARD_JS)(el) ? 'campo protegido' : (el?.getAttribute('aria-label') || el?.textContent || el?.name || '')).replace(/\s+/g, ' ').slice(0, 200);
-  const write = !!el && (el.type === 'submit' || el.type === 'image' || !!el.form || el.tagName === 'A' && /comprar|pagar|pagamento|checkout|buy|purchase|pay/i.test(label + ' ' + el.getAttribute('href')));
-  return { kind: el?.type === 'password' || el && ($CARD_JS)(el) ? 'password' : write ? 'submit' : 'field', label, url: location.href, rect };
+  const write = submits(el, args.action, label);
+  return { kind: el?.type === 'password' || el && ($CARD_JS)(el) ? 'password' : write ? 'submit' : 'field', label, url: location.href, rect, ...(write ? { fields: fieldsFor(el) } : {}) };
 }""".trimIndent()
   private val MARK_JS = """function markPage(elements) {
   document.querySelector('[data-mybots-marks]')?.remove();
@@ -849,12 +884,14 @@ internal object BotBrowser {
   private val FIND = "let el = document.querySelector('[data-mybots-id=\"' + id + '\"]'); if (!el) { const visit = doc => { for (const f of doc.querySelectorAll('iframe')) { try { const d = f.contentDocument; if (!d) continue; const found = d.querySelector('[data-mybots-id=\"' + id + '\"]') || visit(d); if (found) return found; } catch {} } }; el = visit(document); } if (!el) return JSON.stringify({ error: 'Elemento não encontrado. A página mudou: use browser_read de novo.' });"
 
   private val INSPECT_JS = """
-    (id) => { $FIND
+    (id, submit) => { $FIND
       const tag = el.tagName.toLowerCase(), type = (el.getAttribute('type') || '').toLowerCase();
-      const kind = tag === 'input' && type === 'password' || ($CARD_JS)(el) ? 'password' : tag === 'input' && type === 'file' ? 'file' : (tag === 'input' && (type === 'submit' || type === 'image')) || (tag === 'button' && el.type === 'submit' && el.form) ? 'submit' : tag === 'a' ? 'link' : 'other';
-      const near = kind === 'file' ? ((el.labels && el.labels[0] && el.labels[0].innerText) || (el.closest('label, td, div, fieldset') || {}).innerText || el.name) : '';
-      const label = String(near || (tag === 'input' ? (kind === 'password' ? 'campo protegido' : el.value || el.placeholder) : el.innerText) || el.getAttribute('aria-label') || el.title || '').replace(/\s+/g, ' ').trim().slice(0, 120);
-      return JSON.stringify({ kind, label, url: location.href }); }
+      const secret = tag === 'input' && type === 'password' || ($CARD_JS)(el);
+      const near = type === 'file' ? ((el.labels && el.labels[0] && el.labels[0].innerText) || (el.closest('label, td, div, fieldset') || {}).innerText || el.name) : '';
+      const label = String(near || el.getAttribute('aria-label') || (tag === 'input' ? (secret ? 'campo protegido' : el.placeholder || el.name) : el.innerText) || el.title || '').replace(/\s+/g, ' ').trim().slice(0, 200);
+      const sends = !secret && (submit || ($IS_SUBMISSION)(el, 'click', label));
+      const kind = secret ? 'password' : type === 'file' ? 'file' : sends ? 'submit' : tag === 'a' ? 'link' : 'other';
+      return JSON.stringify({ kind, label, url: location.href, ...(sends ? { fields: ($SUBMISSION_FIELDS)(el) } : {}) }); }
   """.trimIndent()
 
   private val CLICK_JS = """

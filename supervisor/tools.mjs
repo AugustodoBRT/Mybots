@@ -1,3 +1,4 @@
+import { describeAction } from './activity.mjs';
 import { forgetMemory, forgetSubject, matchingSubject, memoryForTask, memoryGeneration, memoryRisk, memoryView, saveMemory } from './person-memory.mjs';
 import { goalsRpc } from './goals.mjs';
 import { VIEWPORTS } from './canvas.mjs';
@@ -42,25 +43,52 @@ const APPROVAL_TITLES = { 'memory.write': 'Guardar uma lembrança', 'memory.dele
   'routine.create': 'Criar uma rotina', 'routine.update': 'Alterar uma rotina',
   'computer/shell': 'Rodar um comando no computador', 'computer/write': 'Mexer num arquivo fora da pasta do bot', 'computer/read': 'Ler um arquivo fora da pasta do bot', 'browser/submit': 'Enviar um formulário no navegador', 'browser/upload': 'Enviar um arquivo para um site', 'browser/login': 'Entrar com uma senha salva', 'wallet/pay': 'Pagar com a carteira',
   'shell': 'Rodar um comando no celular', 'phone/act': 'Mexer em outro app do celular', 'phone.open_app': 'Abrir um app no celular', 'phone.fill_code': 'Preencher um código de verificação' };
+const reasonLine = value => typeof value === 'string' ? value.trim().replace(/\s+/g, ' ').slice(0, 300) : '';
+const recipientScope = (tool, args) => tool === 'sms.send' && /^\+?[0-9]{3,20}$/.test(args.number)
+  ? { type: tool, label: 'Enviar SMS', recipient: args.number } : null;
+const permissionKey = (botId, scope) => 'approval.permission.' + createHash('sha256').update(JSON.stringify([botId, scope.type, scope.recipient])).digest('hex');
+const turnReason = (db, taskId) => {
+  const task = db.task(taskId);
+  const message = db.message(task?.message_id);
+  const text = reasonLine(message?.text).slice(0, 220);
+  return text ? `Para atender ao pedido “${text}”.` : 'Esta ação faz parte do pedido desta conversa.';
+};
+const approvalNoticeText = body => {
+  const expiration = new Date(body.expiresAt);
+  const lapse = Number.isNaN(expiration.getTime()) ? '' : `Vale até ${expiration.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}.`;
+  return [body.summary, body.noticeReason, lapse].filter(Boolean).join('\n');
+};
+const approvalFailure = (state, reason) => state === 'expired' ? 'O pedido de aprovação expirou. A ação não foi executada.'
+  : state === 'denied' ? `A pessoa recusou a ação.${reason ? ' Motivo informado: ' + reason : ''} Nada foi executado.`
+    : 'O pedido de aprovação foi cancelado. Nada foi executado.';
 const money = cents => `R$ ${Math.floor(cents / 100).toLocaleString('pt-BR')},${String(cents % 100).padStart(2, '0')}`;
 const BROWSER_LABELS = { 'browser.act': 'Navegador: agir na página', 'browser.tabs': 'Navegador: abas', 'browser.find': 'Navegador: localizar elemento', 'browser.open': 'Navegador: abrir site', 'browser.read': 'Navegador: ler página', 'browser.click': 'Navegador: clicar', 'browser.type': 'Navegador: preencher', 'browser.upload': 'Navegador: anexar arquivo', 'browser.login': 'Navegador: entrar com senha salva', 'browser.pay': 'Navegador: pagar com a carteira',
   'browser.wait': 'Navegador: esperar', 'browser.screenshot': 'Navegador: ver tela', 'browser.ask_user': 'Navegador: pedir ajuda', 'browser.viewport': 'Navegador: mudar o tamanho da página' };
 // What the approval card shows: the concrete effect, in words, without raw JSON for known tools.
 // Decisions that never take a button on a notification: money, passwords and codes, code that gets installed, the shell and
 // files leaving the phone. They open the app, where the whole card is read before deciding. A long summary does too.
-const APP_ONLY = /^(wallet\/|browser\/login|browser\/upload|browser\/chrome|browser\/mine\/|phone[./]|shell$|skill\.propose|team\.install_skill|desktop\/|negotiation)/;
+const APP_ONLY = /^(browser\/submit|wallet\/|browser\/login|browser\/upload|browser\/chrome|browser\/mine\/|phone[./]|shell$|skill\.propose|team\.install_skill|desktop\/|negotiation)/;
 // A decision with arguments the notice would not show (no summary) opens the app too.
 export const noticeable = (tool, summary = '', args = {}) => !APP_ONLY.test(tool) && String(summary).length <= 600 && (Boolean(summary) || !Object.keys(args || {}).length);
 
 function approvalText(tool, args, app) {
+  if (tool === 'sms.send') return { title: `Enviar SMS para ${args.number}`, summary: args.text };
   if (tool === 'browser/mine/write') return { title: 'Agir no Meu Chrome', summary: args.summary };
   if (tool.startsWith('browser/chrome')) return { title: 'Controlar o Chrome principal', summary: args.summary };
   if (tool.startsWith('desktop/')) return { title: 'Controlar a tela do computador', summary: args.summary };
   if (tool === 'team.update_bot' || tool === 'team.routine_update' || tool === 'profile.write' || tool === 'team.install_skill') return { title: args.title, summary: args.summary };
-  if (app) return { title: `Usar ${app.server.name}: ${app.tool.name}`, summary: JSON.stringify(args, null, 1).slice(0, 1500) };
+  if (app) return { title: `Fazer uma alteração em ${app.server.name}`, summary: Object.values(args).map(value =>
+    typeof value === 'string' ? value : JSON.stringify(value)).join('\n') };
   if (tool === 'routine.create') return { title: APPROVAL_TITLES[tool], summary: `${args.title}\n${describeTrigger(args.trigger)}${args.room ? `\nNa sala: ${args.room}` : ''}\n${args.instructions}` };
   if (tool === 'routine.update') return { title: args.delete ? 'Apagar uma rotina' : args.enabled ? 'Retomar uma rotina' : 'Pausar uma rotina', summary: '' };
-  if (tool === 'browser/submit') return { title: args.action === 'drag' ? 'Arrastar um item no navegador' : APPROVAL_TITLES[tool], summary: [args.action === 'drag' && `De (${args.x}, ${args.y}) para (${args.toX}, ${args.toY})`, args.label && `Alvo: ${args.label}`, args.text !== undefined && args.text && `Texto: ${args.text}`, args.page && `Página: ${args.page}`].filter(Boolean).join('\n') };
+  if (tool === 'browser/submit') {
+    const fields = args.fields || [];
+    const mail = fields.some(field => field.label === 'Destinatário') && fields.some(field => field.label === 'Mensagem');
+    const title = mail ? 'Enviar uma mensagem' : /^(apagar|excluir|delete)/i.test(args.label) ? 'Apagar um item no site' : APPROVAL_TITLES[tool];
+    return { title, summary: [args.label && `Alvo: ${args.label}`, args.page && `Página: ${args.page}`,
+      ...fields.map(field => `${field.label}: ${field.value}`),
+      args.text && `Texto a digitar antes de enviar: ${args.text}`].filter(Boolean).join('\n') };
+  }
   if (tool === 'browser/login') return { title: APPROVAL_TITLES[tool], summary: [args.page && `Site: ${args.page}`, 'O MyBots preenche a senha que você salvou; o bot não vê a senha.'].filter(Boolean).join('\n') };
   if (tool === 'wallet/pay') return { title: `Pagar ${money(args.total)} com a carteira`, summary: [`Loja: ${args.store}`, `Itens: ${args.items.join(', ')}`, `Categoria: ${args.category}`, args.card && `Cartão final ${args.card}`, args.page && `Página: ${args.page}`, 'O app confere suas regras e o total da página e preenche o cartão; o bot não vê o cartão.'].filter(Boolean).join('\n') };
   if (tool === 'browser/upload') return { title: APPROVAL_TITLES[tool], summary: [`Arquivo: ${args.name} (${Math.max(1, Math.round(args.size / 1024))} KB)`, args.label && `Campo: ${args.label}`, args.page && `Site: ${args.page}`].filter(Boolean).join('\n') };
@@ -87,7 +115,10 @@ export class Tools {
     this.items = new Items(db, { changed });
     // Files a run sends to the person, attached to the bot's reply when the turn ends.
     this.outgoing = new Map();
-    for (const approval of db.all("SELECT id FROM approvals WHERE state IN ('pending','approved')")) db.run("UPDATE approvals SET state='expired' WHERE id=?", approval.id);
+    for (const row of db.all("SELECT * FROM approvals WHERE state IN ('pending','approved')")) this.settleApproval(row, 'expired');
+  }
+  closeApprovals() {
+    for (const id of this.waiting.keys()) this.settleApproval(this.db.get('SELECT * FROM approvals WHERE id=?', id), 'cancelled');
   }
   /** A run's capability. `lane` says where the IA runs: on the computer, its own tools may ask for permission. */
   open(task, signal, lane = 'phone') {
@@ -99,7 +130,7 @@ export class Tools {
     const close = () => {
       this.runs.delete(token);
       this.phone?.end(task.id);
-      for (const [id, pending] of this.waiting) if (pending.run === run) { this.db.run("UPDATE approvals SET state='cancelled' WHERE id=? AND state='pending'", id); pending.resolve(false); }
+      for (const [id, pending] of this.waiting) if (pending.run === run) { this.settleApproval(this.db.get('SELECT * FROM approvals WHERE id=?', id), 'cancelled'); }
     };
     signal?.addEventListener('abort', close, { once: true });
     if (signal?.aborted) close();
@@ -152,7 +183,7 @@ export class Tools {
     // A resumed session keeps concluding "I have no access"; a new one rebuilds the context with the history.
     if (changed) this.db.run('DELETE FROM codex_sessions WHERE bot_id=?', botId);
     this.db.record('grant_changed', `${definition.label}: ${allowed ? 'permitido' : 'bloqueado'}.`, botId);
-    if (!allowed) for (const [id, item] of this.waiting) if (item.run.botId === botId && (grantOf(item.tool) === tool || item.tool.startsWith(tool + '/'))) { this.db.run("UPDATE approvals SET state='denied' WHERE id=?", id); item.resolve(false); }
+    if (!allowed) for (const [id, item] of this.waiting) if (item.run.botId === botId && (grantOf(item.tool) === tool || item.tool.startsWith(tool + '/'))) { this.settleApproval(this.db.get('SELECT * FROM approvals WHERE id=?', id), 'denied', 'A permissão do bot foi revogada.'); }
     this.changed('activity.new'); return this.grants(botId);
   }
   saved(botId, key) { return this.db.get('SELECT body FROM grants WHERE bot_id=? AND tool=?', botId, key)?.body; }
@@ -216,6 +247,28 @@ export class Tools {
     this.db.record('grant_changed', `${this.definitions().find(item => item.name === key.split('/')[0])?.label || key}: ${key.endsWith('/write') ? 'ações liberadas sem perguntar' : 'sempre permitido'}.`, botId);
     this.changed('activity.new');
   }
+  approvalPermissions() {
+    return this.db.all("SELECT key AS id,value FROM metadata WHERE key GLOB 'approval.permission.*' ORDER BY key")
+      .map(({ id, value }) => ({ id, ...JSON.parse(value) }))
+      .filter(item => this.db.bot(item.botId) && !this.db.bot(item.botId).deletedAt);
+  }
+  revokeApprovalPermission(id) {
+    if (typeof id !== 'string' || !/^approval\.permission\.[a-f0-9]{64}$/.test(id)) throw new Error('Permissão inválida.');
+    this.db.run('DELETE FROM metadata WHERE key=?', id);
+    this.changed('activity.new');
+    return { revoked: true };
+  }
+  approvalCards(state) {
+    const pending = state === 'pending';
+    return this.db.all(`SELECT * FROM approvals WHERE state ${pending ? '=' : '!='} 'pending' ORDER BY rowid DESC ${pending ? '' : 'LIMIT 60'}`)
+      .map(row => {
+        const { args, noticeReason, ...card } = JSON.parse(row.body);
+        if (!card.summary && args) card.summary = Object.values(args).filter(value => typeof value === 'string' && value).join('\n');
+        card.reason ||= 'Esta ação faz parte do pedido desta conversa.';
+        return { ...card, id: row.id, taskId: row.task_id, roomId: this.db.roomTurn(row.task_id)?.room_id, state: row.state,
+          ...(pending ? { actionHash: row.action_hash } : {}) };
+      });
+  }
   requireGrant(run, tool) {
     const bot = this.db.requireBot(run.botId);
     if (!this.runsHas(run)) throw new Error('Esta tarefa já foi encerrada.');
@@ -233,7 +286,10 @@ export class Tools {
     const memory = memoryForTask(this.db, run.taskId, run.liveMessage);
     const hidden = tool => /^(?:memory_|profile_|style_)/.test(tool.name) || (memory.paused || memory.memoryless) && (tool.name === 'person_memory_save' || tool.name === 'person_memory_read' || memory.memoryless && tool.name === 'person_memory_forget');
     const chrome = run.lane === 'pc' && browserMode(bot) === 'claude';
-    return [...MCP_TOOLS.filter(tool => !hidden(tool) && (!chrome || !BROWSER_TOOLS.includes(MCP_NAMES[tool.name]) || tool.name === 'browser_ask_user') && (!DESKTOP_TOOLS.includes(MCP_NAMES[tool.name]) || run.lane === 'pc' && this.policy(run.botId, 'desktop') === 'allow' && (this.desktopAvailable?.() ?? true)) && (!PHONE_TOOLS.includes(MCP_NAMES[tool.name]) || this.policy(run.botId, 'phone') === 'allow') && (!MCP_NAMES[tool.name]?.startsWith('job.') || this.policy(run.botId, run.lane === 'pc' ? 'computer' : 'shell') !== 'deny') && this.policy(run.botId, grantOf(MCP_NAMES[tool.name])) !== 'deny'), ...(this.apps?.toolsFor(tool => this.policy(run.botId, tool) !== 'deny') || [])];
+    return [...MCP_TOOLS.filter(tool => !hidden(tool) && (!chrome || !BROWSER_TOOLS.includes(MCP_NAMES[tool.name]) || tool.name === 'browser_ask_user') && (!DESKTOP_TOOLS.includes(MCP_NAMES[tool.name]) || run.lane === 'pc' && this.policy(run.botId, 'desktop') === 'allow' && (this.desktopAvailable?.() ?? true)) && (!PHONE_TOOLS.includes(MCP_NAMES[tool.name]) || this.policy(run.botId, 'phone') === 'allow') && (!MCP_NAMES[tool.name]?.startsWith('job.') || this.policy(run.botId, run.lane === 'pc' ? 'computer' : 'shell') !== 'deny') && this.policy(run.botId, grantOf(MCP_NAMES[tool.name])) !== 'deny').map(tool => tool.annotations?.readOnlyHint ? tool : { ...tool,
+      description: tool.description + ' Em approval_reason, diga em uma frase por que este pedido precisa da ação.',
+      inputSchema: { ...tool.inputSchema, properties: { ...tool.inputSchema.properties, approval_reason: { type: 'string', maxLength: 300 } } }
+    }), ...(this.apps?.toolsFor(tool => this.policy(run.botId, tool) !== 'deny') || [])];
   }
   /** Calls by MCP name, from either bridge: built-in names map to tools, x<id>_ names to connected apps. */
   /**
@@ -260,22 +316,41 @@ export class Tools {
   async call(token, { bridgeId, callId, tool, args }, app = null) {
     const run = this.context(token, bridgeId);
     if (!uuid(callId)) throw new Error('Chamada inválida.');
-    let normalized;
+    let normalized, reason;
     try {
+      if (args && Object.hasOwn(args, 'approval_reason')) {
+        if (typeof args.approval_reason !== 'string' || !reasonLine(args.approval_reason) || args.approval_reason.length > 300) throw new Error('Informe um motivo de até 300 caracteres.');
+        const { approval_reason, ...input } = args;
+        reason = reasonLine(approval_reason); args = input;
+      }
       if (app) {
         if (!args || typeof args !== 'object' || Array.isArray(args) || JSON.stringify(args).length > 12000) throw new Error('Argumentos inválidos para o app.');
         normalized = args;
       } else normalized = toolArguments(tool, args);
     }
     catch (error) { this.db.record('tool_denied', `${TOOL_DEFINITIONS.find(item => item.name === tool)?.label || 'Ferramenta'}: ${error.message}`.slice(0, 300), run.botId, run.taskId); this.changed('activity.new'); throw error; }
-    const hash = createHash('sha256').update(JSON.stringify({ botId: run.botId, taskId: run.taskId, tool, args: normalized })).digest('hex');
+    const hash = createHash('sha256').update(JSON.stringify({ botId: run.botId, taskId: run.taskId, tool, args: normalized, reason })).digest('hex');
     const previous = run.calls.get(callId);
     if (previous) { if (previous.hash !== hash) throw new Error('Esta chamada já foi usada com outros argumentos.'); return previous.promise; }
     if (run.calls.size >= 100) throw new Error('Esta resposta já usou 100 ferramentas: termine e continue na próxima mensagem.');
     // Calls made at the same time wait their turn (one after the other) instead of being refused.
     const start = () => (app ? this.performApp(run, tool, app, normalized, hash) : PHONE_TOOLS.includes(tool) ? this.performPhone(run, tool, normalized, hash) : DESKTOP_TOOLS.includes(tool) ? this.performDesktop(run, tool, normalized, hash) : TEAM_TOOLS.includes(tool) ? this.performTeam(run, tool, normalized) : BROWSER_TOOLS.includes(tool) ? this.performBrowser(run, tool, normalized, hash) : this.perform(run, tool, normalized, hash));
-    const promise = (run.chain || Promise.resolve()).then(start); run.chain = promise.catch(() => {});
+    const promise = (run.chain || Promise.resolve()).then(async () => {
+      run.approvalReason = reason;
+      try {
+        const result = await start();
+        const action = describeAction(tool, normalized, result, this.browser?.pages.get(run.botId));
+        if (action && !['file.create', 'file.send', 'task.create_item', 'task.update_item'].includes(tool)) this.recordAction(run, action);
+        return result;
+      } finally { delete run.approvalReason; }
+    });
+    run.chain = promise.catch(() => {});
     run.calls.set(callId, { hash, promise }); return promise;
+  }
+  recordAction(run, action) {
+    if (!action) return;
+    this.db.record('action', JSON.stringify(action), run.botId, run.taskId);
+    this.changed('activity.new');
   }
   async perform(run, tool, args, hash) {
     const label = TOOL_DEFINITIONS.find(item => item.name === tool).label;
@@ -319,14 +394,16 @@ export class Tools {
         const summary = [`${proposal.title}: ${proposal.description}`, `Acessa: ${proposal.sites.length ? proposal.sites.join(', ') : 'nenhum site'}`,
           proposal.newBot ? `Para um bot novo no celular: ${proposal.newBot.name}` : `Para ${bot.name}`, proposal.daily ? `Roda sozinha todo dia às ${proposal.daily}, sem usar a IA` : 'Roda quando o bot pedir',
           `Código: ${Math.max(1, Math.round(proposal.code.length / 1024))} KB, isolado no celular (sem arquivos seus, sem outros programas)`].join('\n');
-        if (this.freeAsk(tool) && !(await this.ask(run, tool, { summary }, hash, null, null))) throw new Error('A pessoa recusou ou não respondeu. Nada foi instalado.');
+        if (this.freeAsk(tool)) await this.requireApproval(run, tool, { summary }, hash, null, null);
         this.requireGrant(run, tool);
         const result = await this.installSkill(run, bot, proposal);
         this.db.record('tool_done', `${label}: concluído.`, run.botId, run.taskId); this.changed('activity.new'); return result;
       }
-      if (gate.ask) {
-        const approved = await this.ask(run, tool, args, hash, null, gate.always);
-        if (!approved) throw new Error('Ação recusada, expirada ou cancelada. Nada foi executado.');
+      if (tool === 'sms.send') {
+        if (!this.device) throw new Error('As capacidades do celular não estão disponíveis.');
+        await this.requireApproval(run, tool, args, hash, null, true);
+      } else if (gate.ask) {
+        await this.requireApproval(run, tool, args, hash, null, gate.always);
       }
       // Permission revocation and cancellation take effect even while the approval was open.
       this.requireGrant(run, tool);
@@ -392,7 +469,7 @@ export class Tools {
         if (text.length > 8000) throw new Error('A nota Você tem até 8.000 caracteres: leve os detalhes para outras notas e ligue com [[links]].');
         if (/(senha|password|cvv|token|chave\s*(pix|api|privada))\s*[:=]/i.test(text)) throw new Error('A nota Você é lida por todos os bots: tire senhas, chaves e dados de cartão dela.');
         const card = { title: `${bot.name} quer atualizar a sua nota Você`, summary: `Antes:\n${(this.db.person().profile || '(vazia)').slice(0, 1500)}\n\nDepois:\n${text.slice(0, 1500) || '(vazia)'}\n\nPor quê: ${reason}` };
-        if (!(await this.ask(run, tool, card, hash, null, null))) throw new Error('A pessoa recusou ou não respondeu. A nota Você não mudou.');
+        await this.requireApproval(run, tool, card, hash, null, null);
         this.requireGrant(run, tool); this.db.setPerson({ profile: text, botId: bot.id });
         this.db.record('profile_changed', `${bot.name} atualizou a nota Você.`, bot.id, run.taskId); this.changed('activity.new');
         result = { saved: true, path: 'chefe/voce.md' };
@@ -433,9 +510,9 @@ export class Tools {
           const made = await createFile(args, { pdf: async html => this.pdfCreate ? this.pdfCreate(html) : Buffer.from((await this.browser.device('pdfCreate', { html })).data, 'base64') });
           if (made.bytes.length > 20 * 1024 * 1024) throw new Error('O arquivo passaria de 20 MB; divida o conteúdo.');
           file = this.attachments.store(run.botId, made);
-          this.db.record('file_created', `Arquivo criado: ${file.name}.`, run.botId, run.taskId);
-        } else if (args.path && run.lane === 'pc' && this.pcFile) { file = await this.pcFile(run.botId, args.path); this.db.record('file_created', `Arquivo do computador enviado: ${file.name}.`, run.botId, run.taskId); }
-        else if (args.path) { file = this.attachments.adopt(run.botId, ...this.sendablePath(run, args.path)); this.db.record('file_created', `Arquivo enviado: ${file.name}.`, run.botId, run.taskId); }
+
+        } else if (args.path && run.lane === 'pc' && this.pcFile) { file = await this.pcFile(run.botId, args.path); }
+        else if (args.path) { file = this.attachments.adopt(run.botId, ...this.sendablePath(run, args.path)); }
         else { const row = this.attachments.meta(run.botId, args.id); file = { id: row.id, name: row.name, mime: row.mime, size: row.size }; }
         if (tool === 'file.send' || args.send) {
           const list = this.outgoing.get(run.taskId) || [];
@@ -443,6 +520,8 @@ export class Tools {
           if (list.length > 10) throw new Error('Mande até 10 arquivos por resposta.');
           this.outgoing.set(run.taskId, list);
         }
+        this.recordAction(run, describeAction(tool, args, file));
+        if (tool === 'file.create' && args.send) this.recordAction(run, describeAction('file.send', args, file));
         result = { ...file, sent: tool === 'file.send' || args.send, message: tool === 'file.send' || args.send ? 'O arquivo aparece para a pessoa junto da sua resposta, com Abrir, Compartilhar e Salvar.' : 'Arquivo criado (não mandado). Use file_send com o id para mandar.' };
       } else if (tool === 'file.list') {
         if (!this.attachments) throw new Error('Os arquivos não estão disponíveis.');
@@ -457,7 +536,10 @@ export class Tools {
         else result = args.delete ? this.routines.remove(args.id, run.botId) : this.routines.update(args.id, { enabled: args.enabled }, run.botId);
       } else if (tool === 'negotiation.status' || tool === 'negotiation.offer' || tool === 'negotiation.close') {
         if (!this.negotiations) throw new Error('As negociações não estão disponíveis.');
-        result = tool === 'negotiation.status' ? this.negotiations.status(run.botId) : tool === 'negotiation.offer' ? this.negotiations.offer(run.botId, args) : this.negotiations.close(run.botId, args);
+        result = tool === 'negotiation.status' ? this.negotiations.status(run.botId) : tool === 'negotiation.offer' ? this.negotiations.offer(run.botId, args) : this.negotiations.close(run.botId, args, {
+          taskId: run.taskId, roomId: this.db.roomTurn(run.taskId)?.room_id, approvalReason: run.approvalReason,
+          session: this.db.message(this.db.task(run.taskId)?.message_id)?.session ?? null
+        });
       } else if (tool === 'skill.list') {
         if (!this.skills) throw new Error('As habilidades não estão disponíveis.');
         result = { skills: this.skills.forBot(run.botId).map(({ name, title, description, sites, version }) => ({ name, title, description, sites, version })) };
@@ -548,7 +630,7 @@ export class Tools {
       const hash = createHash('sha256').update(JSON.stringify({ botId: bot.id, taskId: run.taskId, name, input })).digest('hex');
       const shown = { summary: `Chrome principal (logins compartilhados) · ${action}\n${JSON.stringify(input, null, 1).slice(0, 1500)}` };
       const gate = this.gate(bot, 'browser', { readOnly: true });
-      if (gate.ask && !await this.ask(run, 'browser/chrome', shown, hash, null, gate.always)) throw new Error('A pessoa não autorizou o Chrome.');
+      if (gate.ask) await this.requireApproval(run, 'browser/chrome', shown, hash, null, gate.always);
       // Unknown tools, JavaScript and batches can change sites: they never inherit a read-only classification.
       const read = ['tabs_context_mcp', 'list_connected_browsers', 'read_page', 'get_page_text', 'find', 'read_console_messages', 'read_network_requests', 'shortcuts_list'].includes(action) || action === 'computer' && ['screenshot', 'zoom'].includes(input.action);
       const upload = ['file_upload', 'upload_image'].includes(action);
@@ -558,7 +640,7 @@ export class Tools {
       // A native batch may contain an upload; approving it as a whole must not bypass the upload decision.
       const free = true;
       if (free ? (upload || batch) && this.freeAsk('browser/upload') || !read && this.freeAsk('browser/submit') : upload || batch || !read && bot.access !== 'full' && this.saved(bot.id, key) !== 'true') {
-        if (!await this.ask(run, key, shown, hash, null, upload || batch || free ? null : key)) throw new Error('A pessoa recusou ou não respondeu. Nada foi executado; não tente contornar.');
+        await this.requireApproval(run, key, shown, hash, null, upload || batch || free ? null : key);
       }
       this.requireGrant(run, 'browser');
       if ([...this.browser.control].some(([id, who]) => who === 'person' && this.browser.pages.get(id)?.engine === 'claude-chrome')) throw new Error('A pessoa assumiu o Chrome principal. Espere ela devolver.');
@@ -620,9 +702,9 @@ export class Tools {
     }
     const hash = createHash('sha256').update(JSON.stringify({ botId: run.botId, taskId: run.taskId, name, input })).digest('hex');
     const shown = kind === 'shell' ? { command: target, ...(typeof input.description === 'string' ? { description: input.description.slice(0, 300) } : {}) } : { path: target };
-    const approved = await this.ask(run, key, shown, hash, null, risky || free ? null : key);
+    const { approved, message } = await this.requestApproval(run, key, shown, hash, null, risky || free ? null : key, input.description);
     this.db.record(approved ? 'tool_done' : 'tool_denied', `Computador: ${label} ${approved ? 'autorizado' : 'não autorizado'}.`, run.botId, run.taskId); this.changed('activity.new');
-    return approved ? { behavior: 'allow', updatedInput: input } : deny('A pessoa recusou ou não respondeu. Nada foi executado; não tente de novo sem ela pedir.');
+    return approved ? { behavior: 'allow', updatedInput: input } : deny(message);
   }
   /**
    * The whole terminal of the phone's Linux, only on the Livre level. Keys and the supervisor's own files (where the
@@ -637,9 +719,9 @@ export class Tools {
     const label = kind === 'shell' ? `comando ${target.slice(0, 160)}` : `${kind === 'read' ? 'ler' : 'salvar'} ${target.slice(0, 160)}`;
     if (risky ? this.freeAsk('risky') : kind === 'shell' && this.freeAsk('shell')) {
       const hash = createHash('sha256').update(JSON.stringify({ botId: run.botId, taskId: run.taskId, name, input })).digest('hex');
-      const approved = await this.ask(run, 'shell', { summary: kind === 'shell' ? target : `${label}` }, hash, null, null);
+      const { approved, message } = await this.requestApproval(run, 'shell', { summary: kind === 'shell' ? target : `${label}` }, hash, null, null, input.description);
       this.db.record(approved ? 'tool_done' : 'tool_denied', `Celular: ${label} ${approved ? 'autorizado' : 'não autorizado'}.`, run.botId, run.taskId); this.changed('activity.new');
-      return approved ? { behavior: 'allow', updatedInput: input } : deny('A pessoa recusou ou não respondeu. Nada foi executado; não tente de novo sem ela pedir.');
+      return approved ? { behavior: 'allow', updatedInput: input } : deny(message);
     }
     this.db.record('tool_done', `Celular: ${label}.`, run.botId, run.taskId); this.changed('activity.new');
     return { behavior: 'allow', updatedInput: input };
@@ -664,7 +746,7 @@ export class Tools {
       const kind = tool.slice(8); const key = 'desktop/' + kind;
       if (!['screenshot', 'windows'].includes(kind) && (bot.access === 'free' ? this.freeAsk('desktop') : bot.access !== 'full' && this.saved(run.botId, key) !== 'true')) {
         const summary = { click: `Clicar em (${args.x}, ${args.y}), botão ${args.button}.`, type: `Digitar: ${args.text}`, key: `Teclas: ${args.keys?.join(' + ')}`, launch: `Abrir: ${args.app}`, focus: `Focar janela: ${args.address}` }[kind];
-        if (!(await this.ask(run, key, { summary }, hash, null, bot.access === 'free' ? null : key))) throw new Error('Ação recusada, expirada ou cancelada. Nada foi executado.');
+        await this.requireApproval(run, key, { summary }, hash, null, bot.access === 'free' ? null : key);
       }
       this.requireGrant(run, 'desktop');
       const value = await this.pcCommand(run, tool, args);
@@ -691,10 +773,9 @@ export class Tools {
         return { requested: true, message: 'A pessoa recebeu uma notificação e o pedido aparece na conversa. Termine agora a resposta explicando o que ela precisa fazer no celular. Quando ela tocar em “Devolver ao bot”, você recebe uma nova mensagem para continuar.' };
       }
       const key = ['phone.tap', 'phone.type', 'phone.scroll', 'phone.back'].includes(tool) ? 'phone/act' : tool;
-      const refused = 'Ação recusada, expirada ou cancelada. Nada foi executado.';
       if (tool !== 'phone.screen' && this.freeAsk(key)) {
         const summary = tool === 'phone.open_app' ? `Abrir ${args.app}` : tool === 'phone.fill_code' ? `Código de ${args.from}, direto no campo ${args.id} (o bot não vê o código)` : `${phoneCaption(tool, args)}${args.id ? ` (elemento ${args.id} de phone_screen)` : args.x !== undefined ? ` em (${args.x}, ${args.y})` : ''}${tool === 'phone.type' ? `\nTexto: ${args.text}` : ''}`;
-        if (!(await this.ask(run, key, { summary }, hash, null, null))) throw new Error(refused);
+        await this.requireApproval(run, key, { summary }, hash, null, null);
         this.requireGrant(run, 'phone');
       }
       // Where a code goes on the bot's own browser: the page's address, so the app can match it to the message.
@@ -703,7 +784,7 @@ export class Tools {
       // A code from the right sender whose message does not name this app or site: a limit the list cannot lift.
       if (tool === 'phone.fill_code' && value?.needsPerson) {
         const summary = `Remetente: ${value.sender || args.from}\nCampo em: ${value.target || '?'}\nA mensagem não cita ${value.target || 'este app ou site'}. Só confirme se o código é mesmo para ele (o bot não vê o código).`;
-        if (!(await this.ask(run, 'phone.fill_code', { summary }, hash, null, null))) throw new Error(refused);
+        await this.requireApproval(run, 'phone.fill_code', { summary }, hash, null, null);
         this.requireGrant(run, 'phone');
         value = await this.phone.command(run, bot, tool, { ...args, ...extra, confirmed: true });
       }
@@ -739,9 +820,8 @@ export class Tools {
       };
       checkMine();
       if (mine && this.policy(bot.id, 'browser') !== 'allow') throw new Error('Libere Navegador no perfil do bot para usar Meu Chrome.');
-      const refused = 'Ação recusada, expirada ou cancelada. Nada foi executado.';
       const gate = this.gate(bot, 'browser', { readOnly: true });
-      if (gate.ask && !(await this.ask(run, tool, args, hash, null, gate.always))) throw new Error(refused);
+      if (gate.ask) await this.requireApproval(run, tool, args, hash, null, gate.always);
       this.requireGrant(run, 'browser');
       // A bot answering on the phone browses in the computer's Chromium when it is connected; the phone's WebView is the fallback.
       const viaPc = run.lane === 'pc' || Boolean(this.pcBrowserFor?.(bot));
@@ -773,40 +853,42 @@ export class Tools {
       const reading = ['browser.read','browser.find','browser.screenshot','browser.wait','browser.ask_user'].includes(tool) || tool === 'browser.tabs' && ['list','switch'].includes(args.action) || tool === 'browser.act' && (['hover','scroll'].includes(args.action) || args.action === 'key' && ['Tab','Shift+Tab','Escape','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Home','End','PageUp','PageDown'].includes(args.key));
       if (mine && !reading && tool !== 'browser.upload' && tool !== 'browser.pay') {
         const write = this.gate(bot, 'browser', { writeKey: 'browser/mine/write', legacyAsk: true, freeKey: 'browser/submit' });
-        if (write.ask && !await this.ask(run, 'browser/mine/write', { summary: `Meu Chrome · ${label}\n${JSON.stringify(args).slice(0, 1500)}` }, hash, null, write.always)) throw new Error(refused);
+        if (write.ask) await this.requireApproval(run, 'browser/mine/write', { summary: `Meu Chrome · ${label}\n${JSON.stringify(args).slice(0, 1500)}` }, hash, null, write.always);
       }
-      let result, target = null;
+      let result, target = null, submitted = false;
       if (tool === 'browser.ask_user') {
         this.browser.requestHelp(run.botId, args.reason);
         if (/captcha|desafio/i.test(args.reason)) Promise.resolve(this.notify({ title: 'Toque para resolver', body: args.reason }, { id: 'mybots-captcha-' + run.botId, botId: run.botId, botName: bot.name })).catch(() => {});
         result = { requested: true, message: 'A pessoa vai ver o cartão com o seu pedido e o botão para abrir o navegador. Termine agora a resposta explicando o que ela precisa fazer. Quando ela tocar em “Devolver ao bot”, você recebe uma nova mensagem para continuar.' };
       } else if (tool === 'browser.act') {
         target = await command(run.botId, 'inspect', args);
-        const writeAction = args.action === 'drag' || ['click','double_click','right_click'].includes(args.action) && target.kind === 'submit' || args.action === 'key' && (args.key === 'Enter' && target.kind === 'submit' || ['Space','Backspace','Delete'].includes(args.key));
-        if (writeAction && !mine) {
-          const write = this.gate(bot, 'browser', { writeKey: 'browser/write', legacyAsk: bot.autonomy !== 'local', freeKey: 'browser/submit' });
-          if (write.ask && !(await this.ask(run, 'browser/submit', { ...args, label: target.label || '', page: target.url || '' }, hash, null, write.always))) throw new Error(refused);
-        }
+        submitted = (target.kind === 'submit' && (['click', 'double_click'].includes(args.action) || args.action === 'key' && args.key === 'Enter')) ||
+          args.action === 'type' && args.submit;
+        if (submitted) await this.requireApproval(run, 'browser/submit', { ...args, label: target.label || '', page: target.url || '', fields: target.fields }, hash);
         result = { untrusted: true, notice: BROWSER_NOTICE, ...await command(run.botId, 'act', { ...args, expectedTarget: target }) };
       } else if (tool === 'browser.click' || tool === 'browser.type') {
-        target = await command(run.botId, 'inspect', { id: args.id });
+        target = await command(run.botId, 'inspect', { id: args.id, ...(args.submit ? { submit: true } : {}) });
         if (tool === 'browser.type' && target.kind === 'password') throw new Error('Campos de senha só a pessoa preenche. Use browser_ask_user para pedir que ela entre.');
-        if (!mine && (tool === 'browser.click' ? target.kind === 'submit' : args.submit)) {
-          const write = this.gate(bot, 'browser', { writeKey: 'browser/write', legacyAsk: bot.autonomy !== 'local', freeKey: 'browser/submit' });
-          if (write.ask && !(await this.ask(run, 'browser/submit', { ...args, label: target.label || '', page: target.url || '' }, hash, null, write.always))) throw new Error(refused);
+        submitted = tool === 'browser.click' ? target.kind === 'submit' : args.submit;
+        if (submitted) {
+          await this.requireApproval(run, 'browser/submit', { ...args, label: target.label || '', page: target.url || '', fields: target.fields }, hash);
+          const current = await command(run.botId, 'inspect', { id: args.id, ...(args.submit ? { submit: true } : {}) });
+          if (['kind', 'label', 'url', 'fields'].some(key => JSON.stringify(current[key]) !== JSON.stringify(target[key]))) {
+            throw new Error('O alvo mudou depois da aprovação. Nenhuma ação foi executada.');
+          }
         }
         this.requireGrant(run, 'browser');
-        result = { untrusted: true, notice: BROWSER_NOTICE, ...await command(run.botId, tool.slice(8), args), next: 'Use browser_read para ver como a página ficou.' };
+        result = { untrusted: true, notice: BROWSER_NOTICE, ...await command(run.botId, tool.slice(8), submitted ? { ...args, expectedTarget: target } : args), next: 'Use browser_read para ver como a página ficou.' };
       } else if (tool === 'browser.login') {
         // Logging in with a saved password: on Médio the first time asks ("Sempre permitir" remembers it).
         const write = mine ? { ask: false } : this.gate(bot, 'browser', { writeKey: 'browser/login', legacyAsk: bot.autonomy !== 'local', freeKey: 'browser/login' });
-        if (write.ask && !(await this.ask(run, 'browser/login', { page: this.browser.pages.get(run.botId)?.url || '' }, hash, null, write.always))) throw new Error(refused);
+        if (write.ask) await this.requireApproval(run, 'browser/login', { page: this.browser.pages.get(run.botId)?.url || '' }, hash, null, write.always);
         this.requireGrant(run, 'browser');
         result = { untrusted: true, notice: BROWSER_NOTICE, ...await command(run.botId, 'login'), next: 'Use browser_read para confirmar que entrou. Se a página pedir código ou CAPTCHA, use browser_ask_user.' };
       } else if (tool === 'browser.pay') {
         // Every purchase asks below Livre; on Livre, unless "Pagar com a carteira" was taken off the list. Never "Sempre permitir".
-        if (this.freeAsk('wallet/pay')) {
-          if (!(await this.ask(run, 'wallet/pay', { ...args, page: this.browser.pages.get(run.botId)?.url || '' }, hash, null, null))) throw new Error(refused);
+        if (this.freeList().includes('wallet/pay')) {
+          await this.requireApproval(run, 'wallet/pay', { ...args, page: this.browser.pages.get(run.botId)?.url || '' }, hash, null, null);
         }
         this.requireGrant(run, 'browser');
         result = { untrusted: true, notice: BROWSER_NOTICE, ...await this.pay(run, bot, args, command), next: 'O cartão está no formulário. Confira com browser_read e clique no botão de finalizar a compra. Se o banco pedir confirmação (3-D Secure, app do banco), use browser_ask_user.' };
@@ -818,7 +900,7 @@ export class Tools {
         if (file.size > 10 * 1024 * 1024) throw new Error('Envie arquivos de até 10 MB.');
         const target = await command(run.botId, 'inspect', { id: args.id });
         if (target.kind !== 'file') throw new Error('Este elemento não é um campo de arquivo. Em browser_read, procure um elemento do tipo file.');
-        if (this.freeAsk('browser/upload') && !(await this.ask(run, 'browser/upload', { ...args, name: file.name, size: file.size, label: target.label || '', page: target.url || '' }, hash, null, null))) throw new Error(refused);
+        await this.requireApproval(run, 'browser/upload', { ...args, name: file.name, size: file.size, label: target.label || '', page: target.url || '' }, hash, null, null);
         this.requireGrant(run, 'browser');
         const data = this.attachments.bytes(run.botId, args.file).toString('base64');
         result = { untrusted: true, notice: BROWSER_NOTICE, ...await command(run.botId, 'upload', { id: args.id, name: file.name, mime: file.mime, data }), attached: file.name,
@@ -832,6 +914,7 @@ export class Tools {
         const size = args.size ? VIEWPORTS[args.size] : { width: args.width, height: args.height, mobile: args.width < 900 };
         result = { ...await command(run.botId, 'viewport', size), size: args.size || `${args.width}×${args.height}`, next: 'Use browser_read ou browser_screenshot para ver a página nesse tamanho.' };
       } else result = { untrusted: true, notice: BROWSER_NOTICE, ...await command(run.botId, tool.slice(8), args) };
+      if (submitted) this.recordAction(run, describeAction('browser.submit', { fields: target.fields, label: target.label }, result, target));
       if (tool !== 'browser.ask_user') await this.browserStep(run, tool, args, result, target, command);
       // The bot's browser card on the canvas follows it: the page it is on and the size it is testing.
       if (tool !== 'browser.ask_user') try { const page = this.browser.pages.get(run.botId) || {}; this.canvas?.browser(run.botId, { url: result?.url || page.url || '', title: result?.title || page.title || '', viewport: tool === 'browser.viewport' ? (args.size || (args.width < 900 ? 'celular' : 'computador')) : undefined }); } catch {}
@@ -911,8 +994,7 @@ export class Tools {
       // On Livre, an app the person marked "Ações que alteram algo sempre pedem aprovação" still asks.
       const gate = bot.access === 'free' ? { ask: !app.tool.readOnly && (app.server.askAlways || this.freeAsk('account.connectors/write')) } : this.gate(bot, grant, { readOnly: app.tool.readOnly, writeKey: app.tool.readOnly ? null : grant + '/write', legacyAsk: !app.tool.readOnly && (app.server.askAlways || bot.autonomy !== 'local') });
       if (gate.ask) {
-        const approved = await this.ask(run, tool, args, hash, app, gate.always);
-        if (!approved) throw new Error('Ação recusada, expirada ou cancelada. Nada foi executado.');
+        await this.requireApproval(run, tool, args, hash, app, gate.always);
       }
       this.requireGrant(run, grant);
       const result = await this.apps.call(this.apps.get(app.server.id), app.tool, args);
@@ -998,7 +1080,7 @@ export class Tools {
     const source = githubSource(args.url, args.path);
     if (!this.agentSkills) throw new Error('As skills ficam no computador, e ele não está ligado a este MyBots.');
     const card = { title: `${chief.name} quer instalar uma skill do GitHub`, summary: `Repositório: ${source.url}${source.folder ? `\nPasta: ${source.folder}` : ''}\n\nUma skill são instruções e arquivos que os bots leem quando ela é ligada para eles; algumas trazem scripts que o bot pode rodar. Instale só de quem você confia.\nVai para ~/.agents/skills no computador.\n\nPor quê: ${reason}` };
-    if (!(await this.ask(run, 'team.install_skill', card, hash, null, null))) throw new Error('A pessoa recusou ou não respondeu. Nada foi instalado; não tente de novo sem ela pedir.');
+    await this.requireApproval(run, 'team.install_skill', card, hash, null, null);
     this.requireGrant(run, 'team.install_skill');
     const result = await this.agentSkills.install({ url: args.url, path: args.path || '' });
     const names = (result.installed || []).map(skill => skill.name);
@@ -1040,30 +1122,76 @@ export class Tools {
         apply = () => action === 'delete' ? this.routines.remove(routine.id) : action === 'reschedule' ? this.routines.reschedule(routine.id, trigger) : this.routines.update(routine.id, { enabled: action === 'resume' });
       }
     }
-    if (!(await this.ask(run, tool, card, hash, null, null))) throw new Error('A pessoa recusou ou não respondeu. Nada foi alterado.');
+    await this.requireApproval(run, tool, card, hash, null, null);
     this.requireGrant(run, tool);
     const result = apply();
     this.db.record('team_changed', card.title + '.', chief.id, run.taskId); this.changed('activity.new');
     return { done: true, ...result };
   }
-  ask(run, tool, args, hash, app = null, always = null) {
-    const id = randomUUID(); const text = approvalText(tool, args, app); const body = JSON.stringify({ botId: run.botId, tool, args, ...text, canAlways: Boolean(always), createdAt: now(), expiresAt: new Date(Date.now() + this.approvalMs).toISOString() });
+  async requireApproval(...args) {
+    const result = await this.requestApproval(...args);
+    if (!result.approved) throw new Error(result.message);
+  }
+  async ask(...args) { return (await this.requestApproval(...args)).approved; }
+  requestApproval(run, tool, args, hash, app = null, always = null, reason = null) {
+    if (!this.runsHas(run)) return Promise.resolve({ approved: false, message: approvalFailure('cancelled') });
+    const scope = always && recipientScope(tool, args);
+    const key = scope && permissionKey(run.botId, scope);
+    if (key && this.db.get('SELECT 1 FROM metadata WHERE key=?', key)) return Promise.resolve({ approved: true });
+    const id = randomUUID();
+    const text = approvalText(tool, args, app);
+    if (text.summary?.length > 24_000) throw new Error('O pedido é longo demais para revisar no MyBots. Peça à pessoa para concluir no site.');
+    const createdAt = now();
+    const expiresAt = new Date(Date.parse(createdAt) + this.approvalMs).toISOString();
+    const suppliedReason = reasonLine(reason) || run.approvalReason;
+    const body = { botId: run.botId, tool, args, ...text, reason: suppliedReason || turnReason(this.db, run.taskId), noticeReason: suppliedReason,
+      canAlways: Boolean(scope), ...(scope ? { recipient: scope.recipient } : {}), createdAt, expiresAt };
     return new Promise(resolve => {
-      const timer = setTimeout(() => { this.db.run("UPDATE approvals SET state='expired' WHERE id=? AND state='pending'", id); finish(false); }, this.approvalMs);
-      const finish = decision => {
-        clearTimeout(timer); this.waiting.delete(id); this.approvalNotice?.dismiss(id, run.botId);
-        if (this.db.task(run.taskId)?.state === 'waiting_approval') { this.db.run("UPDATE tasks SET state='running',updated_at=? WHERE id=?", now(), run.taskId); this.db.event(run.taskId, 'running'); }
-        this.changed('activity.new'); resolve(decision);
-      };
-      this.waiting.set(id, { run, tool, hash, always, resolve: finish });
       this.db.transaction(() => {
-        this.db.run("INSERT INTO approvals VALUES(?,?,?,'pending',?)", id, run.taskId, hash, body);
-        this.db.run("UPDATE tasks SET state='waiting_approval',updated_at=? WHERE id=?", now(), run.taskId); this.db.event(run.taskId, 'waiting_approval');
-        this.db.record('approval_requested', 'Uma ferramenta precisa da sua aprovação.', run.botId, run.taskId);
+        this.db.run("INSERT INTO approvals VALUES(?,?,?,'pending',?)", id, run.taskId, hash, JSON.stringify(body));
+        this.db.run("UPDATE tasks SET state='waiting_approval',updated_at=? WHERE id=?", now(), run.taskId);
+        this.db.event(run.taskId, 'waiting_approval');
+        this.db.record('approval_requested', text.title, run.botId, run.taskId);
       });
+      const timer = setTimeout(() => this.settleApproval(this.db.get('SELECT * FROM approvals WHERE id=?', id), 'expired'), this.approvalMs);
+      this.waiting.set(id, { run, tool, hash, scope, key, timer, resolve });
       this.changed('approval.request', { approvalId: id });
-      if (noticeable(tool, text.summary, args)) this.approvalNotice?.show({ approvalId: id, actionHash: hash, botId: run.botId, title: text.title, summary: text.summary || '' });
+      const summary = approvalNoticeText(body);
+      if (noticeable(tool, summary, args)) this.approvalNotice?.show({ approvalId: id, actionHash: hash, botId: run.botId, title: text.title, summary });
     });
+  }
+  settleApproval(row, state, reason = '', always = false) {
+    if (!row || !['pending', 'approved'].includes(row.state)) return;
+    const pending = this.waiting.get(row.id);
+    const body = JSON.parse(row.body);
+    const resolvedAt = now();
+    const labels = { consumed: always ? 'Permitiu sempre' : 'Aprovou uma vez', denied: 'Recusou', expired: 'Expirou', cancelled: 'Cancelou' };
+    this.db.transaction(() => {
+      if (always && pending?.scope) this.db.run('INSERT INTO metadata VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', pending.key,
+        JSON.stringify({ botId: body.botId, ...pending.scope, createdAt: resolvedAt }));
+      this.db.run('UPDATE approvals SET state=?,body=? WHERE id=?', state,
+        JSON.stringify({ ...body, resolvedAt, always, ...(reason ? { refusalReason: reason } : {}) }), row.id);
+      this.db.record(`approval_${state === 'consumed' ? 'accepted' : state}`, `${labels[state]} · ${body.title || 'Pedido de aprovação'}`, body.botId, row.task_id);
+      if (state === 'expired' || state === 'denied') {
+        const roomId = this.db.roomTurn(row.task_id)?.room_id;
+        const task = this.db.task(row.task_id);
+        const message = { id: randomUUID(), role: 'system', status: 'complete', createdAt: resolvedAt,
+          text: `${state === 'expired' ? 'O pedido de aprovação expirou' : 'Pedido recusado'} · ${body.title || 'Ação do bot'}.${reason ? ' Motivo: ' + reason : ''}` };
+        if (roomId && this.db.room(roomId) && !this.db.room(roomId).deletedAt) this.db.appendRoomMessage(roomId, message);
+        else if (!roomId && this.db.bot(body.botId) && !this.db.bot(body.botId).deletedAt) this.db.appendMessage(body.botId, { ...message, session: this.db.message(task?.message_id)?.session ?? null });
+      }
+      if (pending && this.db.task(row.task_id)?.state === 'waiting_approval' &&
+          ![...this.waiting].some(([id, item]) => id !== row.id && item.run.taskId === row.task_id)) {
+        this.db.run("UPDATE tasks SET state='running',updated_at=? WHERE id=?", resolvedAt, row.task_id);
+        this.db.event(row.task_id, 'running');
+      }
+    });
+    if (pending) {
+      clearTimeout(pending.timer); this.waiting.delete(row.id);
+      this.approvalNotice?.dismiss(row.id, body.botId);
+      pending.resolve(state === 'consumed' ? { approved: true } : { approved: false, message: approvalFailure(state, reason) });
+    }
+    this.changed('activity.new');
   }
   /** The files a turn sent, handed to its reply once (and forgotten). */
   /**
@@ -1094,17 +1222,25 @@ export class Tools {
   noticeDecision(id, actionHash, approved) {
     if (!uuid(id) || typeof approved !== 'boolean') throw new Error('Decisão inválida. Nenhuma ação foi executada.');
     const row = this.db.get('SELECT * FROM approvals WHERE id=?', id); const body = row && JSON.parse(row.body);
-    if (!body || !noticeable(body.tool, body.summary, body.args)) throw new Error('Abra o MyBots para decidir isto.');
+    if (!body || !noticeable(body.tool, approvalNoticeText(body), body.args)) throw new Error('Abra o MyBots para decidir isto.');
     return this.respond(id, approved, actionHash, false);
   }
-  respond(id, approved, actionHash, always = false) {
-    if (!uuid(id) || typeof approved !== 'boolean' || typeof always !== 'boolean') throw new Error('Decisão inválida. Nenhuma ação foi executada.');
+  respond(id, approved, actionHash, always = false, reason = '') {
+    if (!uuid(id) || typeof approved !== 'boolean' || typeof always !== 'boolean' || typeof reason !== 'string' || reason.length > 300)
+      throw new Error('Decisão inválida. Nenhuma ação foi executada.');
     const row = this.db.get('SELECT * FROM approvals WHERE id=?', id); const pending = this.waiting.get(id);
-    if (!pending || row?.state !== 'pending' || row.action_hash !== actionHash || pending.hash !== actionHash) throw new Error('Esta aprovação expirou, já foi usada ou mudou. Atualize a tela.');
-    if (approved) this.requireGrant(pending.run, grantOf(pending.tool.includes('/') ? pending.tool.split('/')[0] : pending.tool));
-    if (approved && always && pending.always) this.remember(pending.run.botId, pending.always);
-    this.db.run('UPDATE approvals SET state=? WHERE id=?', approved ? 'consumed' : 'denied', id);
-    this.db.record(approved ? 'approval_accepted' : 'approval_denied', approved ? (always && pending.always ? 'Ação autorizada; não vai perguntar de novo.' : 'Ação autorizada uma vez.') : 'Ação recusada. Nada foi executado.', pending.run.botId, pending.run.taskId);
-    pending.resolve(approved); return { responded: true };
+    if (!pending || row?.state !== 'pending' || row.action_hash !== actionHash || pending.hash !== actionHash)
+      throw new Error('Esta aprovação expirou, já foi usada ou mudou. Atualize a tela.');
+    if (Date.now() >= Date.parse(JSON.parse(row.body).expiresAt)) {
+      this.settleApproval(row, 'expired');
+      throw new Error('Esta aprovação expirou. Nenhuma ação foi executada.');
+    }
+    if (always && (!approved || !pending.scope)) throw new Error('Esta ação só pode ser aprovada uma vez.');
+    if (approved) {
+      const group = pending.tool === 'wallet/pay' ? 'browser' : grantOf(pending.tool.split('/')[0]);
+      this.requireGrant(pending.run, group);
+    }
+    this.settleApproval(row, approved ? 'consumed' : 'denied', approved ? '' : reasonLine(reason), always);
+    return { responded: true };
   }
 }

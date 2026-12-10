@@ -60,7 +60,7 @@ test('an offer above the ceiling is blocked by the supervisor, and so is a text 
   assert.ok(app.db.all("SELECT * FROM activity WHERE kind='negotiation_blocked'").length >= 2);
 });
 
-test('an expired mandate ends the negotiation: no offer goes out and a waiting proposal is refused', async t => {
+test('an expired mandate ends the negotiation: no offer goes out and a waiting proposal expires', async t => {
   const { app, script, clock } = await setup(t);
   const bot = await app.rpc('bot.create', { name: 'Comprador', ...selection, access: 'full' });
   const created = await app.rpc('negotiation.save', mandate(bot, clock, { canClose: false }));
@@ -74,7 +74,7 @@ test('an expired mandate ends the negotiation: no offer goes out and a waiting p
   script.push([['negotiation_offer', { negotiation: created.id, channel: 'whatsapp', to: 'Vendedor', amount: 800, text: 'R$ 800?' }]]);
   assert.match(await say(app, bot), /ERRO: O prazo desse mandato acabou/);
   const view = app.state().negotiations.find(item => item.id === created.id);
-  assert.equal(view.status, 'expired'); assert.equal(view.proposal, null); assert.equal(view.offers.at(-1).state, 'refused');
+  assert.equal(view.status, 'expired'); assert.equal(view.proposal, null); assert.equal(view.offers.at(-1).state, 'expired');
   assert.equal(JSON.parse(reply[1]).mandates[0].status, 'expired');
   await assert.rejects(app.rpc('negotiation.respond', { offerId: view.offers.at(-1).id, accept: true }), /já foi respondida|prazo/);
 });

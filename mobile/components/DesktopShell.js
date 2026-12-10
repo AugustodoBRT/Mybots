@@ -263,7 +263,7 @@ export function DesktopShell({ team, onTeam, onCreateChief, data: fallback, erro
     ['activity', 'Atividade', () => openPage('activity'), page === 'activity', waiting > 0 && page !== 'activity'],
     ['spark', 'Ideias', () => openPage('ideas'), page === 'ideas', false],
     ['calendar', 'Metas', () => openPage('goals'), page === 'goals', false],
-    ['folder', 'Biblioteca', () => openPage('library'), ['library', 'library-watches', 'library-style'].includes(page), false],
+    ['folder', 'Biblioteca', () => openPage('library'), ['library', 'library-watches', 'library-style', 'library-map'].includes(page), false],
     ['wallet', 'Carteira', () => openPage('wallet'), page === 'wallet', false]
   ];
   const railButton = (icon, label, shown, onPress, on, dot) => <Pressable key={label} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected: Boolean(on) }} onPress={onPress} style={({ hovered }) => [s.railItem, hovered && s.railHover, on && s.railOn]}>

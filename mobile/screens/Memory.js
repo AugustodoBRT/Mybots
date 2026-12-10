@@ -140,14 +140,15 @@ export function References({ label, items, onOpen }) {
   </View>;
 }
 
-export function MemoryScreen({ bots, call, version, onClose, onOpenChief, initialPath, initialKind, documents = false }) {
+export function MemoryScreen({ bots, call, version, onClose, onOpenChief, initialPath, initialKind, initialView = null, documents = false }) {
   const L = look();
   const [stack, setStack] = useState(() => initialPath ? [initialPath] : []), path = stack.at(-1);
   const [note, setNote] = useState(null), [editor, setEditor] = useState(null), [confirm, setConfirm] = useState('');
   const [importing, setImporting] = useState(false);
   const [busy, setBusy] = useState(false), [error, setError] = useState(''), [loadError, setLoadError] = useState(''), [reload, setReload] = useState(0);
   const [filters, setFilters] = useState(() => ({ ...noFilters, kind: initialKind || '' })), [pages, setPages] = useState(1), [width, setWidth] = useState(0);
-  const [view, setView] = useState(rememberedView), [graphMounted, setGraphMounted] = useState(rememberedView === 'graph');
+  const startView = initialView || rememberedView;
+  const [view, setView] = useState(startView), [graphMounted, setGraphMounted] = useState(startView === 'graph');
   const list = useRef(null), listOffset = useRef(0);
   const changeFilters = patch => { setFilters(old => ({ ...old, ...patch })); setPages(1); };
   const chooseView = next => { rememberedView = next; setView(next); if (next === 'graph') setGraphMounted(true); };

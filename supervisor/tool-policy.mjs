@@ -1,6 +1,7 @@
 import { goalArguments } from './goals.mjs';
 import { validGoogleAccount } from '../mobile/local.js';
 import { routineArguments } from '../mobile/routine-text.js';
+import { suggestedNextSteps } from '../mobile/next-step.js';
 import { safeUrl } from './browser.mjs';
 import { EYE_STYLES, MOUTHS, TOPS, LIMITS } from '../lib/mimo.mjs';
 import { validPath, checkBody } from './notes.mjs';
@@ -25,6 +26,7 @@ export const TOOL_DEFINITIONS = [
   { name: 'goal.complete', label: 'Concluir meta', description: 'O Chefe marca uma meta como concluída.', internal: true },
   { name: 'style.write', label: 'Aprender o seu jeito', description: 'O Chefe anota como a pessoa fala, para todos os bots acompanharem o tom dela.', internal: true },
   { name: 'message.react', label: 'Reagir com emoji', description: 'O bot reage com um emoji à mensagem da pessoa.', internal: true, defaultAllowed: true },
+  { name: 'message.next_steps', label: 'Sugerir próximos passos', description: 'O bot oferece ações para acompanhar a resposta.', internal: true, defaultAllowed: true },
   { name: 'initiative.watch', label: 'Vigiar para você', description: 'O Chefe anota o que vigiar nos e-mails e notificações e o que ignorar.', internal: true },
   { name: 'initiative.unwatch', label: 'Parar de vigiar', description: 'O Chefe tira um item da lista do que vigia.', internal: true },
   { name: 'initiative.get', label: 'Ver a iniciativa', description: 'O Chefe vê o resumo da manhã, as rondas, o silêncio e o que vigia.', readOnly: true, internal: true },
@@ -205,6 +207,7 @@ export function toolArguments(tool, args) {
     'team.status': [], 'team.bots': ['bot'], 'team.rooms': [], 'team.choose_models': ['bots','recommended','alternatives'], 'team.models': [], 'team.create_bot': ['name','instructions','color','avatar','access','home','provider','model','effort'], 'team.create_room': ['name','bots','message'], 'team.add_to_room': ['room','bot'],
     'team.remove_from_room': ['room','bot'], 'team.leave_room': ['room'], 'team.close_room': ['room'], 'team.post': ['room','text'], 'team.read_room': ['room','limit'], 'team.ask': ['bot','text'], 'team.answer': ['task'], 'team.checklist': ['items'], 'initiative.watch': ['what','from','words','mode'], 'style.write': ['lines'], 'message.react': ['emoji'], 'initiative.unwatch': ['id'], 'initiative.get': [], 'initiative.set': ['morningOn','morning','roundsOn','rounds','quietOn','quiet'], 'team.check': ['item','done','note'],
     'team.skills': ['query'], 'team.enable_skill': ['bot','skill','on'], 'team.install_skill': ['url','path','reason'],
+    'message.next_steps': ['actions'],
     'phone.screen': ['image'], 'phone.tap': ['id','x','y','long'], 'phone.type': ['id','text','submit'], 'phone.scroll': ['direction','id'], 'phone.open_app': ['app'], 'phone.back': ['home'], 'phone.fill_code': ['from','id','where'], 'phone.ask_user': ['reason'],
     'negotiation.status': [], 'negotiation.offer': ['channel','to','amount','text','negotiation'], 'negotiation.close': ['channel','to','amount','summary','negotiation'], 'skill.list': [], 'skill.run': ['name','input'], 'skill.propose': ['name','title','description','code','sites','example_input','timeout_seconds','new_bot','daily_at'] }[tool];
   // Say which argument was not accepted and which ones are: "não permitido" alone left the model (and the person) guessing, and the bot
@@ -371,6 +374,7 @@ export function toolArguments(tool, args) {
   if (tool === 'team.answer') return { task: text('task', 40) };
   if (tool === 'initiative.get') return {};
   if (tool === 'style.write') return { lines: validStyle(args.lines) };
+  if (tool === 'message.next_steps') return { actions: suggestedNextSteps(args.actions) };
   if (tool === 'message.react') {
     const emoji = typeof args.emoji === 'string' ? args.emoji.trim() : '';
     if (!emoji || emoji.length > 16 || !/^\p{Extended_Pictographic}(\uFE0F|\u200D\p{Extended_Pictographic}|\p{Emoji_Modifier})*\uFE0F?$/u.test(emoji)) throw new Error('Mande um emoji só, como 🎉 ou ❤️.');

@@ -66,10 +66,10 @@ export function Group({ rows, style }) {
   return <Card style={style}>{shown.map(({ key, ...row }, index) => <Row key={key || row.title} {...row} first={index === 0} />)}</Card>;
 }
 
-export function Pill({ title, onPress, ghost, icon, disabled, style, color }) {
+export function Pill({ title, onPress, ghost, icon, disabled, style, color, textStyle }) {
   return <Pressable accessibilityRole="button" accessibilityLabel={title} disabled={disabled} onPress={onPress} style={({ pressed }) => [s.pill, ghost && s.pillGhost, disabled && { opacity: 0.4 }, pressed && { opacity: 0.75 }, style]}>
     {icon ? <Icon name={icon} size={18} color={ghost ? (color || C.text) : C.accentInk} stroke={2.2} /> : null}
-    <Text style={[s.pillText, ghost && { color: color || C.text }]}>{title}</Text>
+    <Text style={[s.pillText, ghost && { color: color || C.text }, textStyle]}>{title}</Text>
   </Pressable>;
 }
 

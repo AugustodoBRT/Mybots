@@ -6,7 +6,8 @@ import { KeyboardArea } from '../keyboard';
 import { useMemo } from 'react';
 import { useStore } from '../state/useStore';
 import { selectConversation } from '../state/store';
-import { useLiveCallback, useStickyScroll, offline, HUE_OF, IconButton, Avatar, Dots, seenText, findModel, EFFORT_NAMES, Notice, ModelSettings, EarlierButton, PasswordOfferCard, ApprovalCard, ToEndButton, Composer, PROVIDER_NAMES } from '../components/shared';
+import { useLiveCallback, useStickyScroll, offline, HUE_OF, IconButton, Avatar, Dots, seenText, findModel, EFFORT_NAMES, Notice, ModelSettings, EarlierButton, PasswordOfferCard, ToEndButton, Composer, PROVIDER_NAMES } from '../components/shared';
+import { mergeNextStepDraft, nextStepDraft } from '../next-step';
 import { useState, useEffect, useRef } from 'react';
 import { nativeAvailable, pickFile } from '../native';
 import { reportOpen } from '../components/Report';
@@ -32,13 +33,21 @@ const readWebFile = file => ({ id: `${Date.now()}-${Math.random().toString(36).s
 
 // When this visit began: the team's replies from before it are not news on the empty start.
 const visitStart = new Date().toISOString();
-export function ChatView({ onNewRoutine, memoryVersion, nav, connectionBusy, onMemory, onTeam, onTeamRoom, interactive = true, savedFiles, drafts, draftKeys, onQueuePause, onSteer, onCancelTask, onPin, bot, data, error, onLogs, draft, setDraft, sending, saving, mode, onBack, onSend, onRetry, onSettings, onConnection, onDelete, onCancel, onProfile, onRespond, approvalBusy, onActivity, onReserve, onBrowserControl, browserCall, onPhoneStop, onPhoneControl, onFile, fileBusy, incoming, onIncoming, passwordAsk, onPasswordAnswer, more, onEarlier }) {
+export function ChatView({ onNewRoutine, onDeliveryStep, memoryVersion, nav, connectionBusy, onMemory, onTeam, onTeamRoom, interactive = true, savedFiles, drafts, draftKeys, onQueuePause, onSteer, onCancelTask, onPin, bot, data, error, onLogs, draft, setDraft, sending, saving, mode, onBack, onSend, onRetry, onSettings, onConnection, onDelete, onCancel, onProfile, onRespond, approvalBusy, onActivity, onReserve, onBrowserControl, browserCall, onPhoneStop, onPhoneControl, onFile, fileBusy, incoming, onIncoming, passwordAsk, onPasswordAnswer, more, onEarlier }) {
   const retryMessage = useLiveCallback(onRetry);
   const [draftTime] = useState(() => new Date().toISOString());
   const [held, setHeld] = useState(null);
   const hold = useLiveCallback(message => setHeld(message));
   const openFile = useLiveCallback(onFile);
   const input = useRef(null);
+  const nextStep = useLiveCallback((step, message) => {
+    if (step.kind === 'expand' || step.kind === 'share' || (step.kind === 'routine' && bot.isChief)) {
+      setDraft(old => mergeNextStepDraft(old, nextStepDraft(step, message)));
+      input.current?.focus();
+      return;
+    }
+    return onDeliveryStep(step, message);
+  });
   // Continuous conversation: all messages stay in chronological order (newest at the bottom), hiding legacy session-open markers.
   const messages = useMemo(() => [...bot.messages].filter(item => !openedLine(item)).reverse(), [bot.messages]);
   const liveText = drafts?.[bot.id];
@@ -210,7 +219,7 @@ export function ChatView({ onNewRoutine, memoryVersion, nav, connectionBusy, onM
       </View>}
       </View>}
       renderItem={({ item }) => item.role === 'day' ? <DayLine text={item.text} /> : item.role === 'system' ? <Text style={styles.roomGone}>{item.text}</Text>
-        : <Appear skip={desktop || !fresh.has(messageKey(item))} inverted><Actionable message={item} onHold={hold}><Message message={item} bot={bot} models={data.models || []} busy={busy} onRetry={retryMessage} onFile={openFile} fileBusy={fileBusy} /></Actionable></Appear>}
+        : <Appear skip={desktop || !fresh.has(messageKey(item))} inverted><Actionable message={item} onHold={hold}><Message message={item} bot={bot} models={data.models || []} busy={busy} onRetry={retryMessage} onFile={openFile} fileBusy={fileBusy} onNextStep={onDeliveryStep ? nextStep : undefined} hasChief={Boolean(onNewRoutine)} /></Actionable></Appear>}
       ListHeaderComponent={<View style={{ gap: 16 }}>
       {bot.isChief && !showHero ? <DelegationCards onRoom={onTeamRoom} since={messages[0]?.createdAt || visitStart} /> : null}
       {phone && passwordAsk?.botId === bot.id ? <PasswordOfferCard offer={passwordAsk} bot={bot} onAnswer={onPasswordAnswer} /> : null}
@@ -219,8 +228,8 @@ export function ChatView({ onNewRoutine, memoryVersion, nav, connectionBusy, onM
       {browserCall && (data.phone?.controller?.botId === bot.id || data.phone?.help?.[bot.id] || data.phone?.control === 'person') ? <PhoneLiveCard bot={bot} phone={data.phone} call={browserCall} onStop={onPhoneStop} onControl={onPhoneControl} /> : null}
       {/* the steps of the bot's browser belong to the browser: they show only while it is open */}
       {browserCall && showBrowser ? <BrowserTimeline bot={bot} call={browserCall} working={Boolean(working)} /> : null}
-      {pendingHere.map(approval => desktop ? <ApprovalCard key={approval.id} approval={approval} bot={bot} onRespond={onRespond} busy={approvalBusy === approval.id} />
-        : <Appear key={approval.id} inverted><ApprovalPrompt approval={approval} onRespond={(...args) => { haptic('confirm'); return onRespond(...args); }} onEdit={editApproval} busy={approvalBusy === approval.id} /></Appear>)}
+      {pendingHere.map(approval => <Appear key={approval.id} skip={desktop} inverted><ApprovalPrompt approval={approval}
+        onRespond={(...args) => { if (!desktop) haptic('confirm'); return onRespond(...args); }} onEdit={editApproval} busy={approvalBusy === approval.id} /></Appear>)}
       {limit ? <Appear inverted><LimitCard provider={limit.limit} resetsAt={limitReset(data.usage?.limits, limit.limit)} other={limitOther} busy={limitBusy} onUse={useOther} onWait={() => setWaitedLimit(limit.id)} /></Appear> : null}
       {asleep && running ? <View style={styles.thinking}><Avatar bot={bot} size={34} state="sleeping" tile={false} />
         <View style={styles.thinkingCard}>

@@ -1,6 +1,8 @@
 import { desktop } from '../desktop';
 import { sameMessage } from '../message-cache';
-import { memo, useState } from 'react';
+import { nextStepLabel, nextStepsFor } from '../next-step';
+import { Pill } from './kit';
+import { memo, useRef, useState } from 'react';
 import { View, Pressable, Text, TextInput } from 'react-native';
 import { styles } from '../styles';
 import { Icon, C, F } from '../theme';
@@ -106,10 +108,42 @@ function RoutineProposal({ proposal }) {
   </View>;
 }
 
-export function MessageView({ message, bot, models, onRetry, busy, onFile, fileBusy, group = false }) {
+function NextSteps({ message, steps, onPress }) {
+  const pending = useRef(false);
+  const [busy, setBusy] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const [error, setError] = useState('');
+  const pick = async step => {
+    if (pending.current) return;
+    pending.current = true; setBusy(true); setError('');
+    try {
+      await onPress(step, message);
+      if (step.kind === 'save') setSaved(true);
+    } catch (failure) {
+      setError(failure.message || 'Não foi possível concluir esta ação.');
+    } finally {
+      pending.current = false; setBusy(false);
+    }
+  };
+  return <View style={{ gap: 6, marginTop: 10 }}>
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+      {steps.map(step => {
+        const done = step.kind === 'save' && saved;
+        return <Pill key={step.kind} ghost title={done ? 'Salvo na Biblioteca' : nextStepLabel(step)} icon={done ? 'check' : undefined}
+          disabled={busy || done} onPress={() => pick(step)} style={{ minHeight: 44, maxWidth: '100%', paddingHorizontal: 14, paddingVertical: 7,
+            backgroundColor: 'transparent', borderWidth: 1.5, borderColor: C.line2 }}
+          textStyle={{ flexShrink: 1, textAlign: 'center', fontFamily: F.s, fontSize: 14 }} />;
+      })}
+    </View>
+    {error ? <Text accessibilityLiveRegion="polite" style={styles.messageErrorText}>{error}</Text> : null}
+  </View>;
+}
+
+export function MessageView({ message, bot, models, onRetry, busy, onFile, fileBusy, group = false, onNextStep, hasChief }) {
   const routine = message.origin === 'routine' || message.origin === 'team' || message.origin === 'decision' || message.origin === 'job';
   const user = message.role === 'user' && !routine;
   const [expanded, setExpanded] = useState(false);
+  const steps = onNextStep ? nextStepsFor(message, { desktop, hasChief }) : [];
   const time = new Date(message.createdAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
   if (routine) return <View style={styles.routineRow}>
     <Pressable accessibilityRole="button" accessibilityLabel={`Rotina ${message.routineTitle}`} onPress={() => setExpanded(value => !value)} style={styles.routineChip}>
@@ -147,11 +181,12 @@ export function MessageView({ message, bot, models, onRetry, busy, onFile, fileB
           <Text style={{ color: C.muted, fontFamily: F.s, fontSize: 13 }}>{message.routineDelivery.title}{message.routineDelivery.delayed ? ' · Chegou com atraso' : ''}</Text>
           <RichText files={message.attachments} botId={bot.id} onFile={desktop ? onFile : undefined} id={message.id} text={message.text} textStyle={styles.messageText} />
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-            <RoutineButton label="Ver rotina" onPress={() => routineHandler.current?.open(message.routineDelivery.id)} />
+            {!steps.some(step => step.kind === 'view_routine') && <RoutineButton label="Ver rotina" onPress={() => routineHandler.current?.open(message.routineDelivery.id)} />}
             {message.routineDelivery.botId && <RoutineButton label="Ver conversa do bot" onPress={() => routineHandler.current?.openBot(message.routineDelivery.botId)} />}
           </View>
         </View> : <RichText files={message.attachments} botId={bot.id} onFile={desktop ? onFile : undefined} id={message.id} text={message.text} textStyle={styles.messageText} />}
-      {message.decision ? <><DecisionCard decision={message.decision} />{error}</> : error}
+      {message.decision ? <><DecisionCard decision={message.decision} />{error}</> : steps.length ?
+        <NextSteps message={message} steps={steps} onPress={onNextStep} /> : error}
     </View>
   </View>;
 }

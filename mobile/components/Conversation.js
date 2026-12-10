@@ -79,7 +79,7 @@ export const sends = title => /^(enviar|mandar|responder|publicar|postar|encamin
  * "Posso enviar este e-mail?": the bot's question with what it will do. Editar asks what to change; the action is refused and the
  * change goes to the bot as the person's message, so it rewrites and asks again.
  */
-export function ApprovalPrompt({ approval, onRespond, onEdit, busy }) {
+export function ApprovalPrompt({ approval, botName, onRespond, onEdit, busy }) {
   const [editing, setEditing] = useState(false); const [note, setNote] = useState('');
   const [refusing, setRefusing] = useState(false);
   const negotiation = approval.kind === 'negotiation';
@@ -88,7 +88,10 @@ export function ApprovalPrompt({ approval, onRespond, onEdit, busy }) {
   return <View style={s.card}>
     <View style={{ flexDirection: 'row', gap: 12, alignItems: 'center' }}>
       <View style={s.shield}><Icon name="shield" size={20} color={C.amber} /></View>
-      <Text style={[s.title, { flex: 1 }]}>{negotiation ? 'Posso aceitar esta proposta?' : `Posso ${title.replace(/^./, letter => letter.toLocaleLowerCase()).replace(/[.?!]+$/, '')}?`}</Text>
+      <View style={{ flex: 1 }}>
+        {botName ? <Text style={s.hint}>{botName}</Text> : null}
+        <Text style={s.title}>{negotiation ? 'Posso aceitar esta proposta?' : `Posso ${title.replace(/^./, letter => letter.toLocaleLowerCase()).replace(/[.?!]+$/, '')}?`}</Text>
+      </View>
     </View>
     <ApprovalDetails approval={approval} />
     {refusing ? <ApprovalRefusal approval={approval} onRespond={onRespond} busy={busy} onCancel={() => setRefusing(false)} /> : editing ? <View style={{ gap: 10 }}>

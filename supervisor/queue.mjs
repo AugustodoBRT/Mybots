@@ -51,6 +51,7 @@ export const CONTEXT_TURNS = Number(process.env.MYBOTS_CONTEXT_TURNS) || 80;
 // What a fresh session replays after one of these resets: little (the bot has its memory and pending items for the rest),
 // and less when the bot left a summary of the session it closed.
 const COMPACT_CHARS = 24000, HANDOFF_TAIL = 12000;
+const NEXT_STEP_GUIDANCE = 'Ao concluir uma entrega, pesquisa, resumo, rotina ou aviso, use message_next_steps para sugerir os próximos passos da resposta quando forem úteis.';
 // The handoff: right after a reply that left the session too big, the bot (in that same session, still cached) writes what
 // the new one must know; the next turn starts a new session with it and the latest messages, so nobody waits for it.
 const HANDOFF_MS = 3 * 60000;
@@ -192,7 +193,7 @@ export class Queue extends EventEmitter {
         // The pictures of the person's message go straight to a Codex bot that runs here on the phone (a bot on the computer, or Claude, reads them with attachment_read).
         const pictures = next.lane === 'phone' && this.tools?.attachments ? (this.db.message(task.message_id)?.attachments || []).filter(file => /^image\/(png|jpe?g|webp|gif)$/i.test(file.mime || '') && file.size <= 10 * 1024 * 1024).slice(0, 4).map(file => this.tools.attachments.path(file.id)) : [];
         // `quiet` (the handoff or title): nothing it writes reaches the conversation, and the session stays the same.
-        const attempt = (runBot, runPrompt, spare, quiet = null) => execute(runBot, (this.tools && !quiet?.noTools ? browserAccountGuidance(runBot) + '\n\n' : '') + runPrompt, {
+        const attempt = (runBot, runPrompt, spare, quiet = null) => execute(runBot, (this.tools && !quiet?.noTools ? browserAccountGuidance(runBot) + '\n\n' : '') + (!quiet && capability ? NEXT_STEP_GUIDANCE + '\n\n' : '') + runPrompt, {
           signal: quiet?.signal || controller.signal,
           ...(!quiet && (!runBot.provider || runBot.provider === 'codex') && pictures.length ? { images: pictures } : {}),
           onDelta: quiet ? undefined : text => { if (!controller.signal.aborted) draftOf(text); },
@@ -248,7 +249,7 @@ export class Queue extends EventEmitter {
           // The chief's answer to the person, once every item of the request's checklist is marked, ends with that list (written by MyBots).
           const closing = this.db.bot(task.bot_id)?.isChief && !this.db.roomTurn(task.id) ? this.tools?.team?.closingNote?.(task.bot_id) : '';
           if (closing) rest.text = String(rest.text || '') + closing;
-          this.db.finish(task.id, 'done', { ...rest, attachments: this.tools?.takeOutgoing(task.id) || [] });
+          this.db.finish(task.id, 'done', { ...rest, ...capability?.delivery?.(), attachments: this.tools?.takeOutgoing(task.id) || [] });
           this.emit('changed', { event: 'task.settled', taskId: task.id, botId: task.bot_id, ...(turn ? { roomId: turn.room_id } : {}), state: 'done' });
           if (!reply.fallback) await this.handOff(task, turn, attempt, controller.signal);
           if (!turn) this.nameSession(task, attempt); }

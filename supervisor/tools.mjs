@@ -134,7 +134,7 @@ export class Tools {
     };
     signal?.addEventListener('abort', close, { once: true });
     if (signal?.aborted) close();
-    return { token, workspace, close: () => { close(); signal?.removeEventListener('abort', close); } };
+    return { token, workspace, delivery: () => ({ nextSteps: run.nextSteps, noticeDelivery: run.noticeDelivery }), close: () => { close(); signal?.removeEventListener('abort', close); } };
   }
   context(token, bridgeId, claim = false) {
     const run = this.runs.get(token);
@@ -447,6 +447,10 @@ export class Tools {
       else if (tool === 'team.overlap') result = this.teamOverlap();
       else if (tool.startsWith('goal.')) result = goalsRpc(this.db, tool, args);
       else if (tool === 'style.write') result = writeStyle(this.db, args.lines, { botId: run.botId });
+      else if (tool === 'message.next_steps') {
+        run.nextSteps = args.actions;
+        return { added: true };
+      }
       else if (tool === 'message.react') {
         // The message being answered: the person's own in the private chat, or the one the room turn answers.
         const task = this.db.task(run.taskId), turn = this.db.roomTurn(run.taskId);
@@ -552,7 +556,10 @@ export class Tools {
       } else if (DEVICE_CALLS[tool]) {
         if (!this.device) throw new Error('As capacidades do celular não estão disponíveis.');
         result = await this.device[DEVICE_CALLS[tool]](args);
-      } else result = await this.notify(args, { id: 'mybots-' + run.taskId, botId: run.botId, botName: bot.name });
+      } else {
+        result = await this.notify(args, { id: 'mybots-' + run.taskId, botId: run.botId, botName: bot.name });
+        if (tool === 'notify.user' && result?.notified) run.noticeDelivery = true;
+      }
       this.db.record('tool_done', label + ': concluído.', run.botId, run.taskId); this.changed('activity.new'); return result;
     } catch (error) {
       this.db.record('tool_denied', label + ': não executado.', run.botId, run.taskId); this.changed('activity.new'); throw error;

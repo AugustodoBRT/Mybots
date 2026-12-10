@@ -1,10 +1,11 @@
-import { AttachSheet } from '../components/Conversation';
+import { ApprovalPrompt, AttachSheet } from '../components/Conversation';
+import { mergeNextStepDraft, nextStepDraft } from '../next-step';
 import { memoryMenu, useConversationMemory } from '../state/conversation-memory';
 import { KeyboardArea } from '../keyboard';
 import { useMemo } from 'react';
 import { useStore } from '../state/useStore';
 import { selectConversation } from '../state/store';
-import { useLiveCallback, useStickyScroll, nativeMessage, IconButton, RoomFaces, Dots, EarlierButton, ApprovalCard, Avatar, offline, HUE_OF, ToEndButton, Composer } from '../components/shared';
+import { useLiveCallback, useStickyScroll, nativeMessage, IconButton, RoomFaces, Dots, EarlierButton, Avatar, offline, HUE_OF, ToEndButton, Composer } from '../components/shared';
 import { useEffect, useRef, useState } from 'react';
 import { pickFile } from '../native';
 import { reportOpen } from '../components/Report';
@@ -18,7 +19,7 @@ import { desktop, pwa, readingColumn } from '../desktop';
 // Files in one message (the supervisor's attachments LIMITS.files says the same).
 const MAX_FILES = 20;
 
-function RoomView({ memoryVersion, savedDraft, savedFiles, drafts, draftKeys, onPin, room, data, onBack, onSend, onEdit, onCancel, onRespond, approvalBusy, onFile, fileBusy, phone, call, more, onEarlier }) {
+function RoomView({ memoryVersion, savedDraft, savedFiles, drafts, draftKeys, onPin, room, data, onBack, onSend, onEdit, onCancel, onRespond, approvalBusy, onFile, fileBusy, phone, call, more, onEarlier, onDeliveryStep, hasChief }) {
   const openFile = useLiveCallback(onFile);
   const [draftTime] = useState(() => new Date().toISOString());
   const [held, setHeld] = useState(null); const hold = useLiveCallback(message => setHeld(message));
@@ -36,6 +37,16 @@ function RoomView({ memoryVersion, savedDraft, savedFiles, drafts, draftKeys, on
   const memoryItems = memoryMenu(memory);
   const members = room.botIds.map(id => data.bots.find(bot => bot.id === id)).filter(Boolean);
   const byId = Object.fromEntries(members.map(bot => [bot.id, bot]));
+  const nextStep = useLiveCallback((step, message) => {
+    if (step.kind === 'expand' || step.kind === 'share') {
+      const author = byId[message.botId];
+      const text = (author ? `@${author.name} ` : '') + nextStepDraft(step, message);
+      setDraft(old => mergeNextStepDraft(old, text));
+      input.current?.focus();
+      return;
+    }
+    return onDeliveryStep(step, message);
+  });
   // The room's loaded pages; older ones come on demand, a page at a time.
   const shown = room.messages;
   const working = members.filter(bot => room.active?.includes(bot.id));
@@ -105,9 +116,10 @@ function RoomView({ memoryVersion, savedDraft, savedFiles, drafts, draftKeys, on
         <Text style={styles.chatEmptyTitle}>{room.name}</Text>
         <Text style={styles.chatEmptyText}>Escreva para todos ou chame alguém com @. Os bots também podem se chamar entre si.</Text></View>}
       </View>}
-      renderItem={({ item }) => item.role === 'system' ? <Text style={styles.roomGone}>{item.text}</Text> : item.role === 'user' || byId[item.botId] ? <Actionable message={item} onHold={hold}><Message group message={item} bot={byId[item.botId] || members[0]} models={data.models || []} busy={sending} onRetry={retry} onFile={openFile} fileBusy={fileBusy} /></Actionable> : <Text style={styles.roomGone}>Um bot que saiu da sala respondeu aqui.</Text>}
+      renderItem={({ item }) => item.role === 'system' ? <Text style={styles.roomGone}>{item.text}</Text> : item.role === 'user' || byId[item.botId] ? <Actionable message={item} onHold={hold}><Message group message={item} bot={byId[item.botId] || members[0]} models={data.models || []} busy={sending} onRetry={retry} onFile={openFile} fileBusy={fileBusy} onNextStep={onDeliveryStep ? nextStep : undefined} hasChief={hasChief} /></Actionable> : <Text style={styles.roomGone}>Um bot que saiu da sala respondeu aqui.</Text>}
       ListHeaderComponent={<View style={{ gap: 16 }}>
-      {approvals.map(approval => <ApprovalCard key={approval.id} approval={approval} bot={byId[approval.botId]} onRespond={onRespond} busy={approvalBusy === approval.id} />)}
+      {approvals.map(approval => <ApprovalPrompt key={approval.id} approval={approval} botName={byId[approval.botId]?.name} onRespond={onRespond}
+        onEdit={(item, note) => onRespond(item, false, false, note)} busy={approvalBusy === approval.id} />)}
       {working.length > 1 ? working.filter(bot => drafts?.[room.id + ':' + bot.id]).map(bot => <View key={'stop:' + bot.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
         <Text style={styles.thinkingStep}>{bot.name} escrevendo</Text>
         <Pressable accessibilityRole="button" accessibilityLabel={`Parar resposta de ${bot.name}`} onPress={() => onCancel(bot.id)} hitSlop={8} style={styles.stopButton}><Icon name="stop" size={13} color={C.muted} /><Text style={styles.stopText}>Parar</Text></Pressable>

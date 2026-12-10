@@ -402,7 +402,8 @@ export class Routines {
     if (routine.conversationId && routine.conversationId !== bot.id && !turn && task.state !== 'cancelled') {
       const owner = this.db.bot(routine.conversationId);
       if (owner && !owner.deletedAt) this.db.appendMessage(owner.id, { id: randomUUID(), role: 'assistant', status: 'complete', text: result || 'Rotina concluída.',
-        createdAt: this.stamp(), routineDelivery: { id: routine.id, title: `${routine.title} · ${bot.name}`, delayed: Boolean(saved?.delayed), botId: bot.id } });
+        createdAt: this.stamp(), ...(replyMessage?.nextSteps ? { nextSteps: replyMessage.nextSteps } : {}),
+        routineDelivery: { id: routine.id, title: `${routine.title} · ${bot.name}`, delayed: Boolean(saved?.delayed), botId: bot.id } });
     }
     // The routines chained after this one run now, with what it answered.
     if (task.state === 'done') for (const next of this.all().filter(item => item.enabled && item.trigger.type === 'after' && item.trigger.routine === routine.id)) {

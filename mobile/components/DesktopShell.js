@@ -12,6 +12,7 @@ import { DesktopUpdate } from './DesktopUpdate';
 import { ReportSheet } from './Report';
 import { SideFrame, BrowserCards, BrowserFull } from './DesktopSide';
 import { DesktopBotPanel } from './DesktopBotPanel';
+import { botStateInfo } from '../mascot-state';
 import BotBrowserPanel, { ReturnCard } from '../BotBrowserPanel';
 import { browserMode, ownAccountBrowser } from '../local';
 
@@ -141,10 +142,18 @@ function Welcome({ onCreateChief, data, error, onRespond, approvalBusy, onCreate
   const bots = (data.bots || []).filter(bot => !bot.deletedAt);
   const working = (data.active || []).filter(id => !offline(data, id));
   const star = bots.find(bot => working.includes(bot.id)) || [...bots].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
+  const starStatus = star ? botStateInfo(star, data) : null;
+  const starTone = starStatus ? ({ amber: C.amber, accent: C.accent, good: C.good, muted: C.muted }[starStatus.toneKey] || C.muted) : C.muted;
   const waiting = (data.approvals || []).length;
   const sum = bots.length ? [working.length ? `${working.length} trabalhando.` : '', waiting ? `${waiting} ${waiting > 1 ? 'esperam' : 'espera'} você.` : '', !working.length && !waiting ? 'Tudo em dia.' : ''].filter(Boolean).join(' ') : 'Seu pequeno time pessoal começa aqui.';
   return <ScrollView contentContainerStyle={s.welcome}>
-    {star ? <Avatar bot={star} size={200} state={waiting && data.approvals.some(item => item.botId === star.id) ? 'waiting' : working.includes(star.id) ? 'working' : 'idle'} animated /> : <Avatar bot={{ name: 'MyBots' }} size={180} />}
+    {star ? <>
+      <Avatar bot={star} size={200} state={starStatus.state} animated />
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 5, borderRadius: 16, backgroundColor: C.surface }}>
+        <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: starTone }} />
+        <Text style={{ color: starStatus.state === 'idle' ? C.muted : starTone, fontFamily: F.s, fontSize: 12.5 }}>{starStatus.headline}</Text>
+      </View>
+    </> : <Avatar bot={{ name: 'MyBots' }} size={180} />}
     <Text style={s.hi}>{greeting()}{data.person?.name ? `, ${data.person.name}` : ''}.</Text>
     <Text style={s.sum}>{sum}</Text>
     {error ? <Notice text={error} onRetry={onConnection} /> : null}
@@ -287,9 +296,9 @@ export function DesktopShell({ team, onTeam, onCreateChief, data: fallback, erro
         <Pressable accessibilityRole="search" accessibilityLabel="Buscar bot ou sala (Ctrl+K)" onPress={() => setPalette(true)} style={s.find}><Icon name="search" size={15} color={C.faint} /><Text style={s.findText} numberOfLines={1}>Buscar bot ou sala</Text><View style={{ flexDirection: 'row', gap: 3 }}><Kbd>Ctrl</Kbd><Kbd>K</Kbd></View></Pressable></>}
       <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 12 }}>
         {chief ? (() => { const line = botLine(chief, data); return compact
-          ? <Row compact selected={chiefHome} label={`Conversar com ${chief.name}, o Chefe`} onPress={onHome} face={<Avatar bot={chief} size={34} state={line.state} animated={line.state !== 'idle'} />} />
+          ? <Row compact selected={chiefHome} label={`Conversar com ${chief.name}, o Chefe`} onPress={onHome} face={<Avatar bot={chief} size={34} state={line.state} animated={false} />} />
           : <Pressable accessibilityRole="button" accessibilityLabel={`Conversar com ${chief.name}, o Chefe`} accessibilityState={{ selected: chiefHome }} onPress={onHome} style={({ hovered }) => [s.chief, hovered && { backgroundColor: C.surface2 }, chiefHome && s.chiefOn]}>
-            <Avatar bot={chief} size={40} state={line.state} animated={line.state !== 'idle'} />
+            <Avatar bot={chief} size={40} state={line.state} animated={false} />
             <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}><Text style={[s.name, { fontSize: 14 }]} numberOfLines={1}>{chief.name}</Text><Text style={s.chiefTag}>Chefe</Text><View style={{ flex: 1 }} /><View style={{ flexDirection: 'row', gap: 3 }}><Kbd>Ctrl</Kbd><Kbd>1</Kbd></View></View>
               <Text style={[s.line, line.tone && { color: line.tone }]} numberOfLines={1}>{working.length || waiting ? [working.length ? `${working.length} trabalhando` : '', waiting ? `${waiting} ${waiting > 1 ? 'esperam' : 'espera'} você` : ''].filter(Boolean).join(' · ') : 'Peça aqui; ele distribui para a equipe'}</Text></View>
@@ -304,7 +313,7 @@ export function DesktopShell({ team, onTeam, onCreateChief, data: fallback, erro
         </> : null}
         {compact ? null : <View style={s.section}><Text style={s.sectionText}>Bots</Text></View>}
         {bots.filter(item => !item.isChief).map(item => { const line = botLine(item, data); return <Row key={item.id} compact={compact} selected={item.id === selected} label={`Conversar com ${item.name}`} onPress={() => onOpen(item.id)}
-          onMenu={event => setMenu({ x: event.clientX || 0, y: event.clientY || 0, bot: item })} face={<Avatar bot={item} size={32} state={line.state} animated={line.state !== 'idle'} />}
+          onMenu={event => setMenu({ x: event.clientX || 0, y: event.clientY || 0, bot: item })} face={<Avatar bot={item} size={32} state={line.state} animated={false} />}
           title={item.isChief ? item.name + ' · Chefe' : item.name} time={latestOf(item) ? shortTime(item.updatedAt) : ''} line={line.text} tone={line.tone} unread={item.unread > 0} />; })}
         {!bots.filter(item => !item.isChief).length && !compact ? <Text style={[s.line, { padding: 16 }]}>Nenhum bot ainda. Crie o primeiro com o + acima.</Text> : null}
       </ScrollView>

@@ -3,7 +3,7 @@ import { join } from 'node:path';
 
 export const FILE_LIMIT = 20 * 1024 * 1024;
 // Events that mean data changed. Not 'connection.changed' or 'activity.new': the sync's own notes cause those, and it would never settle.
-const WORTH = new Set(['notes.changed', 'message.added', 'message.updated', 'bot.updated', 'chat.reset', 'task.done', 'passwords.changed']);
+const WORTH = new Set(['app.reset', 'notes.changed', 'message.added', 'message.updated', 'bot.updated', 'chat.reset', 'task.done', 'passwords.changed']);
 export const worthSyncing = event => WORTH.has(event);
 
 /**
@@ -30,8 +30,9 @@ export function createSync({ directory, phone, local, log = () => {}, pageSize =
   async function move(from, to, fromState, toState, cursor, delivered, entry, before, totals, wanted) {
     for (;;) {
       const page = await sides[from].call('sync.changes', { after: entry[cursor], limit: pageSize, exclude: toState.device });
+      if ((page.reset || '') !== (fromState.reset || '')) throw new Error('Os dados mudaram durante a sincronização. Tentando de novo.');
       if (page.changes.length) {
-        const result = await sides[to].call('sync.apply', { changes: page.changes, from: fromState.device, delivered: before[delivered] });
+        const result = await sides[to].call('sync.apply', { changes: page.changes, from: fromState.device, delivered: before[delivered], reset: page.reset });
         totals.applied += result.applied; totals.conflicts += result.conflicts; totals[from === 'phone' ? 'pulled' : 'pushed'] += result.applied;
         for (const id of result.files || []) wanted.push({ from, id });
       }
@@ -101,6 +102,13 @@ export function createSync({ directory, phone, local, log = () => {}, pageSize =
       tell('local', { state: 'syncing', firstAt: entry.firstAt || undefined, progress: first ? { done: 0, total: totals.total } : null, error: null }, { known: true, online: true, name: 'Celular', device: ps.device })]);
     const wanted = []; const before = { pulledPhone: entry.pulledPhone, pulledLocal: entry.pulledLocal };   // what each side had read when the round began: an edit after that is unsynced
     try {
+      if ((ps.reset || '') !== (ls.reset || '')) {
+        if (ps.reset === undefined || ls.reset === undefined) throw new Error('Atualize o MyBots nos dois aparelhos para sincronizar o reset.');
+        const [ahead, behind, target] = ps.reset > ls.reset ? [ps, ls, 'local'] : [ls, ps, 'phone'];
+        // The reset must arrive before any page (including ones sent by the device that was offline).
+        await sides[target].call('sync.apply', { changes: [], from: ahead.device, reset: ahead.reset });
+        behind.reset = ahead.reset;
+      }
       await move('phone', 'local', ps, ls, 'pulledPhone', 'pulledLocal', entry, before, totals, wanted);
       await move('local', 'phone', ls, ps, 'pulledLocal', 'pulledPhone', entry, before, totals, wanted);
       await carry(wanted);

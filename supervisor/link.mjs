@@ -16,7 +16,7 @@ const RETRY_MS = [2000, 5000, 10000, 20000, 30000];
 const HEADERS = ['authorization', 'content-type', 'mcp-session-id', 'accept'];
 // What the MyBots window on the computer may do on the phone: the conversation and the bots, not secrets,
 // backups, connectors with passwords, pairing or the phone's own hardware.
-export const DESKTOP_METHODS = [...noteMethods, ...goalMethods, 'state.get', 'ai.accounts', 'pc.update', 'ai.status', 'ai.update', 'ai.auto', 'decision.answer', 'chief.weekly', 'budget.set', 'table.access', 'tables.list', 'google.accounts.add', 'google.login', 'bot.phoneControl', 'connection.refresh', 'bots.list', 'bot.create', 'bot.update', 'bot.delete', 'bot.apps', 'bot.profile', 'chat.page', 'bot.newSession', 'bot.resumeSession', 'room.newSession', 'chat.read', 'chat.search', 'message.pin', 'queue.pause', 'task.steer', 'chat.send',
+export const DESKTOP_METHODS = [...noteMethods, ...goalMethods, 'state.get', 'app.reset', 'ai.accounts', 'pc.update', 'ai.status', 'ai.update', 'ai.auto', 'decision.answer', 'chief.weekly', 'budget.set', 'table.access', 'tables.list', 'google.accounts.add', 'google.login', 'bot.phoneControl', 'connection.refresh', 'bots.list', 'bot.create', 'bot.update', 'bot.delete', 'bot.apps', 'bot.profile', 'chat.page', 'bot.newSession', 'bot.resumeSession', 'room.newSession', 'chat.read', 'chat.search', 'message.pin', 'queue.pause', 'task.steer', 'chat.send',
   'tasks.list', 'task.cancel', 'activity.list', 'grants.set', 'approval.respond', 'room.create', 'room.update', 'room.delete', 'room.send', 'person.update',
   'limits.refresh', 'account.connectors', 'routines.list', 'routine.update', 'routine.delete', 'routine.run', 'initiative.set', 'initiative.unwatch', 'style.set', 'diary.latest', 'item.complete', 'library.files', 'file.read', 'file.resolve', 'file.uploadStart', 'file.uploadChunk', 'computer.retry', 'skill.run', 'skill.remove', 'browser.control',
   'agent.skills', 'browser.steps', 'browser.stepImage', 'browser.downloads', 'browser.download.open', 'browser.download.send', 'phone.status', 'phone.stop', 'browser.phoneFrame', 'browser.phoneInput', 'passwords.list', 'passwords.save', 'passwords.remove', 'passwords.import',
@@ -25,7 +25,7 @@ export const DESKTOP_METHODS = [...noteMethods, ...goalMethods, 'state.get', 'ai
 // What only the computer's own node may ask (the sync between the two supervisors); never the window.
 export const SYNC_METHODS = ['sync.status', 'sync.changes', 'sync.apply', 'sync.mark', 'sync.have', 'sync.file', 'sync.fileWrite', 'passwords.sync', 'passwords.export', 'passwords.merge'];
 // Events the window needs to refresh; the phone's notice delivery (bot.notify) stays on the phone.
-const DESKTOP_EVENTS = ['notes.changed', 'task.progress', 'passwords.changed', 'message.draft', 'task.done', 'activity.new', 'connection.changed', 'browser.changed', 'message.added', 'message.updated', 'bot.updated', 'chat.reset', 'browser.step', 'browser.download', 'phone.changed'];
+const DESKTOP_EVENTS = ['app.reset', 'notes.changed', 'task.progress', 'passwords.changed', 'message.draft', 'task.done', 'activity.new', 'connection.changed', 'browser.changed', 'message.added', 'message.updated', 'bot.updated', 'chat.reset', 'browser.step', 'browser.download', 'phone.changed'];
 
 /** What the phone proves at each connection: it holds the secret the computer gave it at pairing. */
 export const proof = (secret, nonce) => createHmac('sha256', secret).update('mybots-link:' + nonce).digest('base64url');
@@ -268,7 +268,13 @@ export class Link {
         if (saved && Array.isArray(message.addresses)) this.save({ ...saved, name: message.name || saved.name, port: Number.isInteger(message.port) && message.port > 0 && message.port <= 65535 ? message.port : saved.port, addresses: [...new Set([...message.addresses.filter(item => typeof item === 'string'), ...saved.addresses])].slice(0, 8), ...(validRelay(message.relay) ? { relay: message.relay.replace(/\/$/, '') } : {}) });
         this.attempt = 0; this.set('online'); this.watchDirect();
         for (const botId of this.watching) send({ type: 'browser_view', botId, on: true, ...this.viewOptions.get(botId), browserMode: browserMode(this.db.bot(botId)) });
-        send({ type: 'browser_control', control: this.controls, modes: Object.fromEntries(this.db.bots().map(bot => [bot.id, browserSlot(bot)])) });
+        const bots = this.db.bots();
+        send({ type: 'browser_control', control: this.controls, modes: Object.fromEntries(bots.filter(bot => !bot.deletedAt).map(bot => [bot.id, browserSlot(bot)])) });
+        // A phone may have reset with the node off, including without a second local supervisor.
+        // Replay cleanup for deleted bots when this authenticated link comes back.
+        const reset = this.db.resetGeneration();
+        const botIds = reset ? bots.filter(bot => bot.deletedAt).map(bot => bot.id) : [];
+        if (botIds.length) send({ type: 'event', event: 'app.reset', data: { reset, botIds, replay: true } });
         this.takeLimits(message.limits);
         leave = this.nodes.connect({ id: message.id, name: message.name || saved?.name, connections: message.connections, models: message.models, accounts: message.accounts, desktop: message.desktop, execute: (bot, prompt, options) => this.run(send, bot, prompt, options) });
         return;
@@ -415,6 +421,17 @@ export class Link {
     });
   }
   post(value) { if (this.socket?.readyState !== 1 || this.state !== 'online') return false; this.socket.send(JSON.stringify(value)); return true; }
+  stopResetJobs(botIds) {
+    if (!botIds.length) return Promise.resolve();
+    return new Promise(resolve => {
+      const rid = randomUUID();
+      const done = () => { clearTimeout(timer); this.commands.delete(rid); resolve(); };
+      const timer = setTimeout(done, 5000);
+      this.commands.set(rid, done);
+      // With the computer offline, the cleanup event is replayed on reconnection.
+      if (!this.post({ type: 'app_reset_stop', rid, botIds })) done();
+    });
+  }
   /** Whether the computer's Chromium can serve a bot whose turn runs on the phone (not Meu Chrome or the main Chrome). */
   browserFor(bot) { return this.state === 'online' && this.socket?.readyState === 1 && ['shared', 'separate'].includes(browserMode(bot)); }
   /** An action already authorized on the phone, only for its currently running turn on this connection. */

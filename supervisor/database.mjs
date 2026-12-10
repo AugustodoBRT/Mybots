@@ -62,6 +62,18 @@ export const SYNCED = {
 };
 const EPOCH = '1970-01-01T00:00:00.000Z';
 export const SCHEMA = 25;
+const RESET_TABLES = [
+  'task_events', 'approvals', 'routine_runs', 'room_turns', 'room_sessions', 'codex_sessions',
+  'tasks', 'room_files', 'room_messages', 'rooms', 'messages', 'memory', 'notes', 'grants',
+  'routines', 'pending_items', 'shared_rows', 'decisions', 'canvas_items', 'attachments',
+  'browser_steps', 'browser_downloads', 'negotiation_offers', 'negotiations', 'skills', 'usage', 'events', 'activity'
+];
+const RESET_METADATA = `key IN ('person.chief','person.profile','initiative.config','initiative.local')
+  OR key GLOB 'goal.*' OR key GLOB 'chat.*' OR key GLOB 'session.*' OR key GLOB 'read.*'
+  OR key GLOB 'team.*' OR key GLOB 'queue.paused.*' OR key GLOB 'table.access.*'
+  OR key GLOB 'routine.after.*' OR key GLOB 'usage.session.*' OR key GLOB 'budget.warned.*'`;
+const RESET_CHANGES = `(tbl IN (${['bots', ...RESET_TABLES.filter(table => SYNCED[table])].map(table => "'"+table+"'").join(',')}) OR (tbl='metadata' AND (${RESET_METADATA})))`;
+export const validReset = value => typeof value === 'string' && /^\d{12}:/.test(value) && uuid(value.slice(13));
 // Per conversation of a bot (its private chat, or one room): when its current IA session began, and the summary for the next one.
 const sinceKey = (botId, roomId) => 'session.since.' + (roomId ? roomId + '.' : '') + botId;
 const handoffKey = (botId, roomId) => 'session.handoff.' + (roomId ? roomId + '.' : '') + botId;
@@ -311,6 +323,27 @@ export class Database {
   }
   /** This device's id in the change log and how far its counter has gone. */
   syncState() { const row = this.get('SELECT device, counter FROM sync_state WHERE id=1'); return { device: row.device, counter: row.counter }; }
+  resetGeneration() { return this.get("SELECT value FROM metadata WHERE key='app.reset'")?.value || ''; }
+  resetFloor() { return Number(this.get("SELECT value FROM metadata WHERE key='app.reset.floor'")?.value || 0); }
+  nextReset() {
+    const counter = Number(this.resetGeneration().split(':')[0]) + 1;
+    return String(counter).padStart(12, '0') + ':' + randomUUID();
+  }
+  resetApp(generation, files) {
+    const at = now();
+    return this.transaction(() => {
+      for (const table of RESET_TABLES) this.run(`DELETE FROM ${table}`);
+      this.run(`DELETE FROM metadata WHERE ${RESET_METADATA}`);
+      for (const { id } of this.all('SELECT id FROM bots')) {
+        this.putBot({ id, name: 'Bot apagado', instructions: '', color: 'green', createdAt: at, updatedAt: at, deletedAt: at });
+      }
+      // Reset markers cover all older rows on both sides, including records that never left one device.
+      // Keep the deletion marks locally and transmit only new content and preserved settings after the marker.
+      for (const [key, value] of [['app.reset', generation], ['app.reset.floor', String(this.syncState().counter)], ['app.reset.files', JSON.stringify(files)]]) {
+        this.run('INSERT INTO metadata VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', key, value);
+      }
+    });
+  }
   /**
    * The changes after a counter value, oldest first, each with the row's current content (or marked deleted).
    * `next` is where the next call continues; `more` says whether there is anything beyond this page.
@@ -318,14 +351,17 @@ export class Database {
   changesSince(after = 0, limit = 200, exclude = '') {
     const start = Number.isSafeInteger(after) && after > 0 ? after : 0; const size = Math.min(Math.max(Number(limit) || 200, 1), 1000);
     // `exclude` is the asking device: what it sent us is not sent back.
-    const rows = this.all('SELECT tbl,key,seq,lamport,origin,at,deleted FROM changes WHERE seq>? AND origin<>? ORDER BY seq LIMIT ?', start, typeof exclude === 'string' ? exclude : '', size + 1);
+    const reset = this.resetGeneration();
+    const floor = this.resetFloor();
+    const rows = this.all(`SELECT tbl,key,seq,lamport,origin,at,deleted FROM changes WHERE seq>? AND origin<>?
+      AND (seq>? OR NOT ${RESET_CHANGES}) ORDER BY seq LIMIT ?`, start, typeof exclude === 'string' ? exclude : '', floor, size + 1);
     const page = rows.slice(0, size).map(row => {
       const spec = SYNCED[row.tbl]; const data = !row.deleted && spec ? this.get(`SELECT * FROM ${row.tbl} WHERE ${spec.key}=?`, row.key) : null;
       return { table: row.tbl, key: row.key, seq: row.seq, lamport: row.lamport, origin: row.origin, at: row.at, deleted: Boolean(row.deleted) || !data, ...(data ? { data } : {}) };
     });
     const state = this.syncState(); const more = rows.length > size;
     // Past the last page everything up to the counter has been seen (what was left out belongs to the asker), so the cursor can jump there.
-    return { ...state, schema: SCHEMA, changes: page, next: more ? page.at(-1).seq : Math.max(start, state.counter), more };
+    return { ...state, schema: SCHEMA, reset, changes: page, next: more ? page.at(-1).seq : Math.max(start, state.counter), more };
   }
   /**
    * Applies changes that came from the other device. Each record keeps whichever version is newer (time, then Lamport
@@ -338,6 +374,7 @@ export class Database {
   applyChanges(changes, { from = '', delivered = 0 } = {}) {
     if (!Array.isArray(changes) || changes.length > 1000) throw new Error('Mudanças inválidas.');
     const me = this.syncState().device; const result = { applied: 0, skipped: 0, conflicts: [], bots: [], chats: [], rooms: [], files: [] };
+    const floor = this.resetFloor();
     const newer = (a, b) => (a.at > b.at) - (a.at < b.at) || (a.lamport - b.lamport) || (a.origin > b.origin) - (a.origin < b.origin);
     const columns = table => (this.columnCache ||= {})[table] ||= this.all(`PRAGMA table_info(${table})`).map(row => row.name);
     const label = table => ({ bots: 'bot', rooms: 'sala', memory: 'memória', notes: 'nota', routines: 'rotina', pending_items: 'pendência', metadata: 'ajuste', attachments: 'anexo' }[table] || table);
@@ -359,7 +396,7 @@ export class Database {
           }
           if (change.origin === me) { result.skipped++; continue; }
           const remote = { at: change.at, lamport: change.lamport, origin: change.origin };
-          const local = this.get('SELECT seq,lamport,origin,at FROM changes WHERE tbl=? AND key=?', change.table, change.key);
+          const local = this.get(`SELECT seq,lamport,origin,at FROM changes WHERE tbl=? AND key=? AND (seq>? OR NOT ${RESET_CHANGES})`, change.table, change.key, floor);
           const existing = this.get(`SELECT * FROM ${change.table} WHERE ${spec.key}=?`, change.key);
           // Both sides changed it since they last met (ours is not read by the other side yet) and the content really differs: a conflict, whoever wins.
           const concurrent = Boolean(local && local.origin === me && local.seq > delivered && existing && !['messages', 'room_messages'].includes(change.table) && material(existing) !== material(change.data));

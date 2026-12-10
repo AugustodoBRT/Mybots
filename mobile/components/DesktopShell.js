@@ -4,81 +4,79 @@ import { useStore } from '../state/useStore';
 import { selectHome } from '../state/store';
 import { C, Icon, F, themed } from '../theme';
 import { desktopBus, native } from '../desktop';
-import { Avatar, RoomFaces, IconButton, Notice, ApprovalCard, DesktopPair, greeting, botLine, latestOf, latestInRoom, plain, shortTime, findModel, offline } from './shared';
+import { Avatar, RoomFaces, IconButton, Notice, ApprovalCard, DesktopPair, greeting, botLine, latestOf, latestInRoom, plain, shortTime, offline } from './shared';
 import { RoutinesSheet, NegotiationsSheet } from './Lists';
-import FaceArt from '../FaceArt';
-import { DesktopReveal } from './DesktopReveal';
+import { DesktopReveal, DesktopAreaFade } from './DesktopReveal';
 import { UsageRings } from './UsageRings';
 import { DesktopUpdate } from './DesktopUpdate';
 import { ReportSheet } from './Report';
-import { SideHeader, SideMenu, SideFrame, BrowserCards, BrowserFull } from './DesktopSide';
+import { SideFrame, BrowserCards, BrowserFull } from './DesktopSide';
+import { DesktopBotPanel } from './DesktopBotPanel';
 import BotBrowserPanel, { ReturnCard } from '../BotBrowserPanel';
 import { browserMode, ownAccountBrowser } from '../local';
 
 const s = themed(() => ({
   desk: { flex: 1, flexDirection: 'row', backgroundColor: C.chrome || C.bg2 },
-  panel: { flex: 1, minWidth: 0, marginRight: 8, marginBottom: 8, borderRadius: 14, borderWidth: 1, borderColor: C.line, backgroundColor: C.bg, overflow: 'hidden' },
-  rail: { width: 76, alignItems: 'center', paddingVertical: 10, gap: 3 },
-  railNarrow: { width: 52, gap: 6 },
-  railItem: { width: 66, minHeight: 50, paddingVertical: 7, borderRadius: 12, alignItems: 'center', justifyContent: 'center', gap: 4 },
-  railItemNarrow: { width: 36, minHeight: 36, height: 36, paddingVertical: 0, borderRadius: 11 },
-  railText: { color: C.muted, fontFamily: F.m, fontSize: 10.5, letterSpacing: -0.1 },
+  panel: { flex: 1, minWidth: 0, marginRight: 8, marginBottom: 8, borderRadius: 22, backgroundColor: C.bg, overflow: 'hidden' },
+  rail: { width: 72, alignItems: 'center', paddingVertical: 10, gap: 2 },
+  railRule: { width: 28, height: 1, backgroundColor: C.line, marginVertical: 5 },
+  railItem: { width: 64, minHeight: 42, paddingVertical: 5, paddingHorizontal: 2, borderRadius: 14, alignItems: 'center', justifyContent: 'center', gap: 2 },
+  railText: { color: C.muted, fontFamily: F.m, fontSize: 9, letterSpacing: -0.2 },
   railOn: { backgroundColor: C.surface2 }, railHover: { backgroundColor: C.surface },
-  dot: { position: 'absolute', top: 5, right: 18, width: 9, height: 9, borderRadius: 5, backgroundColor: C.accent, borderWidth: 2, borderColor: C.bg },
-  dotNarrow: { top: 7, right: 7 },
-  kbd: { minWidth: 20, height: 20, paddingHorizontal: 5, borderRadius: 6, borderWidth: 1, borderColor: C.line2, backgroundColor: C.surface, alignItems: 'center', justifyContent: 'center' },
+  dot: { position: 'absolute', top: 5, right: 14, width: 8, height: 8, borderRadius: 4, backgroundColor: C.accent, borderWidth: 2, borderColor: C.chrome || C.bg },
+  kbd: { minWidth: 20, height: 20, paddingHorizontal: 5, borderRadius: 7, backgroundColor: C.surface2, alignItems: 'center', justifyContent: 'center' },
   kbdText: { color: C.muted, fontFamily: F.s, fontSize: 10.5 },
   paletteGroup: { color: C.faint, fontFamily: F.s, fontSize: 11, paddingHorizontal: 18, paddingTop: 12, paddingBottom: 4 },
   paletteFoot: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 14, paddingHorizontal: 16, paddingVertical: 10, borderTopWidth: 1, borderTopColor: C.line, backgroundColor: C.text + '05' },
   hintItem: { flexDirection: 'row', alignItems: 'center', gap: 5 }, hintText: { color: C.muted, fontFamily: F.m, fontSize: 12 },
   ringText: { color: C.muted, fontFamily: F.m, fontSize: 11, marginTop: 1 },
   list: {},
-  chief: { flexDirection: 'row', alignItems: 'center', gap: 11, padding: 10, marginHorizontal: 8, marginBottom: 6, borderRadius: 14, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line },
-  chiefOn: { backgroundColor: C.accent + '14', borderColor: C.accent + '55' },
+  chief: { flexDirection: 'row', alignItems: 'center', gap: 11, padding: 10, marginHorizontal: 8, marginBottom: 6, borderRadius: 18, backgroundColor: C.surface },
+  chiefOn: { backgroundColor: C.surface2 },
   chiefTag: { color: C.accent, fontFamily: F.s, fontSize: 10.5 },
   listHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingTop: 16, paddingBottom: 10 },
   listTitle: { color: C.text, fontFamily: F.x, fontSize: 16, letterSpacing: -0.4 },
-  find: { flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: 12, marginBottom: 8, paddingLeft: 11, paddingRight: 7, height: 34, borderRadius: 10, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line },
+  find: { flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: 12, marginBottom: 8, paddingLeft: 13, paddingRight: 8, height: 38, borderRadius: 19, backgroundColor: C.surface },
   findText: { flex: 1, color: C.faint, fontFamily: F.m, fontSize: 12 }, key: { color: C.faint, fontFamily: F.m, fontSize: 10 },
   section: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 16, paddingTop: 14, paddingBottom: 4 },
   sectionText: { flex: 1, color: C.faint, fontFamily: F.s, fontSize: 11.5 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 9, paddingHorizontal: 10, marginHorizontal: 8, marginVertical: 1, borderRadius: 11, borderWidth: 1, borderColor: 'transparent' },
-  rowOn: { backgroundColor: C.surface2, borderColor: C.line }, rowHover: { backgroundColor: C.surface },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 9, paddingHorizontal: 10, marginHorizontal: 8, marginVertical: 1, borderRadius: 16 },
+  rowOn: { backgroundColor: C.surface2 }, rowHover: { backgroundColor: C.surface },
   name: { color: C.text, fontFamily: F.s, fontSize: 13.5, flexShrink: 1 }, time: { marginLeft: 'auto', color: C.faint, fontFamily: F.m, fontSize: 10.5 },
   line: { color: C.muted, fontFamily: F.m, fontSize: 12 }, unread: { width: 8, height: 8, borderRadius: 4, backgroundColor: C.accent },
   divider: { width: 6, marginLeft: -3, marginRight: -3, zIndex: 5, cursor: 'col-resize' },
   main: { flex: 1, minWidth: 0 },
   // Above the panel: the usage details open downward over it.
   tabs: { flexDirection: 'row', alignItems: 'center', gap: 2, paddingLeft: 2, paddingRight: 8, height: 42, zIndex: 10, position: 'relative' },
-  tab: { flexDirection: 'row', alignItems: 'center', gap: 8, maxWidth: 190, paddingLeft: 10, paddingRight: 6, height: 28, borderRadius: 8 },
+  tab: { flexDirection: 'row', alignItems: 'center', gap: 8, maxWidth: 190, paddingLeft: 10, paddingRight: 8, height: 30, borderRadius: 15 },
   tabOn: { backgroundColor: C.surface2 }, tabHome: { paddingRight: 11 }, tabText: { color: C.muted, fontFamily: F.m, fontSize: 12, flexShrink: 1 }, tabTextOn: { color: C.text },
-  chip: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 30, paddingHorizontal: 12, borderRadius: 15, backgroundColor: C.surface2, borderWidth: 1, borderColor: C.line },
+  chip: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 32, paddingHorizontal: 14, borderRadius: 16, backgroundColor: C.surface2 },
   chipText: { color: C.text2, fontFamily: F.m, fontSize: 12.5 },
-  tool: { height: 32, paddingHorizontal: 11, borderRadius: 10, flexDirection: 'row', alignItems: 'center', gap: 6 },
+  tool: { height: 32, paddingHorizontal: 11, borderRadius: 16, flexDirection: 'row', alignItems: 'center', gap: 6 },
   toolText: { color: C.text2, fontFamily: F.m, fontSize: 13 },
-  optionRow: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 12, paddingHorizontal: 12, borderRadius: 12 },
+  optionRow: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 12, paddingHorizontal: 12, borderRadius: 16 },
   optionTitle: { color: C.text, fontFamily: F.b, fontSize: 14.5 },
   optionNote: { color: C.muted, fontFamily: F.m, fontSize: 12.5, marginTop: 2 },
   badge: { minWidth: 17, height: 17, borderRadius: 9, paddingHorizontal: 4, backgroundColor: C.accent, alignItems: 'center', justifyContent: 'center', marginLeft: 4 },
   badgeText: { color: C.accentInk, fontFamily: F.x, fontSize: 10.5 },
-  side: { flex: 1, borderLeftWidth: 1, borderLeftColor: C.line, backgroundColor: C.bg2 },
+  side: { flex: 1, backgroundColor: C.bg2 },
   sideTitle: { color: C.text, fontFamily: F.x, fontSize: 16, letterSpacing: -0.4 },
   group: { color: C.text2, fontFamily: F.b, fontSize: 14, marginTop: 18, marginBottom: 6 },
   welcome: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', padding: 32, gap: 6 },
   hi: { color: C.text, fontFamily: F.x, fontSize: 34, letterSpacing: -1.1, marginTop: 10 },
   sum: { color: C.muted, fontFamily: F.m, fontSize: 17, marginBottom: 14 },
   acts: { flexDirection: 'row', gap: 8, marginTop: 18, flexWrap: 'wrap', justifyContent: 'center' },
-  act: { flexDirection: 'row', alignItems: 'center', gap: 8, height: 40, paddingHorizontal: 16, borderRadius: 12, borderWidth: 1, borderColor: C.line2, backgroundColor: C.surface },
-  actMain: { backgroundColor: C.accent, borderColor: C.accent }, actHover: { backgroundColor: C.surface2 },
+  act: { flexDirection: 'row', alignItems: 'center', gap: 8, height: 42, paddingHorizontal: 18, borderRadius: 21, backgroundColor: C.surface },
+  actMain: { backgroundColor: C.accent }, actHover: { backgroundColor: C.surface2 },
   actText: { color: C.text, fontFamily: F.s, fontSize: 13.5 },
   scrim: { flex: 1, backgroundColor: '#000000A0', alignItems: 'center', paddingTop: 110 },
-  palette: { width: 600, maxWidth: '92%', borderRadius: 16, backgroundColor: C.elevated, borderWidth: 1, borderColor: C.line2, overflow: 'hidden', boxShadow: '0 24px 70px rgba(0,0,0,0.45)' },
+  palette: { width: 600, maxWidth: '92%', borderRadius: 22, backgroundColor: C.elevated, overflow: 'hidden', boxShadow: '0 24px 70px rgba(0,0,0,0.45)' },
   paletteHead: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 18, borderBottomWidth: 1, borderBottomColor: C.line },
   paletteInput: { flex: 1, color: C.text, fontFamily: F.m, fontSize: 15.5, paddingVertical: 15 },
-  paletteRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 7, paddingHorizontal: 10, marginHorizontal: 8, borderRadius: 10, borderWidth: 1, borderColor: 'transparent' },
+  paletteRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 7, paddingHorizontal: 10, marginHorizontal: 8, borderRadius: 14 },
   paletteFace: { width: 30, height: 30, alignItems: 'center', justifyContent: 'center' },
   hints: { color: C.faint, fontFamily: F.m, fontSize: 12.5, padding: 12, borderTopWidth: 1, borderTopColor: C.line },
-  menu: { position: 'absolute', minWidth: 190, paddingVertical: 6, borderRadius: 12, backgroundColor: C.elevated, borderWidth: 1, borderColor: C.line2 },
+  menu: { position: 'absolute', minWidth: 190, paddingVertical: 6, borderRadius: 18, backgroundColor: C.elevated, boxShadow: '0 16px 40px rgba(0,0,0,0.35)' },
   menuItem: { paddingVertical: 9, paddingHorizontal: 16 }, menuText: { color: C.text, fontFamily: F.m, fontSize: 14 }
 }));
 
@@ -138,28 +136,6 @@ function Help({ visible, onClose, onGuide }) {
   </Modal>;
 }
 
-// What waits for the person today (approvals first), then the next deadlines and routines and what the bots did.
-function TodayPanel({ data, onOpen, onRespond, approvalBusy, onComplete, onActivity }) {
-  const name = id => data.bots?.find(bot => bot.id === id)?.name || '';
-  const items = (data.pendingItems || []).filter(item => item.state === 'open').sort((a, b) => (a.due || '9').localeCompare(b.due || '9')).slice(0, 8);
-  const routines = (data.routines || []).filter(item => item.enabled && item.nextRunAt).sort((a, b) => a.nextRunAt.localeCompare(b.nextRunAt)).slice(0, 4);
-  const activity = (data.activity || []).filter(item => name(item.bot_id) && !/^task_(queued|running|done|waiting_approval)$/.test(item.kind)).slice(0, 8);
-  return <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16, paddingTop: 4, paddingBottom: 30 }}>
-      <Text style={s.group}>Esperando você</Text>
-      {(data.approvals || []).length ? data.approvals.map(approval => <ApprovalCard key={approval.id} approval={approval} bot={data.bots.find(bot => bot.id === approval.botId)} onRespond={onRespond} busy={approvalBusy === approval.id} />) : <Text style={s.line}>Nenhuma decisão agora.</Text>}
-      <Text style={s.group}>Pendências</Text>
-      {items.length ? items.map(item => <View key={item.id} style={{ flexDirection: 'row', gap: 10, paddingVertical: 7 }}>
-        <Pressable accessibilityRole="checkbox" accessibilityLabel={`Concluir ${item.title}`} onPress={() => onComplete(item.id)} hitSlop={6} style={{ width: 20, height: 20, borderRadius: 6, borderWidth: 2, borderColor: C.line2 }} />
-        <Pressable style={{ flex: 1 }} onPress={() => onOpen(item.botId)}><Text style={[s.name, { fontFamily: F.m, fontSize: 14 }]} numberOfLines={2}>{item.course ? `${item.course} · ` : ''}{item.title}</Text>
-          <Text style={s.line} numberOfLines={1}>{[item.dueLabel && `prazo ${item.dueLabel}`, name(item.botId)].filter(Boolean).join(' · ')}</Text></Pressable></View>) : <Text style={s.line}>Nenhuma pendência aberta.</Text>}
-      <Text style={s.group}>Próximas rotinas</Text>
-      {routines.length ? routines.map(item => <Pressable key={item.id} onPress={() => onOpen(item.botId)} style={{ paddingVertical: 6 }}><Text style={[s.name, { fontFamily: F.m, fontSize: 14 }]} numberOfLines={1}>{item.title}</Text>
-        <Text style={s.line}>{new Date(item.nextRunAt).toLocaleString('pt-BR', { weekday: 'short', hour: '2-digit', minute: '2-digit' })} · {name(item.botId)}</Text></Pressable>) : <Text style={s.line}>Nenhuma rotina marcada.</Text>}
-      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}><Text style={s.group}>O que os bots fizeram</Text><Pressable onPress={onActivity} hitSlop={8}><Text style={[s.line, { color: C.accent }]}>Ver tudo</Text></Pressable></View>
-      {activity.map(item => <View key={item.id} style={{ paddingVertical: 5 }}><Text style={s.line}>{shortTime(item.created_at)} · {name(item.bot_id)}</Text><Text style={[s.name, { fontFamily: F.m, fontSize: 13.5 }]} numberOfLines={2}>{item.detail}</Text></View>)}
-  </ScrollView>;
-}
-
 // Nothing open yet: the busiest bot's big face, how the day looks and the decision that waits, as a plain block.
 function Welcome({ onCreateChief, data, error, onRespond, approvalBusy, onCreate, onNewRoom, onSearch, onConnection, call }) {
   const bots = (data.bots || []).filter(bot => !bot.deletedAt);
@@ -168,7 +144,7 @@ function Welcome({ onCreateChief, data, error, onRespond, approvalBusy, onCreate
   const waiting = (data.approvals || []).length;
   const sum = bots.length ? [working.length ? `${working.length} trabalhando.` : '', waiting ? `${waiting} ${waiting > 1 ? 'esperam' : 'espera'} você.` : '', !working.length && !waiting ? 'Tudo em dia.' : ''].filter(Boolean).join(' ') : 'Seu pequeno time pessoal começa aqui.';
   return <ScrollView contentContainerStyle={s.welcome}>
-    {star ? <FaceArt bot={star} size={330} state={waiting && data.approvals.some(item => item.botId === star.id) ? 'waiting' : working.includes(star.id) ? 'working' : 'idle'} animated /> : <Avatar bot={{ name: 'MyBots' }} size={200} />}
+    {star ? <Avatar bot={star} size={200} state={waiting && data.approvals.some(item => item.botId === star.id) ? 'waiting' : working.includes(star.id) ? 'working' : 'idle'} animated /> : <Avatar bot={{ name: 'MyBots' }} size={180} />}
     <Text style={s.hi}>{greeting()}{data.person?.name ? `, ${data.person.name}` : ''}.</Text>
     <Text style={s.sum}>{sum}</Text>
     {error ? <Notice text={error} onRetry={onConnection} /> : null}
@@ -189,15 +165,11 @@ function Welcome({ onCreateChief, data, error, onRespond, approvalBusy, onCreate
  */
 export function DesktopShell({ team, onTeam, onCreateChief, data: fallback, error, selected, roomId, onOpen, onRoom, onHome, onCreate, onNewRoom, onProfile, onActivity, onMaintenance, onSearch, onRespond, approvalBusy, onComplete, onConnection, call, page = null, onPage, pages = {}, filePanel, fileOpen, onFileClose, profilePanel, profileOpen, fileKey, onProfileClose, onBrowserControl, onSend, onSendTo, onFile, children }) {
   const data = useStore(selectHome) || fallback;
-  const { width } = useWindowDimensions(); const [collapsed, setCollapsed] = useState(false); const compact = width < 900 || collapsed;
-  const [listWidth, setListWidth] = useState(264); const [palette, setPalette] = useState(false); const [help, setHelp] = useState(false); const [report, setReport] = useState(false);
+  const { width } = useWindowDimensions(); const [collapsed, setCollapsed] = useState(false); const compact = collapsed;
+  const [listWidth, setListWidth] = useState(244); const [palette, setPalette] = useState(false); const [help, setHelp] = useState(false); const [report, setReport] = useState(false);
   const [menu, setMenu] = useState(null);
-  // The right bar: tabs of what is open in it (browser, agent settings, today, a file), always inside the bar.
-  const [side, setSide] = useState({ open: false, tabs: [], active: null }); const [wide, setWide] = useState(false); const [full, setFull] = useState(false); const [fullBotId, setFullBotId] = useState(null);
-  const openKind = kind => setSide(old => ({ open: true, tabs: old.tabs.includes(kind) ? old.tabs : [...old.tabs, kind], active: kind }));
-  // A tab the app closed by itself (file, profile) takes the bar with it when it was the last one.
-  const dropKind = (kind, quiet) => setSide(old => { const rest = old.tabs.filter(item => item !== kind); return { open: quiet && !rest.length ? false : old.open, tabs: rest, active: old.active === kind ? rest[rest.length - 1] || null : old.active }; });
-  const closeKind = kind => { if (kind === 'settings') onProfileClose?.(); else if (kind === 'file') onFileClose?.(); else if (kind === 'browser') setFull(false); dropKind(kind); };
+  // The right bot panel (Muse web style): collapsible, defaults open in a conversation; can switch temporarily to browser, profile or file.
+  const [side, setSide] = useState({ open: true, view: 'bot' }); const [wide, setWide] = useState(false); const [full, setFull] = useState(false); const [fullBotId, setFullBotId] = useState(null);
   const [rooms, setRooms] = useState(true); const [tabs, setTabs] = useState([]);
   const bots = useMemo(() => [...(data.bots || [])].filter(bot => !bot.deletedAt).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)), [data.bots]);
   const roomList = data.rooms || [];
@@ -209,23 +181,26 @@ export function DesktopShell({ team, onTeam, onCreateChief, data: fallback, erro
   }, [selected, roomId]);
   const go = target => (target ? (target.kind === 'room' ? onRoom(target.id) : onOpen(target.id)) : onHome?.());
   const closeTab = tab => { const rest = tabs.filter(item => !(item.kind === tab.kind && item.id === tab.id)); setTabs(rest); if (current && current.kind === tab.kind && current.id === tab.id) go(rest[rest.length - 1] || null); };
-  const keepBar = useRef(false); const chiefRef = useRef(false);
-  useEffect(() => { if (profileOpen) openKind('settings'); else dropKind('settings', !keepBar.current); }, [profileOpen]);
-  // The bar belongs to the conversation it was opened for: going to another bot or room brings back its start screen
-  // (the agent's settings and the open file were the other one's), and on pages without a conversation the bar is not shown.
+  const chiefRef = useRef(false);
+  useEffect(() => {
+    if (profileOpen) setSide(old => ({ ...old, open: true, view: 'profile' }));
+    else setSide(old => (old.view === 'profile' ? { ...old, view: 'bot' } : old));
+  }, [profileOpen]);
   const currentKey = current ? current.kind + current.id : '';
   const lastKey = useRef(currentKey);
   useEffect(() => {
     if (lastKey.current === currentKey) return;
     lastKey.current = currentKey;
-    keepBar.current = true; setTimeout(() => { keepBar.current = false; }, 400);
     if (profileOpen) onProfileClose?.();
     if (fileOpen) onFileClose?.();
     setFull(false);
-    setSide(old => ({ ...old, tabs: old.tabs.filter(kind => kind !== 'settings' && kind !== 'file'), active: null }));
+    setSide(old => ({ ...old, view: 'bot' }));
   }, [currentKey]);
-  useEffect(() => { if (fileOpen) openKind('file'); else dropKind('file', !keepBar.current); }, [fileOpen, fileKey]);
-  useEffect(() => desktopBus.on('browser-open', () => openKind('browser')), []);
+  useEffect(() => {
+    if (fileOpen) setSide(old => ({ ...old, open: true, view: 'file' }));
+    else setSide(old => (old.view === 'file' ? { ...old, view: 'bot' } : old));
+  }, [fileOpen, fileKey]);
+  useEffect(() => desktopBus.on('browser-open', () => setSide({ open: true, view: 'browser' })), []);
   // A browser card on the canvas: that bot's browser in full, on the tab it is using (the window's tabs know their bot).
   useEffect(() => desktopBus.on('browser-full', async ({ botId } = {}) => {
     if (!botId) return;
@@ -233,56 +208,80 @@ export function DesktopShell({ team, onTeam, onCreateChief, data: fallback, erro
     setFullBotId(botId); setFull(true);
   }), []);
   useEffect(() => { if (!full) setFullBotId(null); }, [full]);
-  const browserTab = side.open && side.tabs.includes('browser') && side.active === 'browser';
+  const browserTab = side.open && side.view === 'browser';
   useEffect(() => { if (selected) desktopBus.emit('browser-state', { botId: selected, open: browserTab }); }, [browserTab, selected]);
   useEffect(() => { if (!browserTab && !fullBotId) setFull(false); }, [browserTab]);
-  // Keyboard: Ctrl+K searches, Ctrl+N creates a bot, Esc closes what is open.
+  // Keyboard: Ctrl+K searches, Ctrl+N creates a bot, Ctrl+1 goes to Chefe, Esc closes what is open.
   useEffect(() => {
     const listen = event => {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') { event.preventDefault(); setPalette(true); }
       else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'n') { event.preventDefault(); onCreate(); }
-      else if ((event.ctrlKey || event.metaKey) && event.key === '1' && chiefRef.current) { event.preventDefault(); onHome?.(); }
+      else if ((event.ctrlKey || event.metaKey) && event.key === '1' && chiefRef.current) { event.preventDefault(); onPage?.(null); onHome?.(); }
       else if (event.key === 'Escape' && !event.defaultPrevented) {
         if (palette) setPalette(false);
         else if (menu) setMenu(null);
         else if (help) setHelp(false);
         else if (report) setReport(false);
         else if (full) setFull(false);
-        else if (fileOpen) { onFileClose?.(); setSide(old => ({ ...old, open: false })); }
+        else if (fileOpen) { onFileClose?.(); setSide(old => ({ ...old, view: 'bot' })); }
+        else if (profileOpen) { onProfileClose?.(); setSide(old => ({ ...old, view: 'bot' })); }
+        else if (side.view === 'browser') setSide(old => ({ ...old, view: 'bot' }));
         else if (side.open) setSide(old => ({ ...old, open: false }));
       }
     };
     globalThis.addEventListener?.('keydown', listen); return () => globalThis.removeEventListener?.('keydown', listen);
-  }, [onCreate, onFileClose, full, palette, menu, help, report, fileOpen, side.open, page]);
-  const divider = useMemo(() => { let start = 264; return PanResponder.create({ onStartShouldSetPanResponder: () => true, onPanResponderGrant: () => { start = listWidthRef.current; },
-    onPanResponderMove: (_, gesture) => setListWidth(Math.max(220, Math.min(360, start + gesture.dx))) }); }, []);
-  const listWidthRef = useRef(264); listWidthRef.current = listWidth;
+  }, [onCreate, onFileClose, onProfileClose, full, palette, menu, help, report, fileOpen, profileOpen, side.open, side.view, page]);
+  const divider = useMemo(() => { let start = 244; return PanResponder.create({ onStartShouldSetPanResponder: () => true, onPanResponderGrant: () => { start = listWidthRef.current; },
+    onPanResponderMove: (_, gesture) => setListWidth(Math.max(210, Math.min(340, start + gesture.dx))) }); }, []);
+  const listWidthRef = useRef(244); listWidthRef.current = listWidth;
   const bot = selected ? bots.find(item => item.id === selected) : null; const chiefHome = Boolean(bot?.isChief); const room = roomId ? roomList.find(item => item.id === roomId) : null;
-  const model = bot ? findModel(data.models || [], bot.model ? bot : data.defaultSelection)?.displayName : null;
-  const phoneOnline = data.supervisorConnected !== false; const waiting = (data.approvals || []).length;
+  const phoneOnline = data.supervisorConnected !== false; const waiting = (data.approvals || []).length + (data.decisions || []).length;
   const working = (data.active || []).filter(id => !offline(data, id));
   const openPage = key => onPage(key);
   const chief = bots.find(item => item.isChief) || null; const hasChief = Boolean(chief); chiefRef.current = hasChief;
-  const rail = [['spark', hasChief ? 'Início' : 'Conversas', hasChief || team ? onHome : () => onPage(null), !page && !team], ['bolt', 'Ideias', () => openPage('ideas'), page === 'ideas'], ['calendar', 'Metas', () => openPage('goals'), page === 'goals'], ['folder', 'Biblioteca', () => openPage('library'), (page === 'library' || page === 'library-watches')], ['memory', 'Memória', () => openPage('memory'), page === 'memory'], ['canvas', 'Canvas', () => openPage('canvas'), page === 'canvas'], ['activity', 'Atividade', () => openPage('activity'), page === 'activity', waiting > 0 && page !== 'activity'], ['bolt', 'Rotinas', () => openPage('routines'), page === 'routines'], ['hand', 'Negociações', () => openPage('negotiations'), page === 'negotiations']];
-  // The icon bar names each place under its icon; a narrow window keeps only the icons.
-  const narrow = width < 900;
-  const railButton = (icon, label, shown, onPress, on, dot) => <Pressable key={label} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected: Boolean(on) }} onPress={onPress} style={({ hovered }) => [s.railItem, narrow && s.railItemNarrow, hovered && s.railHover, on && s.railOn]}>
-    <Icon name={icon} size={20} color={on ? C.accent : C.muted} />{narrow ? null : <Text style={[s.railText, on && { color: C.text, fontFamily: F.s }]} numberOfLines={1}>{shown}</Text>}{dot ? <View style={[s.dot, narrow && s.dotNarrow]} /> : null}</Pressable>;
+  const mainRail = [
+    ['chat', 'Conversa', () => { onPage(null); if (team) onHome?.(); }, !page && !team, false],
+    ['sun', 'Hoje', () => openPage('today'), page === 'today', waiting > 0 && page !== 'today'],
+    ['laptop', 'Computador', () => openPage('pc'), page === 'pc', false],
+    ['face', 'Meu bot', () => openPage('me'), page === 'me', false]
+  ];
+  const menuRail = [
+    ['users', 'Bots', () => openPage('bots'), page === 'bots' || (Boolean(team) && !page), false],
+    ['bots', 'Salas', () => openPage('rooms'), page === 'rooms', false],
+    ['memory', 'Memória', () => openPage('memory'), page === 'memory', false],
+    ['canvas', 'Canvas', () => openPage('canvas'), page === 'canvas', false],
+    ['bolt', 'Rotinas', () => openPage('routines'), page === 'routines', false],
+    ['activity', 'Atividade', () => openPage('activity'), page === 'activity', waiting > 0 && page !== 'activity'],
+    ['spark', 'Ideias', () => openPage('ideas'), page === 'ideas', false],
+    ['calendar', 'Metas', () => openPage('goals'), page === 'goals', false],
+    ['folder', 'Biblioteca', () => openPage('library'), page === 'library' || page === 'library-watches', false],
+    ['wallet', 'Carteira', () => openPage('wallet'), page === 'wallet', false]
+  ];
+  const railButton = (icon, label, shown, onPress, on, dot) => <Pressable key={label} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected: Boolean(on) }} onPress={onPress} style={({ hovered }) => [s.railItem, hovered && s.railHover, on && s.railOn]}>
+    <Icon name={icon} size={18} color={on ? C.accent : C.muted} /><Text style={[s.railText, on && { color: C.text, fontFamily: F.s }]} numberOfLines={1}>{shown}</Text>{dot ? <View style={s.dot} /> : null}</Pressable>;
   const nameOf = tab => (tab.kind === 'room' ? roomList.find(item => item.id === tab.id)?.name : bots.find(item => item.id === tab.id)?.name) || '…';
   const faceOf = tab => tab.kind === 'room' ? <Icon name="bots" size={16} color={C.muted} /> : <Avatar bot={bots.find(item => item.id === tab.id) || { name: '?' }} size={20} animated={false} />;
+  const effectiveListWidth = compact ? 60 : Math.min(listWidth, Math.max(200, Math.round(width * 0.24)));
+  const revealOpen = side.open && (Boolean(fileOpen && filePanel) || Boolean(profileOpen && profilePanel) || (Boolean(current) && !team && !page));
+  const panelWidth = wide && side.view === 'browser' ? Math.min(760, Math.max(400, Math.round(width * 0.45))) : Math.min(320, Math.max(260, width - 80));
   return <View style={s.desk}>
-    <View style={[s.rail, narrow && s.railNarrow]}>
-      <ScrollView style={{ width: '100%', flexGrow: 0, flexShrink: 1 }} contentContainerStyle={{ alignItems: 'center', gap: 3 }} showsVerticalScrollIndicator={false}>
-        {rail.map(([icon, label, onPress, on, dot]) => railButton(icon, label, label === 'Negociações' ? 'Negócios' : label, onPress, on, dot))}
+    <View style={s.rail}>
+      <ScrollView style={{ flex: 1, width: '100%' }} contentContainerStyle={{ alignItems: 'center', gap: 2, paddingBottom: 6 }} showsVerticalScrollIndicator={false}>
+        {mainRail.map(([icon, label, onPress, on, dot]) => railButton(icon, label, label, onPress, on, dot))}
+        <View style={s.railRule} />
+        {menuRail.map(([icon, label, onPress, on, dot]) => railButton(icon, label, label, onPress, on, dot))}
       </ScrollView>
-      <View style={{ flex: 1 }} />
-      {railButton('alert', 'Reportar um problema ou pedir uma melhoria', 'Reportar', () => setReport(true), report, false)}
-      {railButton('info', 'Ajuda e atalhos', 'Ajuda', () => setHelp(true), false, false)}
-      {railButton('settings', 'Ajustes', 'Ajustes', () => openPage('settings'), page === 'settings', false)}
+      <View style={{ width: '100%', alignItems: 'center', paddingTop: 4, gap: 6 }}>
+        {railButton('settings', 'Ajustes', 'Ajustes', () => openPage('settings'), page === 'settings', false)}
+        <View style={{ flexDirection: 'row', gap: 4 }}>
+          <IconButton icon="alert" label="Reportar um problema ou pedir uma melhoria" onPress={() => setReport(true)} size={28} />
+          <IconButton icon="info" label="Ajuda e atalhos" onPress={() => setHelp(true)} size={28} />
+        </View>
+      </View>
     </View>
-    {page ? <View style={{ flex: 1 }}><View style={[s.tabs, { justifyContent: 'flex-end', height: 36 }]}><DesktopUpdate inline /><UsageRings data={data} /></View><View style={[s.panel, { marginTop: 0 }]}>{page === 'routines' ? <RoutinesSheet inline routines={data.routines || []} bots={data.bots || []} onOpen={onProfile} />
-      : page === 'negotiations' ? <NegotiationsSheet inline negotiations={data.negotiations || []} bots={data.bots || []} onOpen={onProfile} /> : pages[page] || null}</View></View> : <>
-    <View style={[s.list, { display: fileOpen && width < 900 ? 'none' : 'flex', width: compact ? 60 : listWidth, transitionProperty: 'width', transitionDuration: '240ms' }]}>
+    {page ? <View style={{ flex: 1, minWidth: 0 }}><View style={[s.tabs, { justifyContent: 'flex-end', height: 36 }]}><DesktopUpdate inline /><UsageRings data={data} /></View><View style={[s.panel, { marginTop: 0 }]}><DesktopAreaFade areaKey={page}>{page === 'routines' ? <RoutinesSheet inline routines={data.routines || []} bots={data.bots || []} onOpen={(target, tab) => onProfile(target, tab)} />
+      : page === 'negotiations' ? <NegotiationsSheet inline negotiations={data.negotiations || []} bots={data.bots || []} onOpen={(target, tab) => onProfile(target, tab)} /> : pages[page] || null}</DesktopAreaFade></View></View> : <>
+    <View style={[s.list, { display: fileOpen && width < 760 ? 'none' : 'flex', width: effectiveListWidth }]}>
       {compact ? <View style={{ alignItems: 'center', paddingVertical: 12 }}><IconButton icon="plus" label="Novo bot" onPress={onCreate} size={38} tint={C.accent} /></View> : <>
         <View style={s.listHead}><Text style={s.listTitle}>Conversas</Text><View style={{ flexDirection: 'row', gap: 6 }}><IconButton icon="plus" label="Novo bot (Ctrl+N)" onPress={onCreate} size={34} tint={C.accent} /></View></View>
         <Pressable accessibilityRole="search" accessibilityLabel="Buscar bot ou sala (Ctrl+K)" onPress={() => setPalette(true)} style={s.find}><Icon name="search" size={15} color={C.faint} /><Text style={s.findText} numberOfLines={1}>Buscar bot ou sala</Text><View style={{ flexDirection: 'row', gap: 3 }}><Kbd>Ctrl</Kbd><Kbd>K</Kbd></View></Pressable></>}
@@ -324,35 +323,48 @@ export function DesktopShell({ team, onTeam, onCreateChief, data: fallback, erro
             <Pressable accessibilityRole="button" accessibilityLabel={`Fechar a aba de ${nameOf(tab)}`} onPress={() => closeTab(tab)} hitSlop={6}><Icon name="close" size={13} color={C.faint} /></Pressable></Pressable>; })}
         </ScrollView>
         <DesktopUpdate inline /><UsageRings data={data} />
-        <Pressable accessibilityRole="button" accessibilityLabel="Barra lateral" accessibilityState={{ expanded: side.open }} onPress={() => setSide(old => ({ ...old, open: !old.open }))} style={({ hovered }) => [s.tool, hovered && s.rowHover, side.open && s.tabOn]}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Painel do bot" accessibilityState={{ expanded: side.open }} onPress={() => setSide(old => ({ ...old, open: !old.open }))} style={({ hovered }) => [s.tool, hovered && s.rowHover, side.open && s.tabOn]}>
           <Icon name="sidebar" size={18} color={waiting && !side.open ? C.accent : C.text2} />{waiting ? <View style={s.badge}><Text style={s.badgeText}>{waiting}</Text></View> : null}</Pressable>
       </View> : null}
       {/* With no conversation open there are no tabs: the usage of the IAs still sits at the top right. */}
       {current ? null : <View style={[s.tabs, { justifyContent: 'flex-end', zIndex: 5 }]}><DesktopUpdate inline /><UsageRings data={data} /></View>}
-      <View style={[s.panel, !current && { marginTop: 0 }]}>{current || team ? children : <Welcome onCreateChief={onCreateChief} data={data} error={error} onRespond={onRespond} approvalBusy={approvalBusy} onCreate={onCreate} onNewRoom={onNewRoom} onSearch={() => setPalette(true)} onConnection={onConnection} call={call} />}</View>
+      <View style={[s.panel, !current && { marginTop: 0 }]}><DesktopAreaFade areaKey={currentKey || (team ? 'bots' : 'welcome')}>{current || team ? children : <Welcome onCreateChief={onCreateChief} data={data} error={error} onRespond={onRespond} approvalBusy={approvalBusy} onCreate={onCreate} onNewRoom={onNewRoom} onSearch={() => setPalette(true)} onConnection={onConnection} call={call} />}</DesktopAreaFade></View>
     </View>
     </>}
-    <DesktopReveal open={side.open && Boolean(current) && !team && (!page || (page === 'canvas' && side.active === 'file'))} width={width < 760 ? width - 52 : wide ? Math.min(900, Math.max(420, width * 0.56)) : Math.min(480, Math.max(340, width * 0.32))}>
+    <DesktopReveal open={revealOpen} width={panelWidth}>
       <SideFrame>
-        <SideHeader tabs={side.tabs} active={side.active} onPick={kind => setSide(old => ({ ...old, active: kind }))} onClose={closeKind} onNew={() => setSide(old => ({ ...old, active: null }))} wide={wide} onWide={() => setWide(value => !value)} onHide={() => setSide(old => ({ ...old, open: false }))} badge={waiting} />
-        {side.active === 'settings' ? profilePanel
-          : side.active === 'file' ? filePanel
-          : side.active === 'today' ? <TodayPanel data={data} onOpen={id => onOpen(id)} onRespond={onRespond} approvalBusy={approvalBusy} onComplete={onComplete} onActivity={() => openPage('activity')} />
-          : side.active === 'browser' ? (native && !ownAccountBrowser(bot) ? <>{bot && data.browser?.control?.[bot.id] === 'person' ? <View style={{ padding: 12 }}><ReturnCard bot={bot} onReturn={() => onBrowserControl(bot.id, 'bot')} /></View> : null}
-            <BrowserCards onOpen={() => setFull(true)} /></> : !bot ? <Text style={[s.line, { padding: 24, textAlign: 'center' }]}>Abra a conversa de um bot para ver o navegador dele.</Text>
-            : browserMode(bot) === 'claude' ? <BotBrowserPanel bot={bot} browser={data.browser} pc call={call} onControl={who => onBrowserControl(bot.id, who)} onClose={() => closeKind('browser')} side onFile={onFile} />
-            : <>{data.browser?.control?.[bot.id] === 'person' ? <View style={{ padding: 12 }}><ReturnCard bot={bot} onReturn={() => onBrowserControl(bot.id, 'bot')} /></View> : null}
-              <BrowserCards key={bot.id} bot={bot} call={call} onOpen={() => setFull(true)} /></>)
-          : <SideMenu onTeam={() => { setSide(old => ({ ...old, open: false })); onTeam(); }} bot={bot} waiting={waiting} onPick={kind => { if (kind === 'settings') { onProfile(bot); openKind('settings'); } else openKind(kind); }} />}
+        {fileOpen && filePanel ? filePanel
+          : profileOpen && profilePanel ? <View style={{ flex: 1 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, paddingTop: 10 }}>
+              <IconButton icon="back" label="Voltar ao painel do bot" onPress={() => onProfileClose?.()} size={32} />
+              <Text style={[s.name, { flex: 1 }]}>Perfil do bot</Text>
+              <IconButton icon="close" label="Recolher painel do bot" onPress={() => { onProfileClose?.(); setSide(old => ({ ...old, open: false })); }} size={32} />
+            </View>
+            {profilePanel}
+          </View>
+          : side.view === 'browser' ? <View style={{ flex: 1 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, paddingTop: 10 }}>
+              <IconButton icon="back" label="Voltar ao painel do bot" onPress={() => setSide(old => ({ ...old, view: 'bot' }))} size={32} />
+              <Text style={[s.name, { flex: 1 }]}>Navegador</Text>
+              <IconButton icon={wide ? 'shrink' : 'expand'} label={wide ? 'Estreitar a barra' : 'Alargar a barra'} onPress={() => setWide(value => !value)} size={32} />
+              <IconButton icon="close" label="Recolher painel do bot" onPress={() => setSide(old => ({ ...old, open: false, view: 'bot' }))} size={32} />
+            </View>
+            {native && !ownAccountBrowser(bot) ? <>{bot && data.browser?.control?.[bot.id] === 'person' ? <View style={{ padding: 12 }}><ReturnCard bot={bot} onReturn={() => onBrowserControl(bot.id, 'bot')} /></View> : null}
+              <BrowserCards onOpen={() => setFull(true)} /></> : !bot ? <Text style={[s.line, { padding: 24, textAlign: 'center' }]}>Abra a conversa de um bot para ver o navegador dele.</Text>
+              : browserMode(bot) === 'claude' ? <BotBrowserPanel bot={bot} browser={data.browser} pc call={call} onControl={who => onBrowserControl(bot.id, who)} onClose={() => setSide(old => ({ ...old, view: 'bot' }))} side onFile={onFile} />
+              : <>{data.browser?.control?.[bot.id] === 'person' ? <View style={{ padding: 12 }}><ReturnCard bot={bot} onReturn={() => onBrowserControl(bot.id, 'bot')} /></View> : null}
+                <BrowserCards key={bot.id} bot={bot} call={call} onOpen={() => setFull(true)} /></>}
+          </View>
+          : <DesktopBotPanel bot={bot} room={room} data={data} call={call} onClose={() => setSide(old => ({ ...old, open: false }))} onProfile={target => onProfile?.(target)} onBrowser={() => setSide(old => ({ ...old, view: 'browser' }))} onPage={openPage} onRespond={onRespond} approvalBusy={approvalBusy} onOpen={targetId => { onPage(null); onOpen?.(targetId); }} />}
       </SideFrame>
     </DesktopReveal>
     {(() => { const shown = (fullBotId && bots.find(item => item.id === fullBotId)) || bot; return full && (shown || native) ? <BrowserFull bot={shown} data={data} call={call} onControl={who => onBrowserControl(shown.id, who)} onFile={onFile} onClose={() => setFull(false)} onSend={shown && shown.id !== bot?.id && onSendTo ? text => onSendTo(shown.id, text) : onSend} /> : null; })()}
-    <Palette visible={palette} onClose={() => setPalette(false)} bots={bots} rooms={roomList} onOpen={onOpen} onRoom={onRoom} onSearch={onSearch} onCreate={onCreate} />
+    <Palette visible={palette} onClose={() => setPalette(false)} bots={bots} rooms={roomList} onOpen={id => { onPage(null); onOpen(id); }} onRoom={id => { onPage(null); onRoom(id); }} onSearch={onSearch} onCreate={onCreate} />
     <Help visible={help} onClose={() => setHelp(false)} onGuide={() => { setHelp(false); onPage('guide'); }} />
     <ReportSheet visible={report} onClose={() => setReport(false)} />
     {menu ? <Modal transparent visible animationType="none" onRequestClose={() => setMenu(null)}><Pressable style={{ flex: 1 }} onPress={() => setMenu(null)} onContextMenu={event => { event?.preventDefault?.(); setMenu(null); }}>
       <View style={[s.menu, { left: menu.x, top: menu.y }]}>
-        {[['Abrir a conversa', () => onOpen(menu.bot.id)], ['Perfil do bot', () => { onProfile(menu.bot); openKind('settings'); }]].map(([label, act]) => <Pressable key={label} accessibilityRole="menuitem" onPress={() => { setMenu(null); act(); }} style={({ hovered }) => [s.menuItem, hovered && s.rowHover]}><Text style={s.menuText}>{label}</Text></Pressable>)}
+        {[['Abrir a conversa', () => { onPage(null); onOpen(menu.bot.id); }], ['Perfil do bot', () => { onProfile(menu.bot); }]].map(([label, act]) => <Pressable key={label} accessibilityRole="menuitem" onPress={() => { setMenu(null); act(); }} style={({ hovered }) => [s.menuItem, hovered && s.rowHover]}><Text style={s.menuText}>{label}</Text></Pressable>)}
       </View></Pressable></Modal> : null}
   </View>;
 }

@@ -9,12 +9,12 @@ let nativeModule = null; try { nativeModule = Platform.OS === 'android' && !desk
 const navigationBar = () => { try { return Math.max(0, Math.min(64, Math.round(nativeModule?.navigationBarInset?.() || 0))); } catch { return 0; } };
 export const BOTTOM = Platform.OS === 'android' && !desktop ? navigationBar() : 0;
 
-export const cardOf = () => desktop ? { backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, borderRadius: 22 } : { backgroundColor: C.surface, borderRadius: 22 };
+export const cardOf = () => ({ backgroundColor: C.surface, borderRadius: 22 });
 // The phone's shapes over the shared sheet, key by key (the redesign: tone instead of lines, pills, round buttons).
-const withPhone = (base, extra) => { if (desktop) return base; for (const key of Object.keys(extra)) base[key] = { ...base[key], ...extra[key] }; return base; };
+const withPhone = (base, extra) => { for (const key of Object.keys(extra)) base[key] = { ...base[key], ...extra[key] }; return base; };
 const NO_LINE = { borderWidth: 0 };
 const phoneLook = () => ({
-  primaryButton: { minHeight: 50, borderRadius: 25 }, compactButton: { minHeight: 44, borderRadius: 22 },
+  primaryButton: { minHeight: desktop ? 44 : 50, borderRadius: 25 }, compactButton: { minHeight: desktop ? 38 : 44, borderRadius: 22 },
   ghostButton: { ...NO_LINE, backgroundColor: C.surface2 },
   iconButton: { ...NO_LINE, backgroundColor: C.surface }, iconButtonActive: { ...NO_LINE, backgroundColor: C.accent },
   modeButton: { ...NO_LINE, backgroundColor: C.surface, borderRadius: 19 },
@@ -27,7 +27,7 @@ const phoneLook = () => ({
   notice: { ...NO_LINE, backgroundColor: C.amberSoft, borderRadius: 22 },
   approvalCard: { ...NO_LINE, backgroundColor: C.surface, borderRadius: 22, shadowOpacity: 0, elevation: 0 },
   approvalBody: { backgroundColor: C.surface2, borderRadius: 16 },
-  denyButton: { ...NO_LINE, borderRadius: 24, minHeight: 48, backgroundColor: C.surface2 },
+  denyButton: { ...NO_LINE, borderRadius: 24, minHeight: desktop ? 42 : 48, backgroundColor: C.surface2 },
   confirmButton: { ...NO_LINE, borderRadius: 24, backgroundColor: C.surface2 },
   chatHeader: { borderBottomWidth: 0, backgroundColor: C.bg },
   modelPanel: { borderBottomWidth: 0, backgroundColor: C.bg },
@@ -38,10 +38,10 @@ const phoneLook = () => ({
   retryButton: { borderRadius: 16 },
   routineChip: { ...NO_LINE, backgroundColor: C.surface, borderRadius: 18 },
   greetingButton: { ...NO_LINE, borderRadius: 24, backgroundColor: C.surface },
-  thinkingCard: { borderRadius: 22 },
+  thinkingCard: { ...NO_LINE, borderRadius: 22 },
   stopButton: { ...NO_LINE, borderRadius: 16, backgroundColor: C.surface2 },
   composer: { ...NO_LINE, backgroundColor: C.surface, borderRadius: 32 },
-  composerBox: { backgroundColor: C.surface, borderRadius: 30 },
+  composerBox: { ...NO_LINE, backgroundColor: C.surface, borderRadius: desktop ? 26 : 30 },
   composerTool: { backgroundColor: 'transparent' }, sendIdle: { backgroundColor: C.surface2 }, micButton: { backgroundColor: 'transparent' },
   fileChip: { ...NO_LINE, borderRadius: 18 },
   updateCard: { ...NO_LINE, borderRadius: 22 },
@@ -62,7 +62,7 @@ const phoneLook = () => ({
   rowIcon: { borderRadius: 13, backgroundColor: C.surface2 },
   option: { ...NO_LINE, backgroundColor: C.surface, borderRadius: 22 },
   optionChosen: { ...NO_LINE, backgroundColor: C.accent + '1F' },
-  formInput: { ...NO_LINE, backgroundColor: C.surface, borderRadius: 18 },
+  formInput: { ...NO_LINE, backgroundColor: C.surface2, borderRadius: 18 },
   closeSheet: { ...NO_LINE, borderRadius: 24, backgroundColor: C.surface2 },
   closeSheetText: { color: C.text },
   fileNote: { borderRadius: 18 },
@@ -366,35 +366,34 @@ export const styles = themed(() => withPhone({
   logsPrivacy: { color: C.faint, fontFamily: F.m, fontSize: 11.5, marginTop: 10 },
   modalClose: { width: 38, height: 38, borderRadius: 13, alignItems: 'center', justifyContent: 'center', backgroundColor: C.surface2 },
   modalCloseText: { color: C.text2, fontSize: 22, lineHeight: 24 },
-  // Desktop has its own density and reading rhythm; phone sizing remains unchanged.
+  // Desktop keeps a comfortable reading rhythm while sharing the phone's colors, borderless cards, pills and mascot bubbles.
   ...(desktop ? {
-    chatHeader: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 9, paddingHorizontal: 22, backgroundColor: C.bg },
-    chatTitle: { color: C.text, fontFamily: F.b, fontSize: 14, letterSpacing: -0.2 },
-    chatSubtitle: { color: C.muted, fontFamily: F.m, fontSize: 11, marginTop: 2 },
-    messagesContent: { paddingHorizontal: 30, paddingVertical: 28, gap: 22 },
-    messageRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 9, minWidth: 0 },
+    chatHeader: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 10, paddingHorizontal: 20, backgroundColor: C.bg },
+    chatTitle: { color: C.text, fontFamily: F.b, fontSize: 15, letterSpacing: -0.2 },
+    chatSubtitle: { color: C.muted, fontFamily: F.m, fontSize: 11.5, marginTop: 1 },
+    messagesContent: { paddingHorizontal: 24, paddingVertical: 22, gap: 18 },
+    messageRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, minWidth: 0 },
     userMessageRow: { justifyContent: 'flex-end', paddingLeft: 32 },
     messageBubble: { flexShrink: 1, minWidth: 0, maxWidth: '85%' },
-    assistantBubble: { maxWidth: 'min(85%, 900px)', padding: 16, paddingTop: 11, borderRadius: 18, borderTopLeftRadius: 6, backgroundColor: C.surface },
-    userBubble: { maxWidth: 'min(72%, 680px)', paddingHorizontal: 16, paddingTop: 11, paddingBottom: 8, borderRadius: 18, borderBottomRightRadius: 6, backgroundColor: parseInt(C.bg.slice(1, 3), 16) < 128 ? '#33302B' : '#F0E5D5' },
-    messageText: { color: C.text, fontFamily: F.r, fontSize: 14, lineHeight: 22 },
-    messageMeta: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 7, minHeight: 22 },
-    messageSpeaker: { color: C.text, fontFamily: F.b, fontSize: 12.5 },
+    assistantBubble: { maxWidth: 'min(85%, 820px)', paddingHorizontal: 16, paddingVertical: 12, borderRadius: 22, backgroundColor: C.surface },
+    userBubble: { maxWidth: 'min(72%, 640px)', paddingHorizontal: 16, paddingTop: 11, paddingBottom: 8, borderRadius: 22, backgroundColor: C.bubble },
+    messageText: { color: C.text, fontFamily: F.r, fontSize: 14.5, lineHeight: 22 },
+    messageMeta: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 6, minHeight: 22 },
+    messageSpeaker: { color: C.text, fontFamily: F.b, fontSize: 13 },
     messageTime: { color: C.faint, fontFamily: F.m, fontSize: 11, flexShrink: 1 },
-    userTime: { color: C.muted, fontFamily: F.m, fontSize: 11, alignSelf: 'flex-end', marginTop: 6 },
-    thinkingCard: { flex: 1, padding: 12, borderRadius: 18, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, gap: 4 },
-    composerArea: { paddingHorizontal: 28, paddingTop: 10, paddingBottom: 20, backgroundColor: C.bg },
-    composerBox: { borderRadius: 24, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line2, padding: 7 },
-    composerInput: { flex: 1, minHeight: 34, maxHeight: 180, color: C.text, fontFamily: F.r, fontSize: 14, lineHeight: 20, paddingHorizontal: 6, paddingTop: 7, paddingBottom: 7, outlineStyle: 'none' },
+    userTime: { color: C.muted, fontFamily: F.m, fontSize: 11, alignSelf: 'flex-end', marginTop: 4 },
+    thinkingCard: { flex: 1, padding: 14, borderRadius: 22, backgroundColor: C.surface, gap: 4 },
+    composerArea: { paddingHorizontal: 24, paddingTop: 8, paddingBottom: 18, backgroundColor: C.bg },
+    composerBox: { borderRadius: 26, backgroundColor: C.surface, padding: 7 },
+    composerInput: { flex: 1, minHeight: 36, maxHeight: 180, color: C.text, fontFamily: F.r, fontSize: 14.5, lineHeight: 20, paddingHorizontal: 8, paddingTop: 7, paddingBottom: 7, outlineStyle: 'none' },
     composerRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 2 },
-    composerTool: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', backgroundColor: C.surface2 },
-    sendButton: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', backgroundColor: C.accent },
-    modelPanel: { paddingHorizontal: 22, paddingTop: 12, paddingBottom: 4, backgroundColor: C.bg2, borderBottomWidth: 1, borderBottomColor: C.line },
-    // Buttons, fields and cards in the window's density: lower and less rounded than the phone's, which are sized for a thumb.
-    primaryButton: { minHeight: 42, flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 18, borderRadius: 12, backgroundColor: C.accent, marginTop: 10 },
+    composerTool: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: 'transparent' },
+    sendButton: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: C.accent },
+    modelPanel: { paddingHorizontal: 20, paddingTop: 10, paddingBottom: 4, backgroundColor: C.bg },
+    primaryButton: { minHeight: 44, flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 18, borderRadius: 22, backgroundColor: C.accent, marginTop: 10 },
     primaryButtonText: { color: C.accentInk, fontFamily: F.b, fontSize: 14 },
-    compactButton: { minHeight: 36, borderRadius: 10, marginTop: 0, paddingHorizontal: 14 }, compactButtonText: { fontSize: 13.5 },
-    formInput: { minHeight: 42, color: C.text, fontFamily: F.m, fontSize: 14, paddingHorizontal: 13, borderRadius: 11, backgroundColor: C.surface2, borderWidth: 1, borderColor: C.line2, marginTop: 8 },
-    modeOption: { padding: 16, borderRadius: 14, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, marginBottom: 10 }
+    compactButton: { minHeight: 38, borderRadius: 19, marginTop: 0, paddingHorizontal: 14 }, compactButtonText: { fontSize: 13.5 },
+    formInput: { minHeight: 44, color: C.text, fontFamily: F.m, fontSize: 14, paddingHorizontal: 14, borderRadius: 18, backgroundColor: C.surface2, marginTop: 8 },
+    modeOption: { padding: 16, borderRadius: 22, backgroundColor: C.surface, marginBottom: 10 }
   } : {})
 }, phoneLook()));

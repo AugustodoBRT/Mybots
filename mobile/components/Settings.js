@@ -357,7 +357,7 @@ export function SettingsSheet({ visible, inline, onClose, a }) {
     {header}
     {wide ? <View style={{ flex: 1, flexDirection: 'row' }}>
       <View style={{ width: 300 }}>{navigation}</View>
-      <View style={{ flex: 1, minWidth: 0, maxWidth: 920 }}>
+      <View style={{ flex: 1, minWidth: 0, maxWidth: 720 }}>
         <TopBar title={title} left={subpages[active] ? <RoundButton icon="back" label="Voltar" onPress={back} /> : null} />
         {pane}
       </View>

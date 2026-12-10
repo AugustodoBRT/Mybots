@@ -16,6 +16,7 @@ import { SearchSheet } from './components/Search';
 import { SettingsSheet } from './components/Settings';
 import { NewBot } from './components/NewBot';
 import { DesktopShell } from './components/DesktopShell';
+import { RoomsPage, WalletPage } from './components/DesktopPages';
 import { ActivityColumns, ActivityPage } from './components/Activity';
 import { UsagePanel } from './components/Usage';
 import { desktop, pwa, column, paintPage, desktopBus, pendingBrowser } from './desktop';
@@ -593,7 +594,7 @@ function AppMain() {
   const createBot = async (payload, extra = {}) => {
     if (maintenanceBusy) throw new Error('Aguarde o backup ou a restauração terminar.');
     const bot = await supervisor.current.call('bot.create', payload);
-    await loadSupervisorState(); setSelected(bot.id); setDraft(extra.first || ''); setCreateVisible(false);
+    await loadSupervisorState(); if (desktop) setDeskPage(null); setSelected(bot.id); setDraft(extra.first || ''); setCreateVisible(false);
   };
   // Where this phone's MyBots lives: the computer's (paired by its QR), or a supervisor of its own inside the app that
   // syncs with the computer. Switching never deletes anything: the data stays where it was.
@@ -703,7 +704,7 @@ function AppMain() {
   const profileChanged = async () => { await loadSupervisorState(); if (profileId) await loadProfile(profileId); };
   const roomSave = async payload => {
     if (roomSheet?.room) await supervisor.current.call('room.update', { roomId: roomSheet.room.id, ...payload });
-    else { const created = await supervisor.current.call('room.create', payload); setRoomId(created.id); setSelected(null); }
+    else { const created = await supervisor.current.call('room.create', payload); if (desktop) setDeskPage(null); setRoomId(created.id); setSelected(null); }
     await loadSupervisorState(); setRoomSheet(null);
   };
   const roomDelete = target => Alert.alert(`Apagar a sala ${target.name}?`, 'A conversa da sala some. Os bots e as conversas privadas deles continuam.', [{ text: 'Cancelar', style: 'cancel' },
@@ -884,6 +885,20 @@ function AppMain() {
     library: libraryView,
     'library-watches': libraryView,
     guide: guidePage,
+    today: <TodayScreen onInitiative={async patch => { await supervisor.current.call('initiative.set', patch); await loadSupervisorState(); }} onUnwatch={async id => { await supervisor.current.call('initiative.unwatch', { id }); await loadSupervisorState(); }} onMenu={() => {}} menuDot={false} onActivity={() => setDeskPage('activity')} onRespond={respondApproval} approvalBusy={approvalBusy}
+      onCancelTask={cancelTask} onComplete={completeItem} onRoutines={() => setDeskPage('routines')} onOpenChat={() => { setDeskPage(null); goHome(); }}
+      onWeekly={async () => { await supervisor.current.call('chief.weekly', {}); await loadSupervisorState(); }}
+      error={loadError} onRetry={() => refresh().catch(error => setLoadError(error.message))} onLogs={openLogs} onConnection={checkConnection} />,
+    pc: <ComputerScreen onMenu={() => {}} menuDot={false} call={(method, params) => supervisor.current.call(method, params)} reload={loadSupervisorState}
+      remote={false} pcLink={currentLink()} pcVia={data?.via} setupBusy={setupBusy} setupError={setupError} pairPc={pairPc} forgetPc={forgetPc} useComputerOnly={useComputerOnly}
+      onAsk={text => { if (!chiefId) return; setDeskPage(null); goHome(); setDraft(text); }} onOpenBot={id => { setDeskPage(null); openDesktopBot(id); }} />,
+    me: <MyBotScreen onStyleSave={async lines => { await supervisor.current.call('style.set', { lines }); await loadSupervisorState(); }} loadDiary={() => supervisor.current.call('diary.latest', {})} onMenu={() => {}} menuDot={false} onProfile={(target, tab) => { setProfileTab(tab || null); setProfileId(target.id); }}
+      onMemory={() => setDeskPage('memory')} onCanvas={() => setDeskPage('canvas')} onTeam={() => setDeskPage('bots')} onUsage={() => setDeskPage('activity')}
+      onSettings={() => setDeskPage('settings')} onCreateChief={canCreateChief ? startChief : null} />,
+    bots: <TeamScreen onBack={null} onOpen={id => { setDeskPage(null); openDesktopBot(id); }} onProfile={target => { setProfileTab(null); setProfileId(target.id); }} onCreate={() => setCreateVisible(true)}
+      onRoom={id => { setDeskPage(null); openDesktopRoom(id); }} onNewRoom={() => setRoomSheet({})} onCreateChief={canCreateChief ? startChief : null} />,
+    rooms: <RoomsPage rooms={data?.rooms || []} bots={data?.bots || []} onRoom={id => { setDeskPage(null); openDesktopRoom(id); }} onNewRoom={() => setRoomSheet({})} onEditRoom={target => setRoomSheet({ room: target })} />,
+    wallet: <WalletPage bots={(data?.bots || []).filter(item => !item.deletedAt)} negotiations={data?.negotiations || []} onOpenProfile={(target, tab) => { setProfileTab(tab || null); setProfileId(target.id); }} />,
     memory: memoryView,
     activity: <ActivityPage data={data} reload={loadSupervisorState} cancelTask={cancelTask} completeItem={completeItem} call={{ respond: respondApproval, busy: approvalBusy, method: (method, params) => supervisor.current.call(method, params) }} />,
     settings: <SettingsSheet inline onClose={() => setDeskPage(null)} a={settingsContext} />,
@@ -954,8 +969,8 @@ function AppMain() {
         </ScrollView>
       </View></View>
     </Modal>
-    <SearchSheet visible={searchVisible} call={(method, params) => supervisor.current.call(method, params)} bots={data?.bots || []} rooms={data?.rooms || []} onClose={() => setSearchVisible(false)} onTask={(target, text) => { setRoomId(null); setSelected(target.id); setDraft(text); }}
-      onOpen={item => { if (item.kind === 'room') { setRoomId(item.ownerId); setSelected(null); } else { setSelected(item.ownerId); setRoomId(null); setDraft(''); } }} />
+    <SearchSheet visible={searchVisible} call={(method, params) => supervisor.current.call(method, params)} bots={data?.bots || []} rooms={data?.rooms || []} onClose={() => setSearchVisible(false)} onTask={(target, text) => { if (desktop) setDeskPage(null); setRoomId(null); setSelected(target.id); setDraft(text); }}
+      onOpen={item => { if (desktop) setDeskPage(null); if (item.kind === 'room') { setRoomId(item.ownerId); setSelected(null); } else { setSelected(item.ownerId); setRoomId(null); setDraft(''); } }} />
     <Modal transparent visible={activityVisible} animationType="slide" onRequestClose={() => setActivityVisible(false)}>
       <View style={styles.sheetBackdrop}><View style={[styles.sheet, styles.sheetTall, desktop && { maxWidth: 1180, width: '100%', alignSelf: 'center' }]}>
         <View style={styles.sheetHandle} />

@@ -1,3 +1,4 @@
+import { IdeasScreen } from './screens/Ideas';
 import { GoalsScreen } from './screens/Goals';
 import { MemoryScreen } from './screens/Memory';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
@@ -222,7 +223,7 @@ function AppMain() {
   useEffect(() => {
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
       if (deskPage === 'memory' || deskPage === 'canvas' || deskPage === 'goals') return false;
-      if (deskPage === 'guide') { setDeskPage(null); return true; }
+      if (deskPage === 'guide' || deskPage === 'ideas') { setDeskPage(null); return true; }
       // The phone opens on the Chefe's conversation: back there leaves the app, from the list it returns to it, and from any
       // other conversation it goes to the list.
       if (!desktop) {
@@ -805,6 +806,12 @@ function AppMain() {
   // Desktop, PWA and paired phones use the same supervisor RPC. The old token-based HTTP API has no chief role.
   const canCreateChief = mode === 'phone' && !chiefId;
   const startChief = () => setCreateVisible('chief');
+  const draftForChief = text => {
+    if (!chiefId) return;
+    goHome();
+    const previous = desktopDrafts.current.get(chiefId)?.trim();
+    setDraft(previous ? [text, previous].join('\n\n') : text);
+  };
   const teamView = data && <HomeScreen tabs={!desktop} onCanvas={!desktop ? () => setDeskPage('canvas') : null} onWeekly={mode === 'phone' ? async () => { await supervisor.current.call('chief.weekly', {}); await loadSupervisorState(); } : null} onMemory={mode === 'phone' && !desktop ? () => setDeskPage('memory') : null} team={team} onHome={goHome} onCreateChief={canCreateChief ? startChief : null} remote={backend === 'pc'} onSearch={() => setSearchVisible(true)} data={data} error={loadError} onRetry={() => refresh().catch(error => setLoadError(error.message))} onLogs={openLogs}
             onCreate={() => setCreateVisible(true)} onOpen={openDesktopBot} onConnection={checkConnection} mode={mode} onProfile={(target, tab) => { setProfileTab(tab || null); setProfileId(target.id); }} onRespond={respondApproval} approvalBusy={approvalBusy} onMaintenance={() => setMaintenanceVisible(true)} onWallet={nativeAvailable && !desktop && backend !== 'pc' ? () => setWalletVisible(true) : undefined} onActivity={() => setActivityVisible(true)}
             update={update} onUpdate={installUpdate} onUpdateDismiss={() => setUpdate(old => ({ ...old, dismissed: true }))}
@@ -830,6 +837,7 @@ function AppMain() {
   const menuItems = data ? [
     { key: 'team', label: 'Seus bots', icon: 'users', onPress: openTeam },
     ...(mode === 'phone' ? [{ key: 'goals', label: 'Metas', icon: 'calendar', onPress: () => setDeskPage('goals') }] : []),
+    ...(mode === 'phone' ? [{ key: 'ideas', label: 'Ideias', icon: 'spark', onPress: () => setDeskPage('ideas') }] : []),
     { key: 'search', label: 'Buscar', icon: 'search', onPress: () => setSearchVisible(true) },
     ...(mode === 'phone' ? [{ key: 'memory', label: 'Memória', icon: 'memory', onPress: () => setDeskPage('memory') }] : []),
     { key: 'canvas', label: 'Canvas', icon: 'canvas', onPress: () => setDeskPage('canvas') },
@@ -849,6 +857,7 @@ function AppMain() {
     onOpenBrowser={id => { if (desktop) { desktopBus.emit('browser-full', { botId: id }); return; } pendingBrowser.botId = id; setDeskPage(null); navigate({ kind: 'bot', id }); }}
     onFile={file => file && openConversationFile?.(file)} /> : null;
   const canvasView = !desktop && deskPage === 'canvas' && canvasPage(() => setDeskPage(null));
+  const ideasView = deskPage === 'ideas' && <IdeasScreen data={data || {}} onDraft={chiefId ? draftForChief : null} onCreateChief={startChief} onBack={() => setDeskPage(null)} />;
   const goalsView = deskPage === 'goals' && <GoalsScreen goals={data?.goals} call={callNotes} reload={loadSupervisorState} onBack={() => setDeskPage(null)} />;
   const memoryView = deskPage === 'memory' && <MemoryScreen bots={data?.bots || []} call={callNotes} version={notesVersion} onClose={() => setDeskPage(null)} onOpenChief={id => { setDeskPage(null); if (desktop) openDesktopBot(id); else { setRoomId(null); setSelected(id); } }} />;
   useFirstUse(!initialLoading && Boolean(data), () => setDeskPage('guide'));
@@ -858,6 +867,7 @@ function AppMain() {
     connect={!desktop && nativeAvailable && mode === 'phone' && backend !== 'pc' && embeddedEnabled() ? <EmbeddedConnect connections={data?.connections} reload={checkConnection} /> : null} />;
   const deskPages = desktop ? {
     goals: goalsView,
+    ideas: ideasView,
     guide: guidePage,
     memory: memoryView,
     activity: <ActivityPage data={data} reload={loadSupervisorState} cancelTask={cancelTask} completeItem={completeItem} call={{ respond: respondApproval, busy: approvalBusy, method: (method, params) => supervisor.current.call(method, params) }} />,
@@ -901,7 +911,7 @@ function AppMain() {
           onOpen={openDesktopBot} onRoom={openDesktopRoom} team={team} onTeam={openTeam} onCreateChief={canCreateChief ? startChief : null} onHome={goHome} onSearch={() => setSearchVisible(true)} onCreate={() => setCreateVisible(true)} onNewRoom={() => setRoomSheet({})}
           onProfile={(target, tab) => { setProfileTab(tab || null); setProfileId(target.id); }} onActivity={() => setActivityVisible(true)} onMaintenance={() => setMaintenanceVisible(true)} onWallet={nativeAvailable && !desktop && backend !== 'pc' ? () => setWalletVisible(true) : undefined} onRespond={respondApproval} approvalBusy={approvalBusy} onComplete={completeItem} call={(method, params) => supervisor.current.call(method, params)}>
           {roomView || chatView || teamView}</DesktopShell>
-      : <View style={{ flex: 1, backgroundColor: C.bg }}><ScreenFade screen={deskPage || roomId || selected || pageTab || 'team'}>{guidePage || goalsView || memoryView || canvasView || tabPage || roomView || chatView || phoneTeam}</ScreenFade>
+      : <View style={{ flex: 1, backgroundColor: C.bg }}><ScreenFade screen={deskPage || roomId || selected || pageTab || 'team'}>{guidePage || ideasView || goalsView || memoryView || canvasView || tabPage || roomView || chatView || phoneTeam}</ScreenFade>
         {!deskPage && !roomId && (pageTab || route.kind === 'home') ? <PhoneTabs current={pageTab || 'chat'} dots={{ today: waitingAny }}
           onPick={key => key === 'chat' ? goHome() : goTab(key)} /> : null}
         <Drawer visible={menuOpen} onClose={() => setMenuOpen(false)} items={menuItems} head={chiefBot ? { bot: chiefBot, sub: data?.connection?.loggedIn ? 'conectado' : 'verificando a IA…' } : null}

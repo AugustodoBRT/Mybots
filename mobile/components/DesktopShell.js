@@ -6,7 +6,7 @@ import { C, Icon, F, themed } from '../theme';
 import { desktopBus, native } from '../desktop';
 import { Avatar, RoomFaces, IconButton, Notice, ApprovalCard, DesktopPair, greeting, botLine, latestOf, latestInRoom, plain, shortTime, offline } from './shared';
 import { RoutinesSheet, NegotiationsSheet } from './Lists';
-import { DesktopReveal } from './DesktopReveal';
+import { DesktopReveal, DesktopAreaFade } from './DesktopReveal';
 import { UsageRings } from './UsageRings';
 import { DesktopUpdate } from './DesktopUpdate';
 import { ReportSheet } from './Report';
@@ -166,7 +166,7 @@ function Welcome({ onCreateChief, data, error, onRespond, approvalBusy, onCreate
 export function DesktopShell({ team, onTeam, onCreateChief, data: fallback, error, selected, roomId, onOpen, onRoom, onHome, onCreate, onNewRoom, onProfile, onActivity, onMaintenance, onSearch, onRespond, approvalBusy, onComplete, onConnection, call, page = null, onPage, pages = {}, filePanel, fileOpen, onFileClose, profilePanel, profileOpen, fileKey, onProfileClose, onBrowserControl, onSend, onSendTo, onFile, children }) {
   const data = useStore(selectHome) || fallback;
   const { width } = useWindowDimensions(); const [collapsed, setCollapsed] = useState(false); const compact = collapsed;
-  const [listWidth, setListWidth] = useState(256); const [palette, setPalette] = useState(false); const [help, setHelp] = useState(false); const [report, setReport] = useState(false);
+  const [listWidth, setListWidth] = useState(244); const [palette, setPalette] = useState(false); const [help, setHelp] = useState(false); const [report, setReport] = useState(false);
   const [menu, setMenu] = useState(null);
   // The right bot panel (Muse web style): collapsible, defaults open in a conversation; can switch temporarily to browser, profile or file.
   const [side, setSide] = useState({ open: true, view: 'bot' }); const [wide, setWide] = useState(false); const [full, setFull] = useState(false); const [fullBotId, setFullBotId] = useState(null);
@@ -231,9 +231,9 @@ export function DesktopShell({ team, onTeam, onCreateChief, data: fallback, erro
     };
     globalThis.addEventListener?.('keydown', listen); return () => globalThis.removeEventListener?.('keydown', listen);
   }, [onCreate, onFileClose, onProfileClose, full, palette, menu, help, report, fileOpen, profileOpen, side.open, side.view, page]);
-  const divider = useMemo(() => { let start = 256; return PanResponder.create({ onStartShouldSetPanResponder: () => true, onPanResponderGrant: () => { start = listWidthRef.current; },
+  const divider = useMemo(() => { let start = 244; return PanResponder.create({ onStartShouldSetPanResponder: () => true, onPanResponderGrant: () => { start = listWidthRef.current; },
     onPanResponderMove: (_, gesture) => setListWidth(Math.max(210, Math.min(340, start + gesture.dx))) }); }, []);
-  const listWidthRef = useRef(256); listWidthRef.current = listWidth;
+  const listWidthRef = useRef(244); listWidthRef.current = listWidth;
   const bot = selected ? bots.find(item => item.id === selected) : null; const chiefHome = Boolean(bot?.isChief); const room = roomId ? roomList.find(item => item.id === roomId) : null;
   const phoneOnline = data.supervisorConnected !== false; const waiting = (data.approvals || []).length + (data.decisions || []).length;
   const working = (data.active || []).filter(id => !offline(data, id));
@@ -260,7 +260,7 @@ export function DesktopShell({ team, onTeam, onCreateChief, data: fallback, erro
   const faceOf = tab => tab.kind === 'room' ? <Icon name="bots" size={16} color={C.muted} /> : <Avatar bot={bots.find(item => item.id === tab.id) || { name: '?' }} size={20} animated={false} />;
   const effectiveListWidth = compact ? 60 : Math.min(listWidth, Math.max(200, Math.round(width * 0.24)));
   const revealOpen = side.open && (Boolean(fileOpen && filePanel) || Boolean(profileOpen && profilePanel) || (Boolean(current) && !team && !page));
-  const panelWidth = wide && side.view === 'browser' ? Math.min(760, Math.max(400, Math.round(width * 0.45))) : Math.min(336, Math.max(260, width - 80));
+  const panelWidth = wide && side.view === 'browser' ? Math.min(760, Math.max(400, Math.round(width * 0.45))) : Math.min(320, Math.max(260, width - 80));
   return <View style={s.desk}>
     <View style={s.rail}>
       <ScrollView style={{ flex: 1, width: '100%' }} contentContainerStyle={{ alignItems: 'center', gap: 2, paddingBottom: 6 }} showsVerticalScrollIndicator={false}>
@@ -276,8 +276,8 @@ export function DesktopShell({ team, onTeam, onCreateChief, data: fallback, erro
         </View>
       </View>
     </View>
-    {page ? <View style={{ flex: 1, minWidth: 0 }}><View style={[s.tabs, { justifyContent: 'flex-end', height: 36 }]}><DesktopUpdate inline /><UsageRings data={data} /></View><View style={[s.panel, { marginTop: 0 }]}>{page === 'routines' ? <RoutinesSheet inline routines={data.routines || []} bots={data.bots || []} onOpen={(target, tab) => onProfile(target, tab)} />
-      : page === 'negotiations' ? <NegotiationsSheet inline negotiations={data.negotiations || []} bots={data.bots || []} onOpen={(target, tab) => onProfile(target, tab)} /> : pages[page] || null}</View></View> : <>
+    {page ? <View style={{ flex: 1, minWidth: 0 }}><View style={[s.tabs, { justifyContent: 'flex-end', height: 36 }]}><DesktopUpdate inline /><UsageRings data={data} /></View><View style={[s.panel, { marginTop: 0 }]}><DesktopAreaFade areaKey={page}>{page === 'routines' ? <RoutinesSheet inline routines={data.routines || []} bots={data.bots || []} onOpen={(target, tab) => onProfile(target, tab)} />
+      : page === 'negotiations' ? <NegotiationsSheet inline negotiations={data.negotiations || []} bots={data.bots || []} onOpen={(target, tab) => onProfile(target, tab)} /> : pages[page] || null}</DesktopAreaFade></View></View> : <>
     <View style={[s.list, { display: fileOpen && width < 760 ? 'none' : 'flex', width: effectiveListWidth }]}>
       {compact ? <View style={{ alignItems: 'center', paddingVertical: 12 }}><IconButton icon="plus" label="Novo bot" onPress={onCreate} size={38} tint={C.accent} /></View> : <>
         <View style={s.listHead}><Text style={s.listTitle}>Conversas</Text><View style={{ flexDirection: 'row', gap: 6 }}><IconButton icon="plus" label="Novo bot (Ctrl+N)" onPress={onCreate} size={34} tint={C.accent} /></View></View>
@@ -325,7 +325,7 @@ export function DesktopShell({ team, onTeam, onCreateChief, data: fallback, erro
       </View> : null}
       {/* With no conversation open there are no tabs: the usage of the IAs still sits at the top right. */}
       {current ? null : <View style={[s.tabs, { justifyContent: 'flex-end', zIndex: 5 }]}><DesktopUpdate inline /><UsageRings data={data} /></View>}
-      <View style={[s.panel, !current && { marginTop: 0 }]}>{current || team ? children : <Welcome onCreateChief={onCreateChief} data={data} error={error} onRespond={onRespond} approvalBusy={approvalBusy} onCreate={onCreate} onNewRoom={onNewRoom} onSearch={() => setPalette(true)} onConnection={onConnection} call={call} />}</View>
+      <View style={[s.panel, !current && { marginTop: 0 }]}><DesktopAreaFade areaKey={currentKey || (team ? 'bots' : 'welcome')}>{current || team ? children : <Welcome onCreateChief={onCreateChief} data={data} error={error} onRespond={onRespond} approvalBusy={approvalBusy} onCreate={onCreate} onNewRoom={onNewRoom} onSearch={() => setPalette(true)} onConnection={onConnection} call={call} />}</DesktopAreaFade></View>
     </View>
     </>}
     <DesktopReveal open={revealOpen} width={panelWidth}>

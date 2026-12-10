@@ -19,7 +19,7 @@ let rememberedView = 'list';
 
 function Button({ label, name, onPress, selected, danger, disabled, primary }) {
   const L = look();
-  return <Pressable accessibilityRole="button" accessibilityLabel={name} disabled={disabled} accessibilityState={{ selected, disabled }} onPress={onPress}
+  return <Pressable accessibilityRole="button" accessibilityLabel={name || label} disabled={disabled} accessibilityState={{ selected, disabled }} onPress={onPress}
     style={({ hovered }) => [s.button, { borderColor: L.panelBorder, backgroundColor: primary ? L.accent : hovered || selected ? L.hover : L.panel }, disabled && { opacity: 0.5 }]}>
     <Text style={[s.label, { color: primary ? '#ffffff' : danger ? L.danger : selected ? L.text : L.muted }]}>{label}</Text></Pressable>;
 }
@@ -140,13 +140,13 @@ export function References({ label, items, onOpen }) {
   </View>;
 }
 
-export function MemoryScreen({ bots, call, version, onClose, onOpenChief }) {
+export function MemoryScreen({ bots, call, version, onClose, onOpenChief, initialPath, initialKind }) {
   const L = look();
-  const [stack, setStack] = useState([]), path = stack.at(-1);
+  const [stack, setStack] = useState(() => initialPath ? [initialPath] : []), path = stack.at(-1);
   const [note, setNote] = useState(null), [editor, setEditor] = useState(null), [confirm, setConfirm] = useState('');
   const [importing, setImporting] = useState(false);
   const [busy, setBusy] = useState(false), [error, setError] = useState(''), [loadError, setLoadError] = useState(''), [reload, setReload] = useState(0);
-  const [filters, setFilters] = useState(noFilters), [pages, setPages] = useState(1), [width, setWidth] = useState(0);
+  const [filters, setFilters] = useState(() => ({ ...noFilters, kind: initialKind || '' })), [pages, setPages] = useState(1), [width, setWidth] = useState(0);
   const [view, setView] = useState(rememberedView), [graphMounted, setGraphMounted] = useState(rememberedView === 'graph');
   const list = useRef(null), listOffset = useRef(0);
   const changeFilters = patch => { setFilters(old => ({ ...old, ...patch })); setPages(1); };
@@ -172,6 +172,7 @@ export function MemoryScreen({ bots, call, version, onClose, onOpenChief }) {
     setError('');
     if (confirm) setConfirm('');
     else if (editor) setEditor(null);
+    else if (path && path === initialPath && stack.length === 1) onClose();
     else if (path) setStack(old => old.slice(0, -1));
     else onClose();
   }

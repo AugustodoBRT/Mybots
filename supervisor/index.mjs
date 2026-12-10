@@ -874,6 +874,7 @@ export async function createSupervisor({ directory = join(homedir(), '.mybots'),
           broadcast('activity.new'); return { control: params.who, continued: Boolean(help) };
         }
         // The app fetches a bot's file in parts (3 MB, whole base64 groups) to open, share or save it.
+        case 'library.files': return attachments.library(params);
         case 'file.resolve': {
           db.requireBot(params.botId);
           if (typeof params.reference !== 'string' || params.reference.length > 1000 || /[\0\r\n]/.test(params.reference)) throw new Error('Referência inválida.');

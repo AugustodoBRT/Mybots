@@ -119,6 +119,23 @@ export class Attachments {
   list(botId, limit = 50) {
     return { files: this.db.all('SELECT id,name,mime,size,created_at FROM attachments WHERE bot_id=? ORDER BY created_at DESC LIMIT ?', botId, limit).map(row => ({ id: row.id, name: row.name, mime: row.mime, size: row.size, createdAt: row.created_at })) };
   }
+  // The person's library across the bots. A cursor follows the same order even when new files arrive.
+  library({ kind = 'all', cursor = null, limit = 30 }) {
+    if (!['all', 'images', 'documents'].includes(kind) || !Number.isInteger(limit) || limit < 1 || limit > 60)
+      throw new Error('Filtro de arquivos inválido.');
+    if (cursor !== null && (!Array.isArray(cursor) || cursor.length !== 2 ||
+        typeof cursor[0] !== 'string' || cursor[0].length > 30 || !Number.isFinite(Date.parse(cursor[0])) || !uuid(cursor[1])))
+      throw new Error('Página de arquivos inválida.');
+    const image = "(a.mime LIKE 'image/%' OR lower(a.name) GLOB '*.png' OR lower(a.name) GLOB '*.jpg' OR lower(a.name) GLOB '*.jpeg' OR lower(a.name) GLOB '*.webp' OR lower(a.name) GLOB '*.gif' OR lower(a.name) GLOB '*.svg')";
+    const filter = kind === 'all' ? '' : kind === 'images' ? `AND ${image}` : `AND NOT ${image}`;
+    const rows = this.db.all(`SELECT a.id,a.name,a.mime,a.size,a.created_at AS createdAt,json_extract(b.body,'$.name') AS botName
+      FROM attachments a JOIN bots b ON b.id=a.bot_id
+      WHERE json_extract(b.body,'$.deletedAt') IS NULL ${filter} ${cursor ? 'AND (a.created_at, a.id) < (?, ?)' : ''}
+      ORDER BY a.created_at DESC, a.id DESC LIMIT ?`, ...(cursor || []), limit + 1);
+    const files = rows.slice(0, limit).map(row => ({ ...row, available: this.has(row.id) }));
+    const last = files.at(-1);
+    return { files, nextCursor: rows.length > limit ? [last.createdAt, last.id] : null };
+  }
   meta(botId, id) {
     if (!uuid(id)) throw new Error('Informe o id de um arquivo deste bot (veja em files_list).');
     const row = this.db.get('SELECT * FROM attachments WHERE id=? AND bot_id=?', id, botId) || this.shared(botId, id);

@@ -129,7 +129,10 @@ export function withDays(rows, now = Date.now()) {
     const row = rows[index]; out.push(row);
     if (onlyToday) continue;
     const date = new Date(row.createdAt); if (Number.isNaN(date.getTime())) continue;
-    const older = rows.slice(index + 1).find(item => !Number.isNaN(new Date(item.createdAt).getTime()));
+    let older = null;
+    for (let next = index + 1; next < rows.length; next++) {
+      if (!Number.isNaN(new Date(rows[next].createdAt).getTime())) { older = rows[next]; break; }
+    }
     if (!older || dayKey(new Date(older.createdAt)) !== dayKey(date)) out.push({ id: `day:${dayKey(date)}`, role: 'day', text: dayLabel(row.createdAt, now), createdAt: row.createdAt });
   }
   return out;

@@ -193,7 +193,7 @@ function AppMain() {
   useLayoutEffect(() => {
     if (!data?.reset || data.reset === lastReset.current) return;
     lastReset.current = data.reset;
-    desktopDrafts.current.clear(); visitStarted.current = false;
+    desktopDrafts.current.clear();
     staged.current.clear();
     resetBotCache(data.reset, backendRef.current || 'embedded').catch(error => setLoadError(nativeMessage(error)));
     setDraft(''); setConversationDrafts({}); setIncoming(null); setShare(null);

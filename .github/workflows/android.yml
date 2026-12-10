@@ -90,7 +90,9 @@ jobs:
           fi
           abis=$(unzip -Z1 "$apk" 'lib/*' | cut -d/ -f2 | sort -u | tr '\n' ' ')
           [ "$abis" = "arm64-v8a " ] || { echo "ABIs no APK: $abis" >&2; exit 1; }
-          cert=$("$tools/apksigner" verify --print-certs "$apk" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')
+          # apksigner names the signer differently by version ("Signer #1", "Signer (minSdkVersion=…)"): every signer must be the same key.
+          signers=$("$tools/apksigner" verify --print-certs "$apk"); echo "$signers"
+          cert=$(echo "$signers" | sed -n 's/.*certificate SHA-256 digest: //p' | sort -u)
           [ "$cert" = "$CERT_SHA256" ] || { echo "Certificado do APK: $cert" >&2; exit 1; }
           [ "$(unzip -p "$apk" assets/mybots-runtime.tgz.sha256 | tr -d '[:space:]')" = "$WANTED" ] || { echo "Linux embutido diferente no APK." >&2; exit 1; }
           mkdir -p out && cp "$apk" "out/mybots-v$code.apk"

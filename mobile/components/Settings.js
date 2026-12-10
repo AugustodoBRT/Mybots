@@ -1,11 +1,11 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { PhoneSetup } from './PhoneSetup';
-import { Modal, View, ScrollView, Text, Pressable, TextInput, useWindowDimensions } from 'react-native';
+import { Modal, View, Text, Pressable, ScrollView, Switch, TextInput, useWindowDimensions } from 'react-native';
 import { styles } from '../styles';
 import { C, Icon, F, themed } from '../theme';
 import { embeddedEnabled, embeddedSupported, nativeAvailable, passwordsList } from '../native';
 import { desktop, desktopBus } from '../desktop';
-import { IconButton, Avatar, PrimaryButton, PersonName, ThemeChoice, ComputerPanel, DesktopPair, WidgetRow, PhoneAccess, ScreenOff, UpdateCard, offline } from './shared';
+import { Avatar, PersonName, ComputerPanel, DesktopPair, WidgetRow, PhoneAccess, ScreenOff, UpdateCard } from './shared';
 import { GoogleAccounts } from './GoogleAccounts';
 import { AiAccounts } from './AiAccounts';
 import { EmbeddedConnect } from './EmbeddedConnect';
@@ -13,6 +13,8 @@ import { AiRuntimes } from './AiRuntimes';
 import { RemotePanel } from './Setup';
 import { DesktopUpdate } from './DesktopUpdate';
 import { PcUpdate } from './PcUpdate';
+import { HistoryImport } from './HistoryImport';
+import { Card, Group, Heading, Note, Page, Pill, RoundButton, TopBar } from './kit';
 import { ReportForm } from './Report';
 import { PasswordsScreen } from './Passwords';
 import { matchCategories } from '../settings-search.js';
@@ -39,7 +41,7 @@ function ControlsPage({ call, reload, bots, budgets, usage }) {
   useEffect(() => { setLimits(Object.fromEntries(bots.map(bot => [bot.id, budgets[bot.id] ? String(budgets[bot.id]) : '']))); }, [bots.length, JSON.stringify(budgets)]);
   const saveLimit = async id => {
     const text = (limits[id] || '').replace(',', '.').trim(), value = text ? Number(text) : null;
-    if (text && !(value > 0)) { setNote('Use um valor em dólares, por exemplo 5 ou 12.50.'); return; }
+    if (text && !(value > 0)) { setNote('Use um valor em dólares, por exemplo 5 ou 12,50.'); return; }
     if ((budgets[id] || null) === value) return;
     try { await call('budget.set', { botId: id, usd: value }); await reload(); setNote(''); } catch (error) { setNote(error.message); }
   };
@@ -47,12 +49,12 @@ function ControlsPage({ call, reload, bots, budgets, usage }) {
     <Text style={styles.optionLabel}>Tabelas compartilhadas</Text>
     <Text style={styles.optionDetail}>Os bots criam tabelas para guardar dados que mais de um usa (candidaturas, atividades, gastos). Por padrão todos leem e escrevem; aqui você escolhe por bot.</Text>
     {tables === null ? <Text style={s.empty}>Carregando…</Text> : !tables.length ? <Text style={s.empty}>Nenhuma tabela ainda.</Text> : tables.map(table => <View key={table.name} style={styles.modeOption}>
-      <Pressable accessibilityRole="button" onPress={() => setOpen(open === table.name ? null : table.name)} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+      <Pressable accessibilityRole="button" accessibilityLabel={table.name} onPress={() => setOpen(open === table.name ? null : table.name)} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
         <Icon name="list" size={17} color={C.accent} /><View style={{ flex: 1 }}><Text style={styles.optionLabel}>{table.name}</Text>
           <Text style={styles.optionDetail}>{table.rows} {table.rows === 1 ? 'linha' : 'linhas'} · {table.columns.slice(0, 5).join(', ')}{table.access.read === null && table.access.write === null ? ' · todos os bots' : ' · acesso escolhido'}</Text></View>
         <Icon name={open === table.name ? 'down' : 'right'} size={15} color={C.muted} /></Pressable>
       {open === table.name ? bots.map(bot => <View key={bot.id} style={{ marginTop: 10 }}><Text style={[styles.optionDetail, { color: C.text }]}>{bot.name}</Text>
-        <View style={{ flexDirection: 'row', gap: 6, marginTop: 4, flexWrap: 'wrap' }}>{MODES.map(([mode, label]) => { const on = modeOf(table.access, bot.id) === mode; return <Pressable key={mode} accessibilityRole="button" accessibilityState={{ selected: on }} onPress={() => setMode(table, bot.id, mode)}
+        <View style={{ flexDirection: 'row', gap: 6, marginTop: 4, flexWrap: 'wrap' }}>{MODES.map(([mode, label]) => { const on = modeOf(table.access, bot.id) === mode; return <Pressable key={mode} accessibilityRole="button" accessibilityLabel={label + " para " + bot.name} accessibilityState={{ selected: on }} onPress={() => setMode(table, bot.id, mode)}
           style={{ paddingVertical: 6, paddingHorizontal: 10, borderRadius: 12, borderWidth: 1, borderColor: on ? C.accent : C.line2, backgroundColor: on ? C.accent + '22' : 'transparent' }}><Text style={{ color: on ? C.accent : C.muted, fontFamily: F.m, fontSize: 13 }}>{label}</Text></Pressable>; })}</View></View>) : null}
     </View>)}
     <Text style={[styles.optionLabel, { marginTop: 18 }]}>Limite de gasto por mês</Text>
@@ -74,165 +76,295 @@ function aiSummary(aiAccounts) {
 }
 
 const s = themed(() => ({
-  header: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 14 },
-  title: { flex: 1, color: C.text, fontFamily: desktop ? F.x : F.b, fontSize: desktop ? 26 : 22, letterSpacing: desktop ? -0.8 : -0.4 },
-  search: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: desktop ? 12 : 14, minHeight: desktop ? 38 : 48, borderRadius: desktop ? 11 : 22, backgroundColor: desktop ? C.surface2 : C.surface, borderWidth: desktop ? 1 : 0, borderColor: C.line, marginBottom: desktop ? 6 : 12 },
-  searchInput: { flex: 1, color: C.text, fontFamily: F.m, fontSize: desktop ? 13.5 : 15, paddingVertical: desktop ? 6 : 10 },
-  row: desktop ? { flexDirection: 'row', alignItems: 'center', gap: 16, paddingVertical: 16, borderBottomWidth: 1, borderBottomColor: C.line }
-    : { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 11, borderTopWidth: 1, borderTopColor: C.line },
-  // The phone's list of categories: one card, each icon in a square (redesign).
-  group: { backgroundColor: C.surface, borderRadius: 22, paddingHorizontal: 16 },
-  square: { width: 40, height: 40, borderRadius: 13, alignItems: 'center', justifyContent: 'center', backgroundColor: C.surface2 },
-  rowTitle: { color: C.text, fontFamily: desktop ? F.b : F.s, fontSize: desktop ? 16.5 : 15 },
-  rowSummary: { color: C.muted, fontFamily: F.m, fontSize: desktop ? 14 : 13, marginTop: desktop ? 2 : 1 },
-  empty: { color: C.muted, fontFamily: F.m, fontSize: 14.5, lineHeight: 21, paddingVertical: 18 },
-  botRow: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: C.line }
+  screen: { flex: 1, backgroundColor: C.bg },
+  search: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, minHeight: 48, borderRadius: 24, backgroundColor: C.surface, marginBottom: 12 },
+  searchInput: { flex: 1, minWidth: 0, color: C.text, fontFamily: F.m, fontSize: 15, paddingVertical: 8 },
+  input: { color: C.text, backgroundColor: C.surface2, borderRadius: 13, paddingHorizontal: 12, minHeight: 42, fontFamily: F.m, fontSize: 15 },
+  stack: { gap: 8, paddingBottom: 12 },
+  padded: { paddingVertical: 12 },
+  note: { textAlign: 'left', paddingHorizontal: 0 },
+  title: { fontFamily: F.s, color: C.text, fontSize: 15 },
+  choices: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  empty: { color: C.muted, fontFamily: F.m, fontSize: 14, paddingVertical: 12 },
+  message: { borderRadius: 18, padding: 14, maxWidth: '85%' }
 }));
 
-/**
- * Ajustes by category: a list with search; a category opens its own page (and Senhas has a page of its own, a long list).
- * `a` carries what App knows (data, handlers); each category only arranges the existing panels.
- */
+const hours = [
+  { key: 'morning', toggle: 'morningOn', title: 'Resumo da manhã', sub: 'Prazos, decisões e compromissos do dia' },
+  { key: 'diary', toggle: 'diaryOn', title: 'Diário noturno', sub: 'Um registro em Biblioteca depois de um dia de conversa' },
+  { key: 'rounds', toggle: 'roundsOn', title: 'Rondas', sub: 'Até seis horários, separados por vírgula' },
+  { key: 'quiet', toggle: 'quietOn', title: 'Horário de silêncio', sub: 'Início e fim, separados por vírgula' }
+];
+const watchModes = { now: 'Avisa na hora', round: 'Na próxima ronda', ignore: 'Silenciado' };
+
+function InitiativePage({ value, call, reload, onOpenLibrary }) {
+  const [editing, setEditing] = useState(null), [text, setText] = useState(''), [error, setError] = useState(''), [busy, setBusy] = useState(false);
+  if (!value) return <Note>Conecte o MyBots para acessar os horários do Chefe.</Note>;
+  const update = async patch => {
+    setBusy(true); setError('');
+    try { await call('initiative.set', patch); await reload(); setEditing(null); }
+    catch (failure) { setError(failure.message); }
+    finally { setBusy(false); }
+  };
+  const active = hours.find(item => item.key === editing);
+  const save = () => {
+    const next = text.trim();
+    update({ [editing]: ['rounds', 'quiet'].includes(editing) ? next.split(',').map(part => part.trim()) : next });
+  };
+  const row = ({ key, toggle, title, sub }) => {
+    const time = Array.isArray(value[key]) ? value[key].join(', ') : value[key];
+    return { key, title, sub: [time, sub].filter(Boolean).join(' · '),
+      end: <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+        <RoundButton icon="edit" label={`Editar horário: ${title}`} onPress={() => { if (!busy) { setEditing(key); setText(time || ''); setError(''); } }} />
+        <Switch accessibilityRole="switch" accessibilityLabel={title} value={Boolean(value[toggle])} disabled={busy}
+          trackColor={{ false: C.line2, true: C.accent }} onValueChange={on => update({ [toggle]: on })} />
+      </View> };
+  };
+  return <>
+    <Heading>Quando ele toma a iniciativa</Heading>
+    <Group rows={hours.slice(0, 3).map(row)} />
+    <Heading>Quando você prefere silêncio</Heading>
+    <Group rows={[row(hours[3])]} />
+    {active ? <><Heading>Horário de {active.title.toLowerCase()}</Heading><Card style={[s.padded, s.stack]}>
+      <TextInput accessibilityLabel={`Editar horário de ${active.title.toLowerCase()}`} style={s.input} placeholder="HH:MM" placeholderTextColor={C.muted}
+        value={text} onChangeText={setText} editable={!busy} maxLength={46} autoCorrect={false} />
+      <Pill title="Salvar horário" onPress={save} disabled={busy || !text.trim()} />
+      <Pill title="Cancelar" ghost disabled={busy} onPress={() => setEditing(null)} />
+    </Card></> : null}
+    {error ? <Note style={{ color: C.red }}>{error}</Note> : null}
+    <Heading>Assuntos que ele acompanha</Heading>
+    {value.watch?.length ? <Group rows={value.watch.map(item => ({ key: item.id, title: item.what, sub: watchModes[item.mode], icon: item.mode === 'ignore' ? 'moon' : 'bell' }))} /> :
+      <Note style={s.note}>Nenhum assunto acompanhado por enquanto.</Note>}
+    <Pill title="Gerenciar assuntos na Biblioteca" ghost disabled={!onOpenLibrary} onPress={onOpenLibrary} style={{ marginTop: 10 }} />
+  </>;
+}
+
+function AppearancePage({ value, onSave }) {
+  const [busy, setBusy] = useState(false), [error, setError] = useState('');
+  const save = async theme => {
+    if (busy || theme === value) return;
+    setBusy(true); setError('');
+    try { await onSave(theme); } catch (failure) { setError(failure.message); }
+    finally { setBusy(false); }
+  };
+  return <>
+    <Heading>Tema</Heading>
+    <View style={s.choices}>{[['light', 'Claro', 'sun'], ['dark', 'Escuro', 'moon'], ['system', 'Do sistema', 'settings']].map(([id, title, icon]) =>
+      <Pill key={id} title={title} icon={id === value ? 'check' : icon} ghost={id !== value} disabled={busy} onPress={() => save(id)} />)}</View>
+    {error ? <Note style={{ color: C.red }}>{error}</Note> : null}
+    <Heading>Conversa</Heading>
+    <Card style={[s.padded, s.stack]}>
+      <View style={[s.message, { backgroundColor: C.surface2 }]}><Text style={s.title}>Posso organizar seus prazos.</Text></View>
+      <View style={[s.message, { alignSelf: 'flex-end', backgroundColor: C.bubble || C.surface2 }]}><Text style={s.title}>Comece pelos desta semana.</Text></View>
+    </Card>
+  </>;
+}
+
 export function SettingsSheet({ visible, inline, onClose, a }) {
-  const { data, mode } = a; const phone = mode === 'phone';
-  const [page, setPage] = useState(null); const [query, setQuery] = useState(''); const [passwords, setPasswords] = useState(null);
-  useEffect(() => { if (!visible) { setPage(null); setQuery(''); } }, [visible]);
-  useEffect(() => { if (visible && (nativeAvailable || desktop)) passwordsList().then(setPasswords).catch(() => setPasswords(null)); }, [visible, page]);
-  const remote = a.backend === 'pc';   // the phone uses the computer's MyBots as its backend
+  const { data, mode } = a;
+  const phone = mode === 'phone', remote = a.backend === 'pc', shownSheet = Boolean(visible || inline);
+  const { width } = useWindowDimensions();
+  const wide = Boolean(inline && width >= 850);
+  const [page, setPage] = useState(null), [query, setQuery] = useState(''), [passwords, setPasswords] = useState(null), [importing, setImporting] = useState(false);
+  useEffect(() => {
+    if (!shownSheet) { setPage(null); setQuery(''); setImporting(false); }
+  }, [shownSheet]);
+  useEffect(() => {
+    if (!shownSheet || !(nativeAvailable || desktop)) return;
+    let live = true;
+    passwordsList().then(value => { if (live) setPasswords(value); }).catch(() => { if (live) setPasswords(null); });
+    return () => { live = false; };
+  }, [shownSheet]);
   const bots = (data?.bots || []).filter(bot => !bot.deletedAt);
-  const computers = data?.nodes?.filter(node => node.online)?.length || 0;
-  const categories = useMemo(() => [
-    { key: 'account', icon: 'user', title: 'Conta e IA', summary: data?.person?.name ? `${data.person.name} · aparência e contas Google` : 'Seu nome, aparência e contas Google', keywords: ['nome', 'tema', 'escuro', 'claro', 'sistema', 'gmail', 'e-mail', 'google', 'contas', 'login'] },
-    ...(phone ? [{ key: 'ai', icon: 'user', title: 'IAs e contas', summary: aiSummary(data?.aiAccounts), keywords: ['atualizar', 'atualização', 'versão', 'instaladas', 'claude', 'codex', 'antigravity', 'opencode', 'login', 'conta', 'contas', 'assinatura', 'duas contas', 'várias contas', 'trocar'] }] : []),
-    { key: 'bots', icon: 'bots', title: 'Bots', summary: bots.length ? `${bots.length} ${bots.length > 1 ? 'bots' : 'bot'}: perfil, acesso e rotinas` : 'Nenhum bot ainda', keywords: ['perfil', 'acesso', 'rotinas', 'novo', 'criar', '3d', 'aparência', 'rosto', ...bots.map(bot => bot.name)] },
-    { key: 'controls', icon: 'list', title: 'Tabelas e limites', summary: 'Quem lê e escreve cada tabela compartilhada, e o limite de gasto de cada bot', keywords: ['tabela', 'tabelas', 'dados', 'permissão', 'limite', 'gasto', 'custo', 'orçamento', 'dinheiro'] },
-    { key: 'phone', icon: 'phone', title: 'Celular', summary: desktop ? 'Pareamento com o celular' : remote ? 'Avisos dos bots' : 'Tela apagada, widget e notificações', keywords: ['widget', 'notificações', 'tela apagada', 'bateria', 'pareamento', 'qr', 'tutorial', 'passo a passo', 'só no celular', 'configurar'] },
-    ...(phone && !desktop ? [{ key: 'computer', icon: 'laptop', title: 'Computador', summary: remote ? (data?.supervisorConnected === false ? 'Desligado ou fora de alcance' : 'Conectado') : computers ? 'Conectado' : data?.computer ? 'Pareado, desligado agora' : 'Nenhum computador pareado', keywords: ['pc', 'pareamento', 'qr'] }] : []),
-    // Asks the supervisor where it really runs: the switch alone can be on while the app is still connecting.
-    ...(!desktop && embeddedSupported() && data?.device !== 'Neste celular' ? [{ key: 'embedded', icon: 'phone', title: 'Usar só neste celular', summary: 'Tudo dentro do app, sem depender do computador', keywords: ['sozinho', 'sem computador', 'celular', 'offline'] }] : []),
-    ...(nativeAvailable || desktop ? [{ key: 'secrets', icon: 'key', title: desktop ? 'Senhas' : 'Senhas e carteira', summary: passwords ? passwordSummary(passwords, bots) : desktop ? 'Senhas de sites, as mesmas do celular' : 'Senhas de sites e cartões', keywords: ['cartão', 'cartões', 'pagamento', 'compras', 'limites', 'cofre', 'login', 'importar'] }] : []),
-    ...(!desktop && !remote ? [{ key: 'backup', icon: 'download', title: 'Backup e diagnóstico', summary: 'Cópias do estado e informações do aparelho', keywords: ['restaurar', 'salvar', 'diagnóstico', 'copiar'] }] : []),
-    { key: 'report', icon: 'alert', title: 'Reportar', summary: 'Conte um problema ou peça uma melhoria', keywords: ['problema', 'bug', 'erro', 'defeito', 'sugestão', 'melhoria', 'ideia', 'pedido', 'feedback', 'relato', 'foto', 'print'] },
-    { key: 'about', icon: 'info', title: 'Sobre', summary: `MyBots ${a.update?.info?.currentName || ''}${a.update?.info?.available ? ' · atualização disponível' : ''}`.trim(), keywords: ['versão', 'atualização', 'atualizar', 'novidades', 'privacidade'] }
-  ], [data, phone, remote, passwords, a.update?.info?.available, a.update?.info?.currentName, data?.aiAccounts]);
+  const chief = bots.find(bot => bot.isChief);
+  const computers = (data?.nodes || []).some(node => node.online);
+  const backupAvailable = !desktop && !remote;
+  const categories = [
+    { key: 'initiative', icon: 'bell', title: 'Iniciativa e avisos', summary: 'Resumos, rondas e horário de silêncio', keywords: ['notificações', 'diário', 'vigiar'] },
+    { key: 'general', icon: 'user', title: 'Geral', summary: 'Seu nome e os perfis dos bots', keywords: ['equipe', 'novo bot', ...bots.map(bot => bot.name)] },
+    ...(phone ? [{ key: 'ai', icon: 'spark', title: 'IAs e contas', summary: aiSummary(data?.aiAccounts), keywords: ['claude', 'codex', 'antigravity', 'opencode', 'assinatura', 'login', 'instaladas', 'atualizar'] }] : []),
+    { key: 'connectors', icon: 'apps', title: 'Conectores', summary: 'Serviços e contas que os bots podem usar', keywords: ['gmail', 'agenda google', 'drive', 'e-mail', 'login'] },
+    { key: 'browser', icon: 'globe', title: 'Navegador', summary: 'Contas Google e acesso aos sites', keywords: ['chrome', 'gmail', 'google', 'senha', 'downloads'] },
+    { key: 'devices', icon: 'laptop', title: 'Dispositivos', summary: 'Celular, computador e pareamento', keywords: ['sincronizar', 'qr', 'widget', 'bateria', 'tela apagada', 'usar só neste celular', 'parear'] },
+    { key: 'permissions', icon: 'shield', title: 'Permissões', summary: 'Acesso dos bots, tabelas e limites', keywords: ['github', 'tela', 'comandos', 'orçamento', 'gastos'] },
+    ...(nativeAvailable || desktop ? [{ key: 'secrets', icon: 'key', title: nativeAvailable && !desktop ? 'Senhas e carteira' : 'Senhas', summary: passwords ? passwordSummary(passwords, bots) : 'Senhas de sites e acesso por bot', keywords: ['cartões', 'compras', 'pagamento', 'importar', 'cofre'] }] : []),
+    { key: 'appearance', icon: 'sun', title: 'Aparência', summary: 'Tema claro, escuro ou do sistema', keywords: ['visual', 'cores'] },
+    { key: 'backup', icon: 'download', title: 'Dados e backup', summary: 'Cópias dos dados e importação de memória', keywords: ['restaurar', 'salvar', 'diagnóstico', 'copiar', 'conversas'] },
+    { key: 'about', icon: 'info', title: 'Novidades', summary: a.update?.info?.currentName ? `MyBots ${a.update.info.currentName}` : 'Versão, atualizações e privacidade', keywords: ['versão', 'atualização', 'privacidade'] },
+    { key: 'report', icon: 'alert', title: 'Ajuda e relatar problema', summary: 'Guia de uso, diagnóstico e sugestões', keywords: ['erro', 'defeito', 'diagnóstico', 'melhoria', 'passo a passo'] }
+  ];
   const shown = matchCategories(query, categories);
-  const current = categories.find(item => item.key === page);
+  const active = page || (wide ? 'general' : null);
+  const subpages = { passwords: ['Senhas guardadas', 'secrets'], setup: ['Tudo só no celular', 'devices'], controls: ['Tabelas e limites', 'permissions'] };
+  const title = subpages[active]?.[0] || categories.find(item => item.key === active)?.title || 'Ajustes';
+  const back = () => page ? setPage(subpages[page]?.[1] || null) : onClose();
+  const openProfile = (bot, tab) => { onClose(); a.openProfile(bot, tab); };
+  const savePerson = async patch => { await a.call('person.update', patch); await a.reload(); };
+  const onGuide = () => { onClose(); desktopBus.emit('open-guide'); };
+  const group = rows => <Group rows={rows} />;
+  const profiles = (tab, sub) => bots.map(bot => ({
+    key: bot.id, title: bot.name, sub: sub(bot),
+    picture: <Avatar bot={bot} size={40} animated={false} />, onPress: () => openProfile(bot, tab),
+    label: tab === 'tools' ? `Acesso de ${bot.name}` : `Perfil de ${bot.name}`
+  }));
   const body = key => {
-    if (key === 'account') return <>
-      {phone ? <PersonName name={data?.person?.name} onSave={async name => { await a.call('person.update', { name }); await a.reload(); }} /> : null}
-      {phone ? <ThemeChoice value={data?.person?.theme || 'dark'} onSave={async theme => { await a.call('person.update', { theme }); await a.reload(); }} /> : null}
+    if (key === 'general') return <>
+      <Heading>Seu nome</Heading>
+      <PersonName name={data?.person?.name} onSave={name => savePerson({ name })} />
+      <Heading>Seus bots</Heading>
+      {bots.length ? group(profiles(null, bot => bot.isChief ? 'Chefe da equipe' : 'Perfil e rotinas')) : <Note style={s.note}>Crie um bot para começar.</Note>}
+      <Pill title="Novo bot" icon="plus" disabled={!data?.models?.length} onPress={() => { onClose(); a.onCreate(); }} style={{ marginTop: 10 }} />
+    </>;
+    if (key === 'initiative') return <InitiativePage value={data?.initiative} call={a.call} reload={a.reload}
+      onOpenLibrary={a.openWatches ? () => { onClose(); a.openWatches(); } : null} />;
+    if (key === 'ai') return <>
+      {!remote && embeddedEnabled() ? <EmbeddedConnect connections={data?.connections} reload={a.reload} /> : null}
+      <AiAccounts aiAccounts={data?.aiAccounts} call={a.call} reload={a.reload} /><AiRuntimes call={a.call} />
+    </>;
+    if (key === 'connectors') return <>
+      <Heading>Serviços pelo navegador</Heading>
+      {group([
+        { icon: 'mail', title: 'Gmail', sub: 'Ler e organizar mensagens', onPress: () => setPage('browser') },
+        { icon: 'calendar', title: 'Agenda Google', sub: 'Consultar compromissos', onPress: () => setPage('browser') },
+        { icon: 'folder', title: 'Google Drive', sub: 'Acessar arquivos da sua conta', onPress: () => setPage('browser') }
+      ])}
+      {data?.email?.configured || data?.apps?.some(app => app.status === 'connected') ? <>
+        <Heading>Conectados neste aparelho</Heading>
+        {group([
+          data.email?.configured && { icon: 'mail', title: data.email.address, sub: data.email.message },
+          ...(data.apps || []).filter(app => app.status === 'connected').map(app => ({ key: app.id, icon: 'apps', title: app.name, sub: 'Conectado' }))
+        ])}
+      </> : null}
+      <Note style={s.note}>Entre pelo navegador da conta para que os bots possam usar os serviços autorizados.</Note>
+    </>;
+    if (key === 'browser') return <>
       <GoogleAccounts accounts={data?.googleAccounts || []} bots={bots} busy={a.busy}
         onAdd={async account => { await a.call('google.accounts.add', { account }); await a.reload(); }}
         onLogin={async (botId, account) => { onClose(); await a.googleLogin(botId, account); }} />
+      <Heading>Navegador de cada bot</Heading>
+      {group(profiles('tools', bot => bot.googleAccount || 'Usa o navegador padrão'))}
     </>;
-    if (key === 'ai') return <>{!remote && embeddedEnabled() ? <EmbeddedConnect connections={data?.connections} reload={a.reload} /> : null}<AiAccounts aiAccounts={data?.aiAccounts} call={a.call} reload={a.reload} /><AiRuntimes call={a.call} /></>;
-    if (key === 'bots') return <>
-      {bots.map(bot => <Pressable key={bot.id} accessibilityRole="button" accessibilityLabel={`Perfil de ${bot.name}`} onPress={() => { onClose(); a.openProfile(bot); }} style={({ pressed }) => [s.botRow, pressed && { opacity: 0.7 }]}>
-        <Avatar bot={bot} size={44} animated={false} state={offline(data, bot.id) ? 'sleeping' : 'idle'} />
-        <View style={{ flex: 1 }}><Text style={s.rowTitle} numberOfLines={1}>{bot.name}</Text><Text style={s.rowSummary} numberOfLines={1}>{bot.phoneControl ? 'Acesso total · controla o celular' : 'Acesso total'}</Text></View>
-        <Icon name="right" size={16} color={C.faint} />
-      </Pressable>)}
-      <PrimaryButton icon="plus" tone="ghost" title="Novo bot" disabled={!data?.models?.length} onPress={() => { onClose(); a.onCreate(); }} style={{ marginTop: 14 }} />
+    if (key === 'devices') return <>
+      <Heading>Celular e computador</Heading>
+      {desktop ? <DesktopPair call={a.call} /> : remote ?
+        <RemotePanel link={a.pcLink} state={{ supervisorConnected: data?.supervisorConnected, via: a.pcVia }} busy={a.setupBusy} note={a.setupError} onScanned={a.pairPc} onForget={a.forgetPc} /> :
+        phone ? <ComputerPanel computer={data?.computer} nodes={data?.nodes} sync={data?.sync}
+          onPair={async link => { const result = await a.call('computer.pair', { link }); await a.reload(); return result; }}
+          onForget={async () => { await a.call('computer.forget', {}); await a.reload(); }}
+          onRetry={async () => { await a.call('computer.retry', {}); await a.reload(); }} /> : null}
+      {!desktop && computers ? <PcUpdate call={a.call} /> : null}
+      {desktop ? null : <>
+        <Heading>Neste celular</Heading>
+        {group([
+          nativeAvailable && { icon: 'phone', title: 'Tudo só no celular', sub: 'Passo a passo da instalação e das permissões', onPress: () => setPage('setup') },
+          !remote && a.pcLink && { icon: 'laptop', title: 'Voltar a usar só o computador', onPress: a.useComputerOnly }
+        ])}
+        {embeddedSupported() && data?.device !== 'Neste celular' ?
+          <Pill title={a.setupBusy ? 'Preparando…' : 'Usar neste celular'} icon="phone" onPress={a.enableEmbedded} disabled={a.setupBusy} style={{ marginTop: 10 }} /> : null}
+        {a.setupError ? <Note style={{ color: C.red }}>{a.setupError}</Note> : null}
+        {remote || !nativeAvailable ? null : <><ScreenOff heartbeat={data?.heartbeat} nextRoutineAt={data?.nextRoutineAt} /><WidgetRow /></>}
+        {remote ? <Note style={s.note}>Com o app aberto, os avisos dos bots aparecem no celular.</Note> : null}
+      </>}
     </>;
-    if (key === 'phone' && desktop) return <><DesktopPair call={a.call} />
-      <View style={styles.modeOption}><Text style={styles.optionLabel}>MyBots no computador</Text><Text style={styles.optionDetail}>{data?.source === 'local' ? 'Esta janela usa o MyBots deste computador, que se sincroniza com o celular pareado. Backup e senhas de sites ficam nos Ajustes do app do celular.' : 'Esta janela usa os dados do celular pareado. Backup e senhas de sites ficam nos Ajustes do app do celular.'}</Text></View></>;
-    if (key === 'phone') return <>
-      {nativeAvailable ? <Pressable accessibilityRole="button" onPress={() => setPage('setup')} style={[styles.modeOption, styles.rowOption]}>
-        <View style={styles.rowIcon}><Icon name="spark" size={19} color={C.accent} /></View>
-        <View style={{ flex: 1 }}><Text style={styles.optionLabel}>Passo a passo: tudo só no celular</Text><Text style={styles.optionDetail}>Baixar a IA, conectar e liberar o que precisa, conferindo o que já está pronto.</Text></View>
-        <Icon name="right" size={16} color={C.faint} /></Pressable> : null}
-      {remote ? <View style={styles.modeOption}><Text style={styles.optionLabel}>Avisos dos bots</Text><Text style={styles.optionDetail}>Com o app aberto, os avisos dos bots chegam como notificações do MyBots. Para receber com a tela apagada e controlar outros apps do celular, use Ajustes → Usar só neste celular.</Text></View>
-      : <>{phone ? <ScreenOff heartbeat={data?.heartbeat} nextRoutineAt={data?.nextRoutineAt} /> : null}{nativeAvailable ? <WidgetRow /> : null}<PhoneAccess stats={data?.notifications} lastPoll={data?.botNotices?.lastPoll} /></>}
+    if (key === 'setup') return <PhoneSetup data={data} remote={remote} busy={a.setupBusy} error={a.setupError}
+      onEmbedded={a.enableEmbedded} reload={a.reload} onCreate={() => { onClose(); a.onCreate(); }} />;
+    if (key === 'permissions') return <>
+      <Heading>Acesso por bot</Heading>
+      {bots.length ? group(profiles('tools', bot => bot.phoneControl ? 'Controla o celular · acesso da conta e do computador' : 'Acesso à conta e ao computador')) :
+        <Note style={s.note}>As permissões de cada bot aparecem aqui depois que você o criar.</Note>}
+      <Heading>Limites e tabelas</Heading>
+      {group([
+        { icon: 'list', title: 'Tabelas e limites', sub: 'Leitura, escrita e orçamento mensal por bot', onPress: () => setPage('controls') },
+        nativeAvailable && !desktop && { icon: 'wallet', title: 'Carteira', sub: 'Limites para compras e quais bots podem usar os cartões', onPress: () => { onClose(); a.openWallet(); } }
+      ])}
+      {!desktop && !remote && nativeAvailable ? <PhoneAccess stats={data?.notifications} lastPoll={data?.botNotices?.lastPoll} /> : null}
     </>;
-    if (key === 'setup') return <PhoneSetup data={data} remote={remote} busy={a.setupBusy} error={a.setupError} onEmbedded={a.enableEmbedded} reload={a.reload} onCreate={() => { onClose(); a.onCreate(); }} />;
-    if (key === 'computer' && remote) return <><RemotePanel link={a.pcLink} state={{ supervisorConnected: data?.supervisorConnected, via: a.pcVia }} busy={a.setupBusy} note={a.setupError} onScanned={a.pairPc} onForget={() => a.forgetPc()} />{computers ? <PcUpdate call={a.call} /> : null}</>;
     if (key === 'controls') return <ControlsPage call={a.call} reload={a.reload} bots={bots} budgets={data?.budgets || {}} usage={data?.usage} />;
-    if (key === 'embedded') return <>
-      <Text style={styles.optionDetail}>Os bots passam a rodar neste celular, dentro do app. Na primeira vez a preparação leva alguns minutos e depois você conecta uma IA em IAs e contas. O que já existe no computador fica lá e passa a sincronizar com o celular, e você pode voltar quando quiser.</Text>
-      <PrimaryButton icon="phone" title={a.setupBusy ? 'Preparando…' : 'Usar neste celular'} disabled={a.setupBusy} onPress={a.enableEmbedded} style={{ marginTop: 16 }} />
-      {a.setupError ? <Text style={[styles.optionDetail, { color: C.amber, marginTop: 10 }]}>{a.setupError}</Text> : null}
-    </>;
-    if (key === 'computer') return <>
-      <ComputerPanel computer={data?.computer} nodes={data?.nodes} sync={data?.sync}
-        onPair={async link => { const result = await a.call('computer.pair', { link }); await a.reload(); return result; }}
-        onForget={async () => { await a.call('computer.forget', {}); await a.reload(); }}
-        onRetry={async () => { await a.call('computer.retry', {}); await a.reload(); }} />
-      {computers ? <PcUpdate call={a.call} /> : null}
-      {a.pcLink ? <PrimaryButton icon="laptop" tone="ghost" title="Voltar a usar só o computador" onPress={a.useComputerOnly} style={{ marginTop: 12 }} /> : null}
-    </>;
     if (key === 'secrets') return <>
-      <Pressable accessibilityRole="button" onPress={() => setPage('passwords')} style={({ pressed }) => [s.row, pressed && { opacity: 0.7 }]}>
-        <Icon name="key" size={22} color={C.muted} /><View style={{ flex: 1 }}><Text style={s.rowTitle}>Senhas guardadas</Text><Text style={s.rowSummary}>{passwords ? passwordSummary(passwords, bots) : 'Abrir a lista'}</Text></View><Icon name="right" size={16} color={C.faint} /></Pressable>
-      {!desktop ? <Pressable accessibilityRole="button" onPress={() => { onClose(); a.openWallet(); }} style={({ pressed }) => [s.row, pressed && { opacity: 0.7 }]}>
-        <Icon name="wallet" size={22} color={C.muted} /><View style={{ flex: 1 }}><Text style={s.rowTitle}>Carteira</Text><Text style={s.rowSummary}>Cartões, quais bots podem usar cada um, regras de gasto e extrato.</Text></View><Icon name="right" size={16} color={C.faint} /></Pressable> : null}
+      <Note style={s.note}>O bot pode preencher uma senha no site autorizado. A IA não lê a senha.</Note>
+      {group([
+        { icon: 'key', title: 'Senhas guardadas', sub: passwords ? passwordSummary(passwords, bots) : 'Abrir a lista', onPress: () => setPage('passwords') },
+        !desktop && { icon: 'wallet', title: 'Carteira', sub: 'Cartões, limites e extrato', onPress: () => { onClose(); a.openWallet(); } }
+      ])}
     </>;
+    if (key === 'appearance') return <AppearancePage value={data?.person?.theme || 'dark'} onSave={theme => savePerson({ theme })} />;
     if (key === 'backup') return <>
-      <View style={styles.modeOption}><ScrollView nestedScrollEnabled style={{ maxHeight: 280 }}><Text selectable style={styles.optionDetail}>{a.text}</Text></ScrollView></View>
-      <PrimaryButton icon="download" tone="ghost" title="Salvar backup agora" disabled={a.busy} onPress={() => a.maintenance(async () => { const backup = await a.saveBackup(); a.setText(`Backup salvo em ${backup.path}`); })} />
-      <PrimaryButton icon="refresh" tone="ghost" title="Restaurar um backup" disabled={a.busy || Boolean(data?.active?.length)} onPress={() => a.maintenance(async () => {
-        const names = await a.call('backup.list'); a.setBackupNames(names.sort().reverse()); a.setText(names.length ? 'Escolha a cópia que deseja restaurar:' : 'Nenhum backup salvo ainda.');
-      })} />
-      {a.backupNames.map(name => <Pressable key={name} disabled={a.busy} onPress={() => a.restoreBackup(name)} style={styles.modeOption}><Text style={styles.optionLabel}>{name.slice(13, 15)}/{name.slice(11, 13)}/{name.slice(7, 11)} · {name.slice(16, 18)}:{name.slice(18, 20)}:{name.slice(20, 22)} UTC</Text><Text style={styles.optionDetail}>Restaurar esta cópia</Text></Pressable>)}
-      <PrimaryButton icon="info" tone="ghost" title="Ver diagnóstico do aparelho" disabled={a.busy} onPress={() => a.maintenance(() => showDiagnostics({ readDeviceInfo: a.readDeviceInfo, call: a.call, connected: Boolean(data?.supervisorConnected), publish: a.setText }))} />
-      <Pressable disabled={a.busy} onPress={() => a.copyText(a.text).catch(error => a.setText(error.message))} style={styles.closeSheet}><Icon name="copy" size={16} color={C.accent} /><Text style={styles.closeSheetText}>Copiar informações</Text></Pressable>
+      <Note style={s.note}>Suas conversas ficam nos seus aparelhos.</Note>
+      <Heading>Backup</Heading>
+      {backupAvailable ? <>
+        <Card style={[s.padded, s.stack]}>
+          <Pill title="Salvar um backup" icon="download" disabled={a.busy} onPress={() => a.maintenance(async () => {
+            const backup = await a.saveBackup(); a.setText(`Backup salvo em ${backup.path}`);
+          })} />
+          <Pill title="Restaurar um backup" icon="refresh" ghost disabled={a.busy || Boolean(data?.active?.length)} onPress={() => a.maintenance(async () => {
+            const names = await a.call('backup.list'); a.setBackupNames(names.sort().reverse());
+            a.setText(names.length ? 'Escolha a cópia que deseja restaurar.' : 'Nenhum backup salvo ainda.');
+          })} />
+        </Card>
+        {a.text ? <Note style={s.note}>{a.text}</Note> : null}
+        {group((a.backupNames || []).map(name => ({ key: name, icon: 'file', title: `${name.slice(13, 15)}/${name.slice(11, 13)}/${name.slice(7, 11)} · ${name.slice(16, 18)}:${name.slice(18, 20)}:${name.slice(20, 22)} UTC`, sub: 'Restaurar esta cópia', onPress: a.busy ? undefined : () => a.restoreBackup(name) })))}
+      </> : <Note style={s.note}>Use os Ajustes do app no celular para gerenciar backups.</Note>}
+      {phone ? <>
+        <Heading>Trazer de outro app</Heading>
+        {group([{ icon: 'memory', title: 'Importar memória', sub: chief ? 'Do que outras IAs já sabem de você' : 'Crie o Chefe para organizar a memória importada',
+          onPress: chief ? () => setImporting(true) : undefined }])}
+      </> : null}
     </>;
     if (key === 'report') return <>
-      <Text style={[styles.optionDetail, { marginBottom: 4 }]}>Conte um problema ou peça uma melhoria. Chega direto para quem faz o MyBots.</Text>
-      <ReportForm active={visible || inline} />
+      {group([{ icon: 'book', title: 'Como usar o MyBots', sub: 'Guia para começar', onPress: onGuide }])}
+      {backupAvailable ? <><Heading>Diagnóstico</Heading>
+        <Card style={[s.padded, s.stack]}>
+          <Pill title="Ver diagnóstico do aparelho" icon="info" ghost disabled={a.busy} onPress={() => a.maintenance(() =>
+            showDiagnostics({ readDeviceInfo: a.readDeviceInfo, call: a.call, connected: Boolean(data?.supervisorConnected), publish: a.setText }))} />
+          {a.text ? <><Text selectable style={styles.optionDetail}>{a.text}</Text>
+            <Pill title="Copiar informações" icon="copy" ghost onPress={() => a.copyText(a.text).catch(error => a.setText(error.message))} /></> : null}
+        </Card>
+      </> : null}
+      <Heading>Relatar um problema</Heading><ReportForm active={shownSheet} />
     </>;
     if (key === 'about') return <>
       {desktop ? <DesktopUpdate full /> : null}
-      <Pressable accessibilityRole="button" onPress={() => { onClose?.(); desktopBus.emit('open-guide'); }} style={[styles.modeOption, styles.rowOption]}><View style={styles.rowIcon}><Icon name="info" size={19} color={C.accent} /></View>
-        <View style={{ flex: 1 }}><Text style={styles.optionLabel}>Como usar o MyBots</Text><Text style={styles.optionDetail}>O passo a passo da primeira vez.</Text></View></Pressable>
-      {nativeAvailable ? (a.update?.info?.available ? <UpdateCard compact update={a.update} onInstall={a.installUpdate} />
-        : <View style={[styles.modeOption, styles.rowOption]}>
-          <View style={styles.rowIcon}><Icon name="check" size={19} color={C.good} /></View>
-          <View style={{ flex: 1 }}><Text style={styles.optionLabel}>MyBots {a.update?.info?.currentName || ''}</Text>
-            <Text style={[styles.optionDetail, a.update?.error && { color: C.amber }]}>{a.update?.checking ? 'Procurando…' : a.update?.error || (a.update?.info ? 'Você está na versão mais nova.' : 'O app procura versões novas sozinho ao abrir.')}</Text></View>
-          <Pressable accessibilityRole="button" disabled={a.update?.checking} onPress={() => a.checkUpdate(true)} style={styles.stopButton}><Icon name="refresh" size={13} color={C.accent} /><Text style={[styles.stopText, { color: C.accent }]}>Procurar</Text></Pressable>
-        </View>) : null}
-      <View style={styles.modeOption}><Text style={styles.optionLabel}>Privacidade</Text><Text style={styles.optionDetail}>{data?.sync ? 'Bots, conversas e arquivos ficam no celular e no computador, que se sincronizam entre si.' : phone && !remote ? 'Bots, conversas e arquivos ficam neste celular.' : 'Bots e conversas ficam no computador.'} Fora de casa os dois se falam por um relé que só encaminha dados cifrados de ponta a ponta: ele não lê nem guarda nada. Senhas, cartões e códigos nunca passam pela IA e não saem do aparelho onde foram salvos.</Text></View>
-      <View style={styles.modeOption}><Text style={styles.optionLabel}>Versão beta</Text><Text style={styles.optionDetail}>Você está usando o beta do MyBots: o computador funciona sozinho, celular e computador se conectam de qualquer rede e se sincronizam. Ainda em teste: a sincronização em redes que bloqueiam portas incomuns (faculdade, empresa), arquivos acima de 20 MB (ficam onde foram criados) e dois aparelhos editando a mesma coisa ao mesmo tempo (vale a versão mais recente e o aviso aparece em Atividade). Se algo não se comportar como o esperado, anote o horário e o que você fazia: isso ajuda a corrigir.</Text></View>
+      {nativeAvailable ? a.update?.info?.available ? <UpdateCard compact update={a.update} onInstall={a.installUpdate} /> :
+        <><Heading>Versão do aplicativo</Heading>
+          {group([{ icon: 'check', title: `MyBots ${a.update?.info?.currentName || ''}`.trim(), sub: a.update?.error ||
+            (a.update?.info ? 'Você está na versão mais nova.' : 'O app procura versões ao abrir.') }])}
+          <Pill title={a.update?.checking ? 'Procurando…' : 'Procurar atualização'} icon="refresh" ghost disabled={a.update?.checking}
+            onPress={() => a.checkUpdate(true)} style={{ marginTop: 10 }} />
+        </> : null}
+      <Heading>Privacidade</Heading>
+      <Card style={s.padded}><Note style={s.note}>Conversas, bots e arquivos ficam nos seus aparelhos. A conexão entre celular e computador usa criptografia de ponta a ponta.</Note></Card>
     </>;
     return null;
   };
-  const back = page === 'passwords' ? 'secrets' : page === 'setup' ? 'phone' : null;
-  const wide = inline || (Boolean(desktop) && useWindowDimensions().width >= 860);
-  // On the computer the categories stay on the left and the open one fills the right.
-  const active = wide && !page ? 'account' : page;
-  const activeCategory = categories.find(item => item.key === active);
-  const title = active === 'setup' ? 'Tudo só no celular' : active === 'passwords' ? 'Senhas guardadas' : activeCategory ? activeCategory.title : 'Ajustes';
-  const search = <View style={s.search}><Icon name="search" size={18} color={C.faint} />
-    <TextInput accessibilityLabel="Buscar nos ajustes" style={s.searchInput} value={query} onChangeText={setQuery} placeholder="Buscar nos ajustes" placeholderTextColor={C.faint} autoCorrect={false} /></View>;
-  const rows = shown.map((category, index) => <Pressable key={category.key} accessibilityRole="button" accessibilityLabel={`${category.title}. ${category.summary}`} accessibilityState={{ selected: wide && (active === category.key || (active === 'passwords' && category.key === 'secrets')) }} onPress={() => setPage(category.key)}
-    style={({ pressed, hovered }) => [s.row, !wide && index === 0 && { borderTopWidth: 0 }, wide && { paddingHorizontal: 12, borderRadius: 11, borderBottomWidth: 0, paddingVertical: 9, gap: 12, marginBottom: 2 }, hovered && { backgroundColor: C.surface }, wide && (active === category.key || (active === 'passwords' && category.key === 'secrets')) && { backgroundColor: C.surface2 }, pressed && { opacity: 0.7 }]}>
-    {wide ? <Icon name={category.icon} size={19} color={active === category.key || (active === 'passwords' && category.key === 'secrets') ? C.accent : C.muted} />
-      : <View style={s.square}><Icon name={category.icon} size={20} color={C.text} /></View>}
-    <View style={{ flex: 1 }}><Text style={[s.rowTitle, wide && { fontSize: 14, fontFamily: F.s }]}>{category.title}</Text><Text style={[s.rowSummary, wide && { fontSize: 12, marginTop: 1 }]} numberOfLines={wide ? 1 : 2}>{category.summary}</Text></View>
-    {wide ? null : <Icon name="right" size={17} color={C.muted} />}
-  </Pressable>);
-  const pane = active === 'passwords' ? <PasswordsScreen bots={bots} onChanged={setPasswords} />
-    : <ScrollView style={styles.sheetOptions} contentContainerStyle={{ paddingBottom: 24 }} keyboardShouldPersistTaps="handled">{body(active)}</ScrollView>;
-  const inner = <>
-      {wide ? <View style={{ flex: 1, flexDirection: 'row', gap: 28 }}>
-        <View style={{ width: 280 }}><Text style={[s.title, { flex: 0, marginBottom: 14 }]}>Ajustes</Text>{search}<View style={{ height: 6 }} /><ScrollView contentContainerStyle={{ paddingBottom: 24 }} keyboardShouldPersistTaps="handled">{rows}{!shown.length ? <Text style={s.empty}>Nada nos ajustes combina com essa busca.</Text> : null}</ScrollView></View>
-        <View style={{ flex: 1, minWidth: 0 }}>
-          <View style={s.header}>{active === 'passwords' ? <IconButton icon="back" label="Voltar a Senhas e carteira" onPress={() => setPage('secrets')} size={42} /> : null}<Text style={s.title} numberOfLines={1}>{title}</Text>{inline ? null : <IconButton icon="close" label="Fechar os ajustes" onPress={onClose} size={42} />}</View>
-          <View style={{ flex: 1, maxWidth: 920 }}>{pane}</View></View>
-      </View> : <>
-        <View style={s.header}>
-          {page ? <IconButton icon="back" label="Voltar aos ajustes" onPress={() => setPage(back)} size={42} /> : null}
-          <Text style={s.title} numberOfLines={1}>{title}</Text>
-          <IconButton icon="close" label="Fechar os ajustes" onPress={onClose} size={42} />
-        </View>
-        {page ? pane : <ScrollView style={styles.sheetOptions} contentContainerStyle={{ paddingBottom: 24 }} keyboardShouldPersistTaps="handled">{search}{shown.length ? <View style={s.group}>{rows}</View> : null}{!shown.length ? <Text style={s.empty}>Nada nos ajustes combina com essa busca.</Text> : null}</ScrollView>}
-      </>}
-  </>;
-  if (inline) return <View style={{ flex: 1, paddingHorizontal: 32, paddingTop: 26, paddingBottom: 12 }}>{inner}</View>;
-  return <Modal transparent visible={visible} animationType="slide" onRequestClose={() => (page && !wide ? setPage(back) : onClose())}>
-    <View style={styles.sheetBackdrop}><View style={[styles.sheet, styles.sheetTall, wide && { maxWidth: 1040, width: '100%', alignSelf: 'center' }]}>
-      <View style={styles.sheetHandle} />
-      {inner}
-    </View></View>
-  </Modal>;
+
+  const navigation = <Page tabs={false}>
+    <View style={s.search}>
+      <Icon name="search" size={18} color={C.muted} />
+      <TextInput accessibilityLabel="Buscar um ajuste" value={query} onChangeText={setQuery} placeholder="Buscar um ajuste"
+        placeholderTextColor={C.muted} autoCorrect={false} style={s.searchInput} />
+    </View>
+    {shown.length ? group(shown.map(item => ({
+      key: item.key, title: item.title, sub: item.summary, icon: item.icon, onPress: () => setPage(item.key),
+      tint: active === item.key ? C.accent : undefined
+    }))) : <Note>Nenhum ajuste encontrado.</Note>}
+  </Page>;
+  const pane = active === 'passwords' ? <View style={{ flex: 1, paddingHorizontal: 16 }}><PasswordsScreen bots={bots} onChanged={setPasswords} /></View> :
+    <Page key={active} tabs={false}>{body(active)}</Page>;
+  const header = <TopBar title={wide ? 'Ajustes' : title}
+    left={page && !wide ? <RoundButton icon="back" label="Voltar" onPress={back} /> : null}
+    right={inline && wide ? null : <RoundButton icon="close" label="Fechar os ajustes" onPress={onClose} />} />;
+  const inner = <View style={s.screen}>
+    {header}
+    {wide ? <View style={{ flex: 1, flexDirection: 'row' }}>
+      <View style={{ width: 300 }}>{navigation}</View>
+      <View style={{ flex: 1, minWidth: 0, maxWidth: 920 }}>
+        <TopBar title={title} left={subpages[active] ? <RoundButton icon="back" label="Voltar" onPress={back} /> : null} />
+        {pane}
+      </View>
+    </View> : active ? pane : navigation}
+    {importing ? <HistoryImport visible call={a.call} onClose={() => setImporting(false)}
+      onOpenChief={a.openChief ? () => { onClose(); a.openChief(); } : null} /> : null}
+  </View>;
+  if (inline) return inner;
+  return <Modal visible={Boolean(visible)} animationType="slide" onRequestClose={back}>{visible ? inner : null}</Modal>;
 }

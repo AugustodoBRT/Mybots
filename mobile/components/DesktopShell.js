@@ -263,7 +263,7 @@ export function DesktopShell({ team, onTeam, onCreateChief, data: fallback, erro
   const working = (data.active || []).filter(id => !offline(data, id));
   const openPage = key => onPage(key);
   const chief = bots.find(item => item.isChief) || null; const hasChief = Boolean(chief); chiefRef.current = hasChief;
-  const rail = [['spark', hasChief ? 'Início' : 'Conversas', hasChief || team ? onHome : () => onPage(null), !page && !team], ['bolt', 'Ideias', () => openPage('ideas'), page === 'ideas'], ['calendar', 'Metas', () => openPage('goals'), page === 'goals'], ['folder', 'Biblioteca', () => openPage('library'), page === 'library'], ['memory', 'Memória', () => openPage('memory'), page === 'memory'], ['canvas', 'Canvas', () => openPage('canvas'), page === 'canvas'], ['activity', 'Atividade', () => openPage('activity'), page === 'activity', waiting > 0 && page !== 'activity'], ['bolt', 'Rotinas', () => openPage('routines'), page === 'routines'], ['hand', 'Negociações', () => openPage('negotiations'), page === 'negotiations']];
+  const rail = [['spark', hasChief ? 'Início' : 'Conversas', hasChief || team ? onHome : () => onPage(null), !page && !team], ['bolt', 'Ideias', () => openPage('ideas'), page === 'ideas'], ['calendar', 'Metas', () => openPage('goals'), page === 'goals'], ['folder', 'Biblioteca', () => openPage('library'), (page === 'library' || page === 'library-watches')], ['memory', 'Memória', () => openPage('memory'), page === 'memory'], ['canvas', 'Canvas', () => openPage('canvas'), page === 'canvas'], ['activity', 'Atividade', () => openPage('activity'), page === 'activity', waiting > 0 && page !== 'activity'], ['bolt', 'Rotinas', () => openPage('routines'), page === 'routines'], ['hand', 'Negociações', () => openPage('negotiations'), page === 'negotiations']];
   // The icon bar names each place under its icon; a narrow window keeps only the icons.
   const narrow = width < 900;
   const railButton = (icon, label, shown, onPress, on, dot) => <Pressable key={label} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected: Boolean(on) }} onPress={onPress} style={({ hovered }) => [s.railItem, narrow && s.railItemNarrow, hovered && s.railHover, on && s.railOn]}>
@@ -272,7 +272,9 @@ export function DesktopShell({ team, onTeam, onCreateChief, data: fallback, erro
   const faceOf = tab => tab.kind === 'room' ? <Icon name="bots" size={16} color={C.muted} /> : <Avatar bot={bots.find(item => item.id === tab.id) || { name: '?' }} size={20} animated={false} />;
   return <View style={s.desk}>
     <View style={[s.rail, narrow && s.railNarrow]}>
-      {rail.map(([icon, label, onPress, on, dot]) => railButton(icon, label, label === 'Negociações' ? 'Negócios' : label, onPress, on, dot))}
+      <ScrollView style={{ width: '100%', flexGrow: 0, flexShrink: 1 }} contentContainerStyle={{ alignItems: 'center', gap: 3 }} showsVerticalScrollIndicator={false}>
+        {rail.map(([icon, label, onPress, on, dot]) => railButton(icon, label, label === 'Negociações' ? 'Negócios' : label, onPress, on, dot))}
+      </ScrollView>
       <View style={{ flex: 1 }} />
       {railButton('alert', 'Reportar um problema ou pedir uma melhoria', 'Reportar', () => setReport(true), report, false)}
       {railButton('info', 'Ajuda e atalhos', 'Ajuda', () => setHelp(true), false, false)}

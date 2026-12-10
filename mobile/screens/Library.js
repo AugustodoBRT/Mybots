@@ -32,8 +32,8 @@ function Empty({ text, title, action }) {
   </Card>;
 }
 
-export function LibraryScreen({ data, call, version, onBack, onDraft, onOpenChief, onCreateChief, onFile, renderCanvas, filePreview, onCloseFile }) {
-  const [area, setArea] = useState(null);
+export function LibraryScreen({ data, call, version, initialArea = null, onBack, onDraft, onOpenChief, onCreateChief, onFile, renderCanvas, filePreview, onCloseFile }) {
+  const [area, setArea] = useState(initialArea);
   const [note, setNote] = useState(null);
   const [style, setStyle] = useState('');
   const [watch, setWatch] = useState(null);

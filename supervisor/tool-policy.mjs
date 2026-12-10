@@ -192,10 +192,10 @@ export function toolArguments(tool, args) {
     'email.search': ['query','from','subject','since','limit'], 'email.read': ['uid'],
     'notifications.recent': ['app','query','sinceMinutes','limit'], 'sms.search': ['query','number','limit'], 'sms.send': ['number','text'],
     'contacts.search': ['query','limit'], 'calls.search': ['query','limit'], 'location.get': ['provider'], 'device.status': [],
-    'attachment.read': ['id','offset','page','as_image'], 'file.list': ['limit'], 'file.create': ['name','format','content','send'], 'file.send': ['id', 'path'], 'connector.permission': ['tool_name', 'input', 'tool_use_id'], 'routine.list': [], 'routine.create': ['title','instructions','trigger','room'], 'routine.update': ['id','enabled','delete'],
+    'attachment.read': ['id','offset','page','as_image'], 'file.list': ['limit'], 'file.create': ['name','format','content','send'], 'file.send': ['id', 'path'], 'connector.permission': ['tool_name', 'input', 'tool_use_id'], 'routine.list': [], 'routine.create': ['title','instructions','trigger','room','kind'], 'routine.update': ['id','enabled','delete'],
     'browser.act': ['action','x','y','dx','dy','key','toX','toY','text','submit'], 'browser.tabs': ['action','tab','url'], 'browser.find': ['query','limit'], 'browser.open': ['url'], 'browser.read': ['main','max_chars','maxChars'], 'browser.click': ['id'], 'browser.type': ['id','text','submit'], 'browser.upload': ['id','file'], 'browser.login': [], 'browser.pay': ['store','items','category','total','card'], 'browser.wait': ['text','selector','url','timeoutSeconds'], 'browser.screenshot': ['marks'], 'browser.ask_user': ['reason'],
     'desktop.screenshot': [], 'desktop.windows': [], 'desktop.focus': ['address'], 'desktop.launch': ['app'], 'desktop.click': ['x','y','button'], 'desktop.type': ['text'], 'desktop.key': ['keys'],
-    'team.update_bot': ['bot','name','instructions','reason'], 'team.routines': ['bot'], 'team.routine_update': ['bot','id','action','title','instructions','trigger','room','reason'], 'team.usage': [],
+    'team.update_bot': ['bot','name','instructions','reason'], 'team.routines': ['bot'], 'team.routine_update': ['bot','id','action','title','instructions','trigger','room','kind','reason'], 'team.usage': [],
     'profile.read': [], 'profile.write': ['text','reason'], 'team.overlap': [],
     'canvas.read': ['area'], 'canvas.add': ['kind','title','area','text','html','chart','table','columns','rows','by','sum','file','x','y','w','h','near','label'],
     'canvas.update': ['id','title','area','text','html','chart','table','columns','rows','by','sum','file','x','y','w','h'], 'canvas.link': ['from','to','label'], 'canvas.remove': ['id'], 'browser.viewport': ['size','width','height'],
@@ -498,7 +498,10 @@ export function toolArguments(tool, args) {
     if (!['phone', 'browser'].includes(where)) throw new Error('Use where phone (outro app) ou browser (o navegador do bot no celular).');
     return { from: text('from', 100), id: integer('id', 1, where === 'browser' ? 100000 : 5000), where };
   }
-  if (tool === 'routine.create') return routineArguments(args);
+  if (tool === 'routine.create') {
+    if (args.kind !== undefined && !['task', 'reminder'].includes(args.kind)) throw new Error('Escolha tarefa ou lembrete.');
+    return { ...routineArguments(args), ...(args.kind ? { kind: args.kind } : {}) };
+  }
   if (tool === 'connector.permission') {
     if (typeof args.tool_name !== 'string' || !args.tool_name || args.tool_name.length > 200) throw new Error('Pedido de permissão inválido.');
     const input = args.input === undefined ? {} : args.input;

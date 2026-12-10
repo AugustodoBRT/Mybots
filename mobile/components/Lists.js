@@ -2,7 +2,6 @@ import { Modal, View, ScrollView, Text, Pressable } from 'react-native';
 import { styles } from '../styles';
 import { C, Icon, F, themed } from '../theme';
 import { SheetHeader, Avatar, EmptyState } from './shared';
-import { describeTrigger } from '../routine-text.js';
 
 const r = themed(() => ({
   card: { backgroundColor: C.surface, borderRadius: 22, paddingHorizontal: 16 },
@@ -42,21 +41,6 @@ function Starter({ bots, tab, verb, onClose, onOpen }) {
     {list.map(bot => <Pressable key={bot.id} accessibilityRole="button" accessibilityLabel={`${verb} com ${bot.name}`} onPress={() => { onClose?.(); onOpen(bot, tab); }} style={({ pressed, hovered }) => [r.pick, hovered && { backgroundColor: C.surface2 }, pressed && { opacity: 0.7 }]}>
       <Avatar bot={bot} size={28} animated={false} /><Text style={r.pickText} numberOfLines={1}>{bot.name}</Text></Pressable>)}
   </View>;
-}
-
-/** Every bot's routines in one list; a row opens that bot's profile on the routines tab. */
-export function RoutinesSheet({ visible, inline, routines = [], bots = [], onClose, onOpen }) {
-  const rows = routines.filter(item => bots.some(bot => bot.id === item.botId));
-  return <ListSheet visible={visible} inline={inline} empty={!rows.length} title="Rotinas" hint="O que cada bot faz sozinho, no horário ou quando algo chega." onClose={onClose}>
-    {rows.length ? <View style={r.card}>{rows.map((item, idx) => { const bot = bots.find(entry => entry.id === item.botId);
-      return <Pressable key={item.id} accessibilityRole="button" accessibilityLabel={`${item.title}, de ${bot.name}`} onPress={() => { onClose?.(); onOpen(bot, 'routines'); }} style={({ pressed, hovered }) => [r.row, idx > 0 && r.rule, hovered && { opacity: 0.85 }, pressed && { opacity: 0.7 }]}>
-        <Avatar bot={bot} size={40} animated={false} />
-        <View style={{ flex: 1 }}><Text style={r.title} numberOfLines={1}>{item.title}</Text><Text style={r.detail} numberOfLines={2}>{bot.name} · {item.enabled ? describeTrigger(item.trigger) : 'desligada'}</Text></View>
-        <Icon name="right" size={16} color={C.faint} />
-      </Pressable>; })}</View>
-      : <EmptyState icon="bolt" title="Nenhuma rotina ainda" text={bots.length ? 'Uma rotina faz o bot trabalhar sozinho: todo dia num horário, ou quando chega um e-mail. Escolha o bot que vai ganhar a primeira.' : 'Uma rotina faz o bot trabalhar sozinho, no horário ou quando algo chega. Crie um bot para começar.'}>
-        <Starter bots={bots} tab="routines" verb="Criar rotina" onClose={onClose} onOpen={onOpen} /></EmptyState>}
-  </ListSheet>;
 }
 
 /** Every bot's negotiations; a row opens that bot's profile on the negotiation tab. */

@@ -1,5 +1,7 @@
 // Routine triggers, shared by the supervisor (validation, scheduling) and the app (labels).
 const DAY_NAMES = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
+const WEEKDAYS = [1, 2, 3, 4, 5];
+const FULL_DAYS = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
 export const ALL_DAYS = [0, 1, 2, 3, 4, 5, 6];
 export const MIN_INTERVAL = 15;
 
@@ -10,8 +12,8 @@ export function validTimeZone(value) {
 
 export function routineTrigger(trigger) {
   if (!trigger || typeof trigger !== 'object' || Array.isArray(trigger)) throw new Error('Informe o gatilho da rotina.');
-  const keys = { interval: ['type', 'everyMinutes'], daily: ['type', 'time', 'days'], notification: ['type', 'app', 'query'], after: ['type', 'routine', 'title'] }[trigger.type];
-  if (!keys || Object.keys(trigger).some(key => !keys.includes(key))) throw new Error('Use um gatilho interval, daily, notification ou after.');
+  const keys = { interval: ['type', 'everyMinutes'], daily: ['type', 'time', 'days'], monthly: ['type', 'time', 'day'], once: ['type', 'at'], notification: ['type', 'app', 'query'], after: ['type', 'routine', 'title'] }[trigger.type];
+  if (!keys || Object.keys(trigger).some(key => !keys.includes(key))) throw new Error('Informe um tipo de horário ou evento válido.');
   // Chained: runs when another routine (of any bot) ends well. `title` is filled in by the supervisor, for the label.
   if (trigger.type === 'after') {
     if (typeof trigger.routine !== 'string' || !/^[0-9a-f-]{36}$/i.test(trigger.routine)) throw new Error('Em after, routine é o id da rotina que vem antes (veja em routine_list ou team_routines).');
@@ -21,8 +23,16 @@ export function routineTrigger(trigger) {
     if (!Number.isInteger(trigger.everyMinutes) || trigger.everyMinutes < MIN_INTERVAL || trigger.everyMinutes > 10080) throw new Error(`O intervalo precisa ficar entre ${MIN_INTERVAL} minutos e 7 dias.`);
     return { type: 'interval', everyMinutes: trigger.everyMinutes };
   }
-  if (trigger.type === 'daily') {
+  if (trigger.type === 'once') {
+    if (typeof trigger.at !== 'string' || !/^\d{4}-\d{2}-\d{2}T/.test(trigger.at) || !/(?:Z|[+-]\d{2}:\d{2})$/.test(trigger.at) || !Number.isFinite(Date.parse(trigger.at))) throw new Error('Informe uma data e um horário com fuso.');
+    return { type: 'once', at: new Date(trigger.at).toISOString() };
+  }
+  if (['daily', 'monthly'].includes(trigger.type)) {
     if (typeof trigger.time !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(trigger.time)) throw new Error('Use o horário no formato HH:MM.');
+    if (trigger.type === 'monthly') {
+      if (!Number.isInteger(trigger.day) || trigger.day < 1 || trigger.day > 31) throw new Error('Informe um dia do mês entre 1 e 31.');
+      return { type: 'monthly', day: trigger.day, time: trigger.time };
+    }
     const days = trigger.days === undefined ? ALL_DAYS : trigger.days;
     if (!Array.isArray(days) || !days.length || days.some(day => !Number.isInteger(day) || day < 0 || day > 6) || new Set(days).size !== days.length) throw new Error('Use dias da semana de 0 (domingo) a 6 (sábado).');
     return { type: 'daily', time: trigger.time, days: [...days].sort() };
@@ -37,9 +47,17 @@ export function routineTrigger(trigger) {
   return { type: 'notification', app, query };
 }
 
-export function describeTrigger(trigger) {
+export function describeTrigger(trigger, timeZone, friendly = false) {
   if (trigger.type === 'interval') return trigger.everyMinutes % 60 ? `A cada ${trigger.everyMinutes} min` : `A cada ${trigger.everyMinutes / 60} h`;
-  if (trigger.type === 'daily') return `${trigger.days.length === 7 ? 'Todo dia' : trigger.days.map(day => DAY_NAMES[day]).join(', ')} às ${trigger.time}`;
+  if (trigger.type === 'once') return new Intl.DateTimeFormat('pt-BR', { timeZone, dateStyle: 'long', timeStyle: 'short' }).format(Date.parse(trigger.at));
+  if (trigger.type === 'monthly') return `Dia ${trigger.day} de cada mês às ${trigger.time}`;
+  if (trigger.type === 'daily') {
+    const days = trigger.days || ALL_DAYS;
+    if (!friendly && days.length !== 7) return `${days.map(day => DAY_NAMES[day]).join(', ')} às ${trigger.time}`;
+    const label = days.length === 7 ? 'Todo dia' : days.join() === WEEKDAYS.join() ? 'Dias úteis'
+      : days.length === 1 ? `${[0, 6].includes(days[0]) ? 'Todo' : 'Toda'} ${FULL_DAYS[days[0]]}` : days.map(day => DAY_NAMES[day]).join(', ');
+    return `${label} às ${trigger.time}`;
+  }
   if (trigger.type === 'after') return trigger.title ? `Depois de “${trigger.title}”` : 'Depois de outra rotina';
   return `Quando chegar notificação${trigger.app ? ` do ${trigger.app}` : ''}${trigger.query ? ` com “${trigger.query}”` : ''}`;
 }
@@ -67,12 +85,23 @@ export function instant(year, month, day, hour, minute, timeZone) {
 /** Next run strictly after `from` (ms), or null for event triggers. */
 export function nextRun(trigger, from, timeZone) {
   if (trigger.type === 'interval') return from + trigger.everyMinutes * 60000;
-  if (trigger.type !== 'daily') return null;
+  if (trigger.type === 'once') return Date.parse(trigger.at) > from ? Date.parse(trigger.at) : null;
+  if (!['daily', 'monthly'].includes(trigger.type)) return null;
   const today = new Date(wallClock(from, timeZone));
   const [hour, minute] = trigger.time.split(':').map(Number);
-  for (let offset = 0; offset <= 8; offset++) {
+  if (trigger.type === 'monthly') {
+    for (let offset = 0; offset < 3; offset++) {
+      const month = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth() + offset, 1));
+      const date = new Date(Date.UTC(month.getUTCFullYear(), month.getUTCMonth(), trigger.day));
+      if (date.getUTCMonth() !== month.getUTCMonth()) continue;
+      const at = instant(date.getUTCFullYear(), date.getUTCMonth(), trigger.day, hour, minute, timeZone);
+      if (at > from) return at;
+    }
+    return null;
+  }
+  for (let offset = 0; offset <= 7; offset++) {
     const date = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate() + offset));
-    if (!trigger.days.includes(date.getUTCDay())) continue;
+    if (!(trigger.days || ALL_DAYS).includes(date.getUTCDay())) continue;
     const at = instant(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate(), hour, minute, timeZone);
     if (at > from) return at;
   }

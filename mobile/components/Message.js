@@ -53,6 +53,59 @@ export function DecisionCard({ decision }) {
   </View>;
 }
 
+export const routineHandler = { current: null };
+
+const PROPOSAL_ACTION = {
+  create: ['Criar rotina', 'Criar', 'Rotina criada'],
+  update: ['Mudar rotina', 'Salvar mudança', 'Rotina alterada'],
+  delete: ['Apagar rotina', 'Apagar', 'Rotina apagada'],
+  pause: ['Pausar rotina', 'Pausar', 'Rotina pausada'],
+  resume: ['Retomar rotina', 'Retomar', 'Rotina retomada']
+};
+
+function RoutineButton({ label, onPress, primary, disabled }) {
+  return <Pressable accessibilityRole="button" accessibilityLabel={label} disabled={disabled} onPress={onPress}
+    style={({ pressed }) => [{ minHeight: 44, borderRadius: 22, paddingHorizontal: 15, alignItems: 'center', justifyContent: 'center',
+      backgroundColor: primary ? C.accent : C.surface2, opacity: disabled || pressed ? 0.55 : 1 }]}>
+    <Text style={{ color: primary ? C.accentInk : C.text, fontFamily: F.b, fontSize: 13 }}>{label}</Text>
+  </Pressable>;
+}
+
+function RoutineProposal({ proposal }) {
+  const [pending, setPending] = useState(false);
+  const [accepted, setAccepted] = useState(false);
+  const [failure, setFailure] = useState('');
+  const [heading, action, done] = PROPOSAL_ACTION[proposal.action];
+  const reminder = proposal.kind === 'reminder';
+  const confirm = async () => {
+    if (pending || !routineHandler.current) return;
+    setPending(true); setFailure('');
+    try { await routineHandler.current.confirm(proposal.id); setAccepted(true); }
+    catch (error) { setFailure(error.message); }
+    finally { setPending(false); }
+  };
+  const state = accepted || proposal.state === 'accepted' ? done : proposal.state === 'replaced' ? 'Proposta substituída' : '';
+  return <View style={{ gap: 8, paddingVertical: 4 }}>
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}>
+      <Icon name={reminder ? 'bell' : 'clock'} size={17} color={C.accent} />
+      <Text style={{ color: C.muted, fontFamily: F.s, fontSize: 13 }}>{heading}</Text>
+    </View>
+    <Text style={[styles.messageText, { fontFamily: F.b }]}>{proposal.title}</Text>
+    <Text style={styles.messageText} selectable>{proposal.instructions}</Text>
+    <Text style={{ color: C.muted, fontFamily: F.m, lineHeight: 19, fontSize: 13 }}>{proposal.when}{'\n'}{proposal.botName} · {reminder ? 'Lembrete' : 'Tarefa'}{proposal.room ? ` · ${proposal.room}` : ''}</Text>
+    {proposal.action !== 'delete' && <Text style={{ color: C.muted, fontFamily: F.m, lineHeight: 19, fontSize: 13 }}>
+      {reminder ? 'Só entrega o lembrete.' : 'O bot usa as permissões atuais. Se uma ação pedir aprovação, você decide durante a execução.'}{' '}
+      {proposal.notify ? 'Com notificação' : 'Sem notificação'}{proposal.evenQuiet ? ', mesmo no silêncio.' : '.'}
+    </Text>}
+    {state ? <Text style={{ color: C.muted, fontFamily: F.s, fontSize: 13 }}>{state}</Text> :
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+        <RoutineButton label={pending ? 'Salvando…' : action} onPress={confirm} primary disabled={pending} />
+        {['create', 'update'].includes(proposal.action) && <RoutineButton label="Mudar" onPress={() => routineHandler.current?.edit(proposal)} disabled={pending} />}
+      </View>}
+    {failure ? <Text accessibilityLiveRegion="polite" style={styles.messageErrorText}>{failure}</Text> : null}
+  </View>;
+}
+
 export function MessageView({ message, bot, models, onRetry, busy, onFile, fileBusy, group = false }) {
   const routine = message.origin === 'routine' || message.origin === 'team' || message.origin === 'decision' || message.origin === 'job';
   const user = message.role === 'user' && !routine;
@@ -63,7 +116,7 @@ export function MessageView({ message, bot, models, onRetry, busy, onFile, fileB
       <View style={styles.routineChipHead}><Icon name={message.initiative === 'morning' ? 'sun' : message.initiative ? 'bell' : 'bolt'} size={14} color={C.sky} /><Text style={styles.routineChipText} numberOfLines={1}>{message.origin === 'decision' ? 'Sua decisão foi entregue ao bot' : message.origin === 'team' || message.origin === 'job' || message.initiative ? '' : 'Rotina · '}{message.origin === 'decision' ? '' : message.routineTitle} · {time}</Text><Icon name={expanded ? 'back' : 'down'} size={14} color={C.faint} /></View>
       {expanded && <Text selectable style={styles.routineDetail}>{message.text}</Text>}
     </Pressable>
-    {message.status === 'error' && <Text style={styles.messageErrorText}>{message.error || 'A rotina não foi concluída.'}</Text>}
+    {message.status === 'error' && <Text style={styles.messageErrorText}>{message.error || 'A rotina não foi concluída.'}{message.routineId ? <Text accessibilityRole="button" onPress={() => routineHandler.current?.open(message.routineId)}> · Ver rotina</Text> : null}</Text>}
   </View>;
   const model = message.model ? `${message.fallback ? 'Reserva · ' : ''}${claudeName(message.modelId) || findModel(models, message)?.displayName || message.model}${message.reasoningEffort ? ` · ${EFFORT_NAMES[message.reasoningEffort] || message.reasoningEffort}` : ''}` : '';
   const error = message.status === 'error' && <View style={styles.messageError}>
@@ -89,7 +142,15 @@ export function MessageView({ message, bot, models, onRetry, busy, onFile, fileB
         : group ? <View style={styles.messageMeta}><Text style={styles.messageSpeaker}>{bot.name}</Text><Text style={styles.messageTime}>{time}</Text></View>
         : message.fallback ? <View style={styles.messageMeta}><Text style={styles.messageTime}>Respondido pela IA reserva</Text></View> : null}
       {files}
-      <RichText files={message.attachments} botId={bot.id} onFile={desktop ? onFile : undefined} id={message.id} text={message.text} textStyle={styles.messageText} />
+      {message.routineProposal ? <RoutineProposal proposal={message.routineProposal} /> : message.routineDelivery ?
+        <View style={{ gap: 8 }}>
+          <Text style={{ color: C.muted, fontFamily: F.s, fontSize: 13 }}>{message.routineDelivery.title}{message.routineDelivery.delayed ? ' · Chegou com atraso' : ''}</Text>
+          <RichText files={message.attachments} botId={bot.id} onFile={desktop ? onFile : undefined} id={message.id} text={message.text} textStyle={styles.messageText} />
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+            <RoutineButton label="Ver rotina" onPress={() => routineHandler.current?.open(message.routineDelivery.id)} />
+            {message.routineDelivery.botId && <RoutineButton label="Ver conversa do bot" onPress={() => routineHandler.current?.openBot(message.routineDelivery.botId)} />}
+          </View>
+        </View> : <RichText files={message.attachments} botId={bot.id} onFile={desktop ? onFile : undefined} id={message.id} text={message.text} textStyle={styles.messageText} />}
       {message.decision ? <><DecisionCard decision={message.decision} />{error}</> : error}
     </View>
   </View>;

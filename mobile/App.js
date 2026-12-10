@@ -11,7 +11,7 @@ import { styles } from './styles';
 import { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
 import { nativeMessage, formatRunLog, shareText, DesktopNetwork, Avatar, PrimaryButton, DesktopPair, RoomSheet, ModelSettings, FallbackSettings, SheetHeader, PersonName, ThemeChoice, ScreenOff, ComputerPanel, WidgetRow, PhoneAccess, PhoneControlAccess, WalletPanel, UpdateCard, ApprovalCard, ItemsByDeadline, ShareSheet, ShareTargets, RunLogModal } from './components/shared';
 import { Splash } from './components/Splash';
-import { decisionHandler } from './components/Message';
+import { decisionHandler, routineHandler } from './components/Message';
 import { SearchSheet } from './components/Search';
 import { SettingsSheet } from './components/Settings';
 import { NewBot } from './components/NewBot';
@@ -44,7 +44,7 @@ import { TodayScreen } from './screens/Today';
 import { ComputerScreen } from './screens/Computer';
 import { MyBotScreen } from './screens/MyBot';
 import { Drawer, botStatus } from './components/Drawer';
-import { RoutinesSheet } from './components/Lists';
+import { RoutinesScreen, RoutinesSheet, NEW_ROUTINE, editRoutine } from './screens/Routines';
 import { PhoneTabs, PHONE_TABS } from './components/PhoneTabs';
 import { ScreenFade } from './components/ScreenFade';
 import BotProfile from './BotProfile';
@@ -117,6 +117,8 @@ function AppMain() {
   // The tab the phone came from, so leaving the list or another conversation goes back there (redesign: four tabs at the bottom).
   const lastTab = useRef('home'); if (['home', 'today', 'pc', 'me'].includes(route.kind)) lastTab.current = route.kind;
   const [menuOpen, setMenuOpen] = useState(false); const [routinesOpen, setRoutinesOpen] = useState(false);
+  const [routineId, setRoutineId] = useState(null);
+  const routineEditId = useRef(null);
   const chiefId = data?.bots?.find(item => item.isChief && !item.deletedAt)?.id;
   const setSelected = id => navigate(old => id ? { kind: 'bot', id } : old.kind === 'bot' ? { kind: 'home' } : old);
   const setRoomId = id => navigate(old => id ? { kind: 'room', id } : old.kind === 'room' ? { kind: 'home' } : old);
@@ -199,7 +201,7 @@ function AppMain() {
     resetBotCache(data.reset, backendRef.current || 'embedded').catch(error => setLoadError(nativeMessage(error)));
     setDraft(''); setConversationDrafts({}); setIncoming(null); setShare(null);
     setFileSheet(null); setProfileId(null); setRoomSheet(null); setCreateVisible(false);
-    setMenuOpen(false); setSearchVisible(false); setActivityVisible(false); setRoutinesOpen(false);
+    setMenuOpen(false); setSearchVisible(false); setActivityVisible(false); setRoutinesOpen(false); setRoutineId(null); routineEditId.current = null;
     setMaintenanceVisible(false); setDeskPage(null); navigate({ kind: 'home' });
     setNotesVersion(version => version + 1);
   }, [data?.reset]);
@@ -223,6 +225,7 @@ function AppMain() {
 
 
   const goHome = () => {
+    routineEditId.current = null;
     if (selected) desktopDrafts.current.set(selected, draft);
     navigate({ kind: 'home' }); setDeskPage(null);
     setDraft(desktopDrafts.current.get(chiefId) || '');
@@ -567,9 +570,11 @@ function AppMain() {
     }
     setSending(true);
     // Like any messenger, the field empties at once; the text only comes back if it could not be sent.
+    const editingRoutine = bot.isChief && routineEditId.current;
     clearSentDraft();
-    try { await supervisor.current.call('chat.send', { botId: bot.id, requestId: createId(), text: text.trim(), ...(files.length ? { attachments: await uploadWebFiles((...args) => supervisor.current.call(...args), bot.id, files) } : {}) }); }
+    try { await supervisor.current.call('chat.send', { botId: bot.id, requestId: createId(), text: text.trim(), ...(editingRoutine ? { routineEditId: editingRoutine } : {}), ...(files.length ? { attachments: await uploadWebFiles((...args) => supervisor.current.call(...args), bot.id, files) } : {}) }); }
     catch (error) { if (selectedBotRef.current === bot.id) setDraft(old => old.trim() ? old : text); setLoadError(error.message); setSending(false); return false; }
+    routineEditId.current = null;
     setSending(false);
     loadSupervisorState().catch(error => setLoadError(error.message));
     return true;
@@ -798,7 +803,7 @@ function AppMain() {
   const roomView = data && room ? <RoomScreen savedDraft={roomText} savedFiles={roomFiles} onPin={pinMessage} room={{ ...room, messages: chatsRef.current[room.id]?.messages || [] }} data={data} phone={mode === 'phone' && nativeAvailable} call={(method, params) => supervisor.current.call(method, params)} more={Boolean(chatsRef.current[room.id]?.more)} onEarlier={() => loadChat({ roomId: room.id }, true).catch(error => setLoadError(nativeMessage(error)))} onBack={desktop ? null : openTeam} onEdit={() => setRoomSheet({ room })} onRespond={respondApproval} approvalBusy={approvalBusy} onFile={openConversationFile} fileBusy={fileBusy}
           memoryVersion={notesVersion} onSend={async (text, files = []) => { if (CLEAR.test(text.trim()) && !files.length) { await supervisor.current.call('room.newSession', { roomId: room.id }); await loadSupervisorState(); return; } const attachments = await uploadWebFiles((...args) => supervisor.current.call(...args), room.botIds[0], files); await supervisor.current.call('room.send', { roomId: room.id, requestId: createId(), text: text.trim(), ...(attachments.length ? { attachments } : {}) }); await loadSupervisorState(); }}
           onCancel={botId => { const task = data.tasks?.find(item => room.activeTasks?.includes(item.id) && item.bot_id === botId); if (task) cancelTask(task.id); }} /> : null;
-  const chatView = data && bot && !room ? <ChatScreen connectionBusy={connectionBusy} savedFiles={botFiles} onPin={pinMessage} onQueuePause={async (botId, paused) => { await supervisor.current.call('queue.pause', { botId, paused }); await loadSupervisorState(); }} onSteer={async (botId, text) => { await supervisor.current.call('task.steer', { botId, requestId: createId(), text }); await loadSupervisorState(); }} onCancelTask={cancelTask} bot={mode === 'phone' ? { ...bot, messages: chatsRef.current[bot.id]?.messages || [] } : bot} data={data}
+  const chatView = data && bot && !room ? <ChatScreen onNewRoutine={chiefId ? () => draftRoutine(NEW_ROUTINE) : null} connectionBusy={connectionBusy} savedFiles={botFiles} onPin={pinMessage} onQueuePause={async (botId, paused) => { await supervisor.current.call('queue.pause', { botId, paused }); await loadSupervisorState(); }} onSteer={async (botId, text) => { await supervisor.current.call('task.steer', { botId, requestId: createId(), text }); await loadSupervisorState(); }} onCancelTask={cancelTask} bot={mode === 'phone' ? { ...bot, messages: chatsRef.current[bot.id]?.messages || [] } : bot} data={data}
           more={mode === 'phone' && Boolean(chatsRef.current[bot.id]?.more)} onEarlier={() => loadChat({ botId: bot.id }, true).catch(error => setLoadError(nativeMessage(error)))} error={loadError} onLogs={openLogs} draft={draft} setDraft={setDraft} sending={sending} saving={savingSettings || maintenanceBusy} mode={mode}
           onBack={desktop || bot.isChief ? null : () => (lastTab.current !== 'home' ? goTab(lastTab.current) : openTeam())}
           memoryVersion={notesVersion} nav={desktop ? null : { menu: () => setMenuOpen(true) }} onMemory={mode === 'phone' && !desktop ? () => setDeskPage('memory') : null} onTeam={openTeam} onTeamRoom={id => { setDeskPage(null); openDesktopRoom(id); }} onSend={send} onRetry={send} onSettings={saveSettings} onConnection={checkConnection} onProfile={() => { setProfileTab(null); setProfileId(bot.id); }} onRespond={respondApproval} approvalBusy={approvalBusy} onActivity={() => setActivityVisible(true)} onReserve={reserveFor} onDelete={() => deleteBot(bot)}
@@ -840,7 +845,22 @@ function AppMain() {
     const previous = desktopDrafts.current.get(chiefId)?.trim();
     setDraft(previous ? [text, previous].join('\n\n') : text);
   };
-  const teamView = data && <HomeScreen tabs={!desktop} onCanvas={!desktop ? () => setDeskPage('canvas') : null} onWeekly={mode === 'phone' ? async () => { await supervisor.current.call('chief.weekly', {}); await loadSupervisorState(); } : null} onMemory={mode === 'phone' && !desktop ? () => setDeskPage('memory') : null} team={team} onHome={goHome} onCreateChief={canCreateChief ? startChief : null} remote={backend === 'pc'} onSearch={() => setSearchVisible(true)} data={data} error={loadError} onRetry={() => refresh().catch(error => setLoadError(error.message))} onLogs={openLogs}
+  const closeRoutines = () => { setRoutineId(null); setRoutinesOpen(false); };
+  const openRoutines = (id = null) => {
+    setRoutineId(id);
+    if (desktop) setDeskPage('routines');
+    else setRoutinesOpen(true);
+  };
+  const draftRoutine = text => { closeRoutines(); draftForChief(text); };
+  routineHandler.current = {
+    confirm: id => callNotes('routine.confirm', { id }),
+    edit: proposal => { draftRoutine(editRoutine(proposal.title)); routineEditId.current = proposal.id; },
+    open: openRoutines,
+    openBot: openDesktopBot
+  };
+  const routineProps = { routines: data?.routines, bots: data?.bots, timeZone: data?.timeZone, selected: routineId,
+    onSelect: setRoutineId, onDraft: chiefId ? draftRoutine : null, call: callNotes, reload: loadSupervisorState };
+  const teamView = data && <HomeScreen onRoutines={() => openRoutines()} tabs={!desktop} onCanvas={!desktop ? () => setDeskPage('canvas') : null} onWeekly={mode === 'phone' ? async () => { await supervisor.current.call('chief.weekly', {}); await loadSupervisorState(); } : null} onMemory={mode === 'phone' && !desktop ? () => setDeskPage('memory') : null} team={team} onHome={goHome} onCreateChief={canCreateChief ? startChief : null} remote={backend === 'pc'} onSearch={() => setSearchVisible(true)} data={data} error={loadError} onRetry={() => refresh().catch(error => setLoadError(error.message))} onLogs={openLogs}
             onCreate={() => setCreateVisible(true)} onOpen={openDesktopBot} onConnection={checkConnection} mode={mode} onProfile={(target, tab) => { setProfileTab(tab || null); setProfileId(target.id); }} onRespond={respondApproval} approvalBusy={approvalBusy} onMaintenance={() => setMaintenanceVisible(true)} onWallet={nativeAvailable && !desktop && backend !== 'pc' ? () => setWalletVisible(true) : undefined} onActivity={() => setActivityVisible(true)}
             update={update} onUpdate={installUpdate} onUpdateDismiss={() => setUpdate(old => ({ ...old, dismissed: true }))}
             onRoom={openDesktopRoom} onNewRoom={() => setRoomSheet({})} />;
@@ -850,7 +870,7 @@ function AppMain() {
   const phoneTeam = data && !desktop ? <TeamScreen onBack={route.kind === 'home' ? null : () => goTab(lastTab.current)} onOpen={openDesktopBot} onProfile={target => { setProfileTab(null); setProfileId(target.id); }} onCreate={() => setCreateVisible(true)}
     onRoom={openDesktopRoom} onNewRoom={() => setRoomSheet({})} onCreateChief={canCreateChief ? startChief : null} /> : null;
   const tabPage = data && !desktop ? (pageTab === 'today' ? <TodayScreen onInitiative={async patch => { await supervisor.current.call('initiative.set', patch); await loadSupervisorState(); }} onUnwatch={async id => { await supervisor.current.call('initiative.unwatch', { id }); await loadSupervisorState(); }} onMenu={openMenu} menuDot={false} onActivity={() => setActivityVisible(true)} onRespond={respondApproval} approvalBusy={approvalBusy}
-      onCancelTask={cancelTask} onComplete={completeItem} onRoutines={() => setRoutinesOpen(true)} onOpenChat={goHome}
+      onCancelTask={cancelTask} onComplete={completeItem} onRoutines={() => openRoutines()} onOpenChat={goHome}
       onWeekly={mode === 'phone' ? async () => { await supervisor.current.call('chief.weekly', {}); await loadSupervisorState(); } : null}
       error={loadError} onRetry={() => refresh().catch(error => setLoadError(error.message))} onLogs={openLogs} onConnection={checkConnection}
       update={update} onUpdate={installUpdate} onUpdateDismiss={() => setUpdate(old => ({ ...old, dismissed: true }))} />
@@ -870,7 +890,7 @@ function AppMain() {
     ...(mode === 'phone' ? [{ key: 'memory', label: 'Memória', icon: 'memory', onPress: () => setDeskPage('memory') }] : []),
     ...(mode === 'phone' ? [{ key: 'library', label: 'Biblioteca', icon: 'folder', onPress: () => setDeskPage('library') }] : []),
     { key: 'canvas', label: 'Canvas', icon: 'canvas', onPress: () => setDeskPage('canvas') },
-    { key: 'routines', label: 'Rotinas', icon: 'bolt', count: (data.routines || []).filter(item => item.enabled).length || null, onPress: () => setRoutinesOpen(true) },
+    { key: 'routines', label: 'Rotinas', icon: 'bolt', count: (data.routines || []).filter(item => item.enabled).length || null, onPress: () => openRoutines() },
     { key: 'activity', label: 'Atividade', icon: 'activity', dot: waitingAny, onPress: () => setActivityVisible(true) },
     ...(nativeAvailable && backend !== 'pc' ? [{ key: 'wallet', label: 'Carteira', icon: 'wallet', onPress: () => setWalletVisible(true) }] : []),
     { key: 'settings', label: 'Ajustes', icon: 'settings', onPress: () => setMaintenanceVisible(true) },
@@ -908,6 +928,7 @@ function AppMain() {
   const guidePage = deskPage === 'guide' && <Guide onClose={() => setDeskPage(null)} onChanged={checkConnection}
     connect={!desktop && nativeAvailable && mode === 'phone' && backend !== 'pc' && embeddedEnabled() ? <EmbeddedConnect connections={data?.connections} reload={checkConnection} /> : null} />;
   const deskPages = desktop ? {
+    routines: <RoutinesScreen {...routineProps} />,
     goals: goalsView,
     ideas: ideasView,
     library: libraryView,
@@ -915,7 +936,7 @@ function AppMain() {
     'library-style': libraryView,
     guide: guidePage,
     today: <TodayScreen onInitiative={async patch => { await supervisor.current.call('initiative.set', patch); await loadSupervisorState(); }} onUnwatch={async id => { await supervisor.current.call('initiative.unwatch', { id }); await loadSupervisorState(); }} onMenu={() => {}} menuDot={false} onActivity={() => setDeskPage('activity')} onRespond={respondApproval} approvalBusy={approvalBusy}
-      onCancelTask={cancelTask} onComplete={completeItem} onRoutines={() => setDeskPage('routines')} onOpenChat={() => { setDeskPage(null); goHome(); }}
+      onCancelTask={cancelTask} onComplete={completeItem} onRoutines={() => openRoutines()} onOpenChat={() => { setDeskPage(null); goHome(); }}
       onWeekly={async () => { await supervisor.current.call('chief.weekly', {}); await loadSupervisorState(); }}
       error={loadError} onRetry={() => refresh().catch(error => setLoadError(error.message))} onLogs={openLogs} onConnection={checkConnection} />,
     pc: <ComputerScreen onMenu={() => {}} menuDot={false} call={(method, params) => supervisor.current.call(method, params)} reload={loadSupervisorState}
@@ -971,7 +992,7 @@ function AppMain() {
           onSetupPair={!desktop && backend !== 'pc' ? () => { supervisor.current.close(); backendRef.current = null; setBackend(null); setData(null); setSetup(true); } : null}
           onFinished={() => { setDeskPage(null); setDraft(''); navigate({ kind: 'home' }); }} />
       : desktop ? <DesktopShell key={data.reset || 'initial'} onSendTo={canvasSend} fileKey={fileSheet} onFile={openConversationFile} profileOpen={Boolean(profileId)} profilePanel={profileSheet} onProfileClose={() => { setCreateVisible(false); setProfileId(null); }} onBrowserControl={async (botId, who) => { await supervisor.current.call('browser.control', { botId, who }); await loadSupervisorState(); }} onSend={send} fileOpen={!inLibrary && Boolean(fileSheet)} onFileClose={() => { setFileSheet(null); setFileNote(''); }}
-          filePanel={fileSheet ? <FilePreview file={fileSheet} call={(method, params) => supervisor.current.call(method, params)} onClose={() => { setFileSheet(null); setFileNote(''); }} onAction={fileAct} busy={fileBusy} note={fileNote} /> : null} page={deskPage} onPage={setDeskPage} pages={deskPages} data={data} error={loadError} selected={room ? null : selected} roomId={roomId} onConnection={checkConnection}
+          filePanel={fileSheet ? <FilePreview file={fileSheet} call={(method, params) => supervisor.current.call(method, params)} onClose={() => { setFileSheet(null); setFileNote(''); }} onAction={fileAct} busy={fileBusy} note={fileNote} /> : null} page={deskPage} onPage={nextPage => { setRoutineId(null); setDeskPage(nextPage); }} pages={deskPages} data={data} error={loadError} selected={room ? null : selected} roomId={roomId} onConnection={checkConnection}
           onOpen={openDesktopBot} onRoom={openDesktopRoom} team={team} onTeam={openTeam} onCreateChief={canCreateChief ? startChief : null} onHome={goHome} onSearch={() => setSearchVisible(true)} onCreate={() => setCreateVisible(true)} onNewRoom={() => setRoomSheet({})}
           onProfile={(target, tab) => { setProfileTab(tab || null); setProfileId(target.id); }} onActivity={() => setActivityVisible(true)} onMaintenance={() => setMaintenanceVisible(true)} onWallet={nativeAvailable && !desktop && backend !== 'pc' ? () => setWalletVisible(true) : undefined} onRespond={respondApproval} approvalBusy={approvalBusy} onComplete={completeItem} call={(method, params) => supervisor.current.call(method, params)}>
           {roomView || chatView || teamView}</DesktopShell>
@@ -980,7 +1001,7 @@ function AppMain() {
           onPick={key => key === 'chat' ? goHome() : goTab(key)} /> : null}
         <Drawer visible={menuOpen} onClose={() => setMenuOpen(false)} items={menuItems} head={chiefBot ? { bot: chiefBot, sub: data?.connection?.loggedIn ? 'conectado' : 'verificando a IA…' } : null}
           footer={mode === 'phone' && backend !== 'pc' ? 'Bots, conversas e arquivos ficam neste celular.' : 'Bots e conversas ficam no computador.'} />
-        <RoutinesSheet visible={routinesOpen} routines={data?.routines || []} bots={data?.bots || []} onClose={() => setRoutinesOpen(false)} onOpen={(target, tab) => { setProfileTab(tab || null); setProfileId(target.id); }} /></View>}
+        <RoutinesSheet {...routineProps} visible={routinesOpen} onClose={closeRoutines} /></View>}
     {confirm ? <Modal transparent visible animationType="fade" onRequestClose={() => { setConfirm(null); confirm.buttons.find(item => item.style === 'cancel')?.onPress?.(); }}>
       <View style={styles.sheetBackdrop}><View style={[styles.sheet, { maxWidth: 440 }]}>
         <Text style={styles.optionLabel}>{confirm.title}</Text>{confirm.message ? <Text style={[styles.optionDetail, { marginTop: 6 }]}>{confirm.message}</Text> : null}

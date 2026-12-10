@@ -59,7 +59,7 @@ export const SYNCED = {
   canvas_items: { key: 'id', at: 'updated_at' },
   attachments: { key: 'id', at: 'created_at' },
   // The person's own settings; limits, models, queue pauses and link data are per device.
-  metadata: { key: 'key', where: `(${GOALS_FILTER} OR key IN ('person.name','person.theme','person.chief','person.profile','google.accounts','time_zone') OR key GLOB 'person.memory.*' OR key GLOB 'chat.memoryless.*' OR key LIKE 'chat.session.%' OR key LIKE 'budget.%' OR key LIKE 'table.access.%' OR key LIKE 'team.checklist.%' OR key='initiative.config')` }
+  metadata: { key: 'key', where: `(${GOALS_FILTER} OR key IN ('person.name','person.theme','person.chief','person.profile','google.accounts','time_zone') OR key GLOB 'person.memory.*' OR key GLOB 'chat.memoryless.*' OR key LIKE 'chat.session.%' OR key LIKE 'budget.%' OR key LIKE 'table.access.%' OR key LIKE 'team.checklist.%' OR key='initiative.config' OR key GLOB 'routine.history.*' OR key GLOB 'routine.manual.*')` }
 };
 const EPOCH = '1970-01-01T00:00:00.000Z';
 export const SCHEMA = 25;
@@ -72,7 +72,7 @@ const RESET_TABLES = [
 const RESET_METADATA = `key IN ('person.chief','person.profile','initiative.config','initiative.local')
   OR key GLOB 'person.memory.*' OR key='memory.reviewed' OR key GLOB 'goal.*' OR key GLOB 'chat.*' OR key GLOB 'session.*' OR key GLOB 'read.*'
   OR key GLOB 'team.*' OR key GLOB 'queue.paused.*' OR key GLOB 'table.access.*'
-  OR key GLOB 'routine.after.*' OR key GLOB 'usage.session.*' OR key GLOB 'budget.warned.*'`;
+  OR key GLOB 'routine.*' OR key GLOB 'usage.session.*' OR key GLOB 'budget.warned.*'`;
 const RESET_CHANGES = `(tbl IN (${['bots', ...RESET_TABLES.filter(table => SYNCED[table])].map(table => "'"+table+"'").join(',')}) OR (tbl='metadata' AND (${RESET_METADATA})))`;
 export const validReset = value => typeof value === 'string' && /^\d{12}:/.test(value) && uuid(value.slice(13));
 // Per conversation of a bot (its private chat, or one room): when its current IA session began, and the summary for the next one.
@@ -301,7 +301,7 @@ export class Database {
       this.db.exec('PRAGMA user_version=25;');
     });
     // Existing databases already at schema 25 need the expanded metadata filter too.
-    if (![GOALS_FILTER.replace('key', 'new.key'), "new.key GLOB 'person.memory.*'"].every(filter =>
+    if (![GOALS_FILTER.replace('key', 'new.key'), "new.key GLOB 'person.memory.*'", "new.key GLOB 'routine.history.*'"].every(filter =>
       this.get("SELECT sql FROM sqlite_master WHERE name='metadata_log_insert'")?.sql.includes(filter)))
       this.transaction(() => this.installSyncLog('metadata', SYNCED.metadata));
   }
@@ -432,6 +432,11 @@ export class Database {
             const names = Object.keys(row); if (!names.includes(spec.key)) { result.skipped++; continue; }
             const update = names.filter(column => column !== spec.key).map(column => `${column}=excluded.${column}`).join(',');
             this.run(`INSERT INTO ${change.table}(${names.join(',')}) VALUES(${names.map(() => '?').join(',')}) ON CONFLICT(${spec.key}) DO ${update ? `UPDATE SET ${update}` : 'NOTHING'}`, ...names.map(column => row[column]));
+            if (change.table === 'routines' && existing) {
+              const schedule = item => JSON.parse(item.body).scheduleVersion || item.updated_at;
+              if (existing.enabled !== row.enabled || schedule(existing) !== schedule(row))
+                this.run('UPDATE routines SET next_run_at=NULL,pending=0 WHERE id=?', change.key);
+            }
             if (change.table === 'attachments') result.files.push(change.key);
           }
           // The counter moves past the remote one (Lamport), and the record keeps the version it came with.
@@ -531,8 +536,10 @@ export class Database {
   roomReply(turn, bot, state, reply, error, files, usage) {
     const room = this.room(turn.room_id); if (!room) return;
     const stamp = now();
+    const source = this.get("SELECT json_extract(body,'$.routineDelivery') AS delivery FROM room_messages WHERE id=?", turn.message_id);
+    const delivery = source?.delivery ? { routineDelivery: JSON.parse(source.delivery) } : {};
     const message = state === 'done'
-      ? { id: randomUUID(), role: 'assistant', botId: bot.id, text: reply.text, status: 'complete', model: reply.model, ...(reply.fallback ? { fallback: true } : {}), ...(typeof reply.modelId === 'string' ? { modelId: reply.modelId.slice(0, 80) } : {}), reasoningEffort: reply.reasoningEffort, ...files, ...(usage ? { usage: { input: usage.input, output: usage.output } } : {}), replyTo: turn.message_id, createdAt: stamp }
+      ? { id: randomUUID(), role: 'assistant', botId: bot.id, text: reply.text, status: 'complete', model: reply.model, ...(reply.fallback ? { fallback: true } : {}), ...(typeof reply.modelId === 'string' ? { modelId: reply.modelId.slice(0, 80) } : {}), reasoningEffort: reply.reasoningEffort, ...files, ...delivery, ...(usage ? { usage: { input: usage.input, output: usage.output } } : {}), replyTo: turn.message_id, createdAt: stamp }
       : { id: randomUUID(), role: 'assistant', botId: bot.id, text: files.attachments ? 'Estes arquivos ficaram prontos antes da interrupção.' : '', status: 'error', error: error || 'A resposta não foi concluída.', ...files, replyTo: turn.message_id, createdAt: stamp };
     if (state === 'done' && reply?.codexSessionId) this.setRoomSession(room.id, bot.id, reply.codexSessionId);
     this.appendRoomMessage(room.id, message);
@@ -1200,13 +1207,17 @@ export class Database {
       const turn = this.roomTurn(id);
       if (turn) this.roomReply(turn, bot, state, reply, error, files, usage);
       // A turn the Chefe started on its own (initiative.mjs) that found nothing worth saying leaves no trace in the conversation.
-      const silent = !turn && state === 'done' && this.message(task.message_id)?.initiative && SILENT_REPLY.test(String(reply?.text || ''));
+      const source = !turn && this.message(task.message_id);
+      const delivery = source?.routineId && source?.origin === 'routine'
+        ? { routineDelivery: { id: source.routineId, title: source.routineTitle, delayed: source.delayed }, replyTo: task.message_id }
+        : source?.via === 'chief' ? { replyTo: task.message_id } : {};
+      const silent = !turn && state === 'done' && source?.initiative && SILENT_REPLY.test(String(reply?.text || ''));
       if (silent) {
         const from = this.get('SELECT rowid AS seq FROM messages WHERE id=?', task.message_id).seq;
         this.run("DELETE FROM messages WHERE bot_id=? AND (id=? OR (rowid>? AND json_extract(body,'$.progress')=1))", bot.id, task.message_id, from);
         this.notify('chat.reset', { botId: bot.id });
       } else if (!turn) this.updateMessage(task.message_id, { status: state === 'done' ? 'complete' : 'error', error: error || undefined, limit: state === 'failed' && PROVIDER_IDS.includes(reply?.limit) ? reply.limit : undefined });
-      if (!turn && state === 'done' && !silent) this.appendMessage(bot.id, { id: randomUUID(), role: 'assistant', text: reply.text, status: 'complete', model: reply.model, ...(reply.fallback ? { fallback: true } : {}), ...(typeof reply.modelId === 'string' ? { modelId: reply.modelId.slice(0, 80) } : {}), reasoningEffort: reply.reasoningEffort, ...files, ...(usage ? { usage: { input: usage.input, output: usage.output } } : {}), ...(this.message(task.message_id)?.via === 'chief' ? { replyTo: task.message_id } : {}), createdAt: now() });
+      if (!turn && state === 'done' && !silent) this.appendMessage(bot.id, { id: randomUUID(), role: 'assistant', text: reply.text, status: 'complete', model: reply.model, ...(reply.fallback ? { fallback: true } : {}), ...(typeof reply.modelId === 'string' ? { modelId: reply.modelId.slice(0, 80) } : {}), reasoningEffort: reply.reasoningEffort, ...files, ...(usage ? { usage: { input: usage.input, output: usage.output } } : {}), ...delivery, createdAt: now() });
       else if (!turn && files.attachments) this.appendMessage(bot.id, { id: randomUUID(), role: 'assistant', text: 'Estes arquivos ficaram prontos antes da interrupção.', status: 'complete', ...files, createdAt: now() });
       if (!turn) this.putBot({ ...bot, ...(reply?.codexSessionId ? { codexSessionId: reply.codexSessionId } : {}), updatedAt: now() });
       if (usage) this.addUsage(bot, id, reply, usage);

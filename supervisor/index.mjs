@@ -30,6 +30,7 @@ import { ConnectorBundle } from './connector-bundle.mjs';
 import { EmailConnector } from './email.mjs';
 import { Device, ingestNotifications, notificationStats } from './device.mjs';
 import { Routines } from './routines.mjs';
+import { RoutineConversation } from './routine-conversation.mjs';
 import { goalsRpc, listGoals } from './goals.mjs';
 import { Initiative } from './initiative.mjs';
 import { styleLines, writeStyle, latestDiary } from './style.mjs';
@@ -291,21 +292,27 @@ export async function createSupervisor({ directory = join(homedir(), '.mybots'),
     else attachments.pdf = args => browser.device('pdfRead', args);
     // The phone's other apps (Livre): Parar cancels the controlling turn; the app's own stop flag acts first.
     const phone = new Phone(browser, { changed: broadcast, record: (kind, detail, botId, taskId) => { db.record(kind, detail, botId, taskId); broadcast('activity.new'); }, cancel: taskId => queue.cancel(taskId).catch(() => {}) }); tools.phone = phone; tools.cancelTask = taskId => queue.cancel(taskId).catch(() => {});
-    // With a second device sharing the bots, only a bot's owner runs its routines: the phone for bots that live on the phone, the
-    // computer for the ones that live there; "onde estiver" runs on the phone, or on the computer while it cannot see the phone.
     const peer = () => { try { return JSON.parse(db.get("SELECT value FROM metadata WHERE key='sync.peer'")?.value || 'null'); } catch { return null; } };
-    // "Onde estiver" runs on the computer whenever it is on: a phone's turn runs on the computer anyway, over the phone's own
-    // connection, and a phone on mobile data (at college, on the bus) dropping it killed the turn halfway. The phone keeps those
-    // routines while it does not hear from the computer (the node tells it at every round, about once a minute), and keeps the ones
-    // started by its own notifications, which only it sees.
+    // Conversation routines have a fixed executor. Older routines keep the bot's existing routing.
     const heard = other => other?.online && (!other.seenAt || (clock ? clock() : Date.now()) - Date.parse(other.seenAt) < 3 * 60000);
-    const owns = (botId, trigger) => {
+    const owns = (botId, trigger, executor) => {
+      if (executor) return kind === executor;
       const other = peer(); if (!other?.known) return true; const home = db.bot(botId)?.home || 'phone';
       if (home !== 'any') return kind === 'computer' ? home === 'pc' : home !== 'pc';
       if (trigger === 'notification') return kind === 'computer' ? !other.online : true;
       return kind === 'computer' ? true : !heard(other);
     };
-    routines = new Routines(db, { queue, ready, notify: tools.notify, changed: broadcast, tickMs: routineTickMs, clock, owns }); tools.routines = routines; routines.rooms = rooms;
+    const executorFor = (bot, trigger, reminder) => {
+      if (trigger.type === 'after') {
+        try { return routines.get(trigger.routine).executor; } catch { return undefined; }
+      }
+      if (!peer()?.known || reminder) return kind;
+      if (trigger.type === 'notification' || bot.home === 'phone') return 'phone';
+      return bot.home === 'pc' ? 'computer' : kind;
+    };
+    routines = new Routines(db, { queue, ready, notify: tools.notify, changed: broadcast, tickMs: routineTickMs, clock, owns, executorFor }); tools.routines = routines; routines.rooms = rooms;
+    const routineConversation = new RoutineConversation(db, routines, kind, executorFor);
+    tools.routineConversation = routineConversation;
     // The Chefe speaks first (initiative.mjs): morning summary, rounds and what it watches, looked at with the routines' clock.
     let memoryReviewRun;
     const reviewMemory = chief => {
@@ -332,6 +339,10 @@ export async function createSupervisor({ directory = join(homedir(), '.mybots'),
         }).catch(() => {}).finally(() => { memoryReviewRun = null; });
     };
     initiative = new Initiative(db, { routines, queue, reviewMemory, notify: tools.notify, changed: broadcast, ...(clock ? { clock: () => Number(clock()) } : {}) }); tools.initiative = initiative;
+    routines.quietUntil = () => {
+      if (!initiative.quiet()) return null;
+      return new Date(initiative.next([initiative.config().quiet[1]])).toISOString();
+    };
     { const routineTick = routines.tick.bind(routines); routines.tick = () => { if (resetPending) return; routineTick(); try { initiative.tick(); } catch (error) { db.record('initiative_failed', String(error.message).slice(0, 200)); } }; }
     // Tables every bot shares, and the person's decisions: the answer goes back to the bot as a message of the person.
     tools.tables = new Tables(db, { changed: () => broadcast('activity.new') });
@@ -371,7 +382,7 @@ export async function createSupervisor({ directory = join(homedir(), '.mybots'),
       skillRuns.add(run);
       try { return await work; } finally { skillRuns.delete(run); }
     };
-    const performSkill = async ({ id: routineId, title, skill, input = {}, notify: notice = true }, bot, manual, signal) => {
+    const performSkill = async ({ id: routineId, title, skill, input = {}, notify: notice = true, evenQuiet, delayed }, bot, manual, signal) => {
       let reply, summary, failure = null;
       try {
         const { result } = await skills.run(skill, input, { signal }); const shown = describeResult(title, result); summary = shown.summary;
@@ -383,11 +394,11 @@ export async function createSupervisor({ directory = join(homedir(), '.mybots'),
       const stamp = now(); const current = db.requireBot(bot.id);
       db.transaction(() => {
         db.appendMessage(bot.id, { id: randomUUID(), role: 'user', text: `Rodar a habilidade “${title}”`, status: 'complete', origin: 'routine', ...(routineId ? { routineId } : {}), routineTitle: manual ? `${title} · agora` : title, createdAt: stamp });
-        db.appendMessage(bot.id, { id: randomUUID(), role: 'assistant', ...reply, createdAt: stamp });
+        db.appendMessage(bot.id, { id: randomUUID(), role: 'assistant', ...reply, ...(routineId && !failure ? { routineDelivery: { id: routineId, title, delayed } } : {}), createdAt: stamp });
         db.putBot({ ...current, updatedAt: stamp });
       });
       db.record(failure ? 'skill_failed' : 'skill_ran', `${title}: ${summary}`.slice(0, 300), bot.id); broadcast('activity.new');
-      if (notice && !failure) await deliver({ title, body: summary }, { id: 'mybots-skill-' + skill, botId: bot.id, botName: bot.name }).catch(() => {});
+      if (notice && !failure && (evenQuiet || !routines.quietUntil())) await deliver({ title, body: summary }, { id: 'mybots-skill-' + skill, botId: bot.id, botName: bot.name }).catch(() => {});
       if (failure) throw failure;
       return summary;
     };
@@ -567,7 +578,19 @@ export async function createSupervisor({ directory = join(homedir(), '.mybots'),
         skills: (tools.skills?.all() || []).filter(skill => (bot.skills || []).includes(skill.id)) };
     };
     // Changes of messages and bots go out with their content as soon as they are saved.
-    db.listen((event, data) => broadcast(event, event === 'bot.updated' ? (() => { const bot = db.bot(data.botId); return { botId: data.botId, bot: bot && botSummary(bot) }; })() : data));
+    db.listen((event, data) => {
+      if (event === 'bot.updated') {
+        const bot = db.bot(data.botId);
+        broadcast(event, { botId: data.botId, bot: bot && botSummary(bot) });
+      } else if (event === 'message.added' && data.message?.routineDelivery) {
+        let routineNotify = false;
+        try {
+          const routine = routines.get(data.message.routineDelivery.id);
+          routineNotify = routines.mayNotify(routine) && Boolean(data.roomId || !routine.conversationId || routine.conversationId === data.botId);
+        } catch {}
+        broadcast(event, { ...data, routineNotify });
+      } else broadcast(event, data);
+    });
     link.rpc = (method, params) => rpc(method, params);
     // "Assumir" / "Devolver ao bot" on the phone, from the app or the overlay. Handing back after a request for help
     // continues the bot's work as a new turn, like the browser.
@@ -741,7 +764,13 @@ export async function createSupervisor({ directory = join(homedir(), '.mybots'),
         case 'bot.profile': return profile(params.botId);
         case 'chat.send': {
           if (!uuid(params.requestId)) throw new Error('Pedido sem identificador válido.');
-          const bot = db.requireBot(params.botId); await refresh();
+          const bot = db.requireBot(params.botId);
+          const request = typeof params.text === 'string' ? params.text.trim() : '';
+          if (bot.isChief && request && request.length <= 8000 && !params.attachments?.length && !db.task(params.requestId)) {
+            const proposal = routineConversation.receive(bot, params.requestId, request, params.routineEditId);
+            if (proposal) return proposal;
+          }
+          await refresh();
           const selection = selectionFor(catalog(), bot);
           const status = statusFor({ ...bot, ...selection });
           if (!status?.loggedIn) throw new Error(status?.message || 'Esta IA não está conectada neste aparelho.');
@@ -869,7 +898,7 @@ export async function createSupervisor({ directory = join(homedir(), '.mybots'),
               try { attachments.discard([{ id: change.key }]); } catch {}
             }
           }
-          for (const routine of routines.all()) if (routine.enabled && routine.trigger.type !== 'notification' && !routine.nextRunAt) db.run('UPDATE routines SET next_run_at=? WHERE id=?', routines.next(routine.trigger), routine.id);
+          routines.reconcile();
           if (result.conflicts.length) broadcast('activity.new');
           routines.tick();
           return { applied: result.applied, skipped: result.skipped, conflicts: result.conflicts.length, files: result.files };
@@ -1029,6 +1058,9 @@ export async function createSupervisor({ directory = join(homedir(), '.mybots'),
         case 'outbox.ack': for (const id of Array.isArray(params.ids) ? params.ids.slice(0, 50) : []) outbox.get(id)?.done(); return { acknowledged: true };
         case 'device.timezone': return routines.setTimeZone(params.timeZone);
         case 'routines.list': return routines.all();
+        case 'routine.preferences': return routines.preferences(params.id, params);
+        case 'routine.runs': return routines.runs(params.id);
+        case 'routine.confirm': return routineConversation.confirm(params.id);
         case 'routine.update': return routines.update(params.id, { enabled: params.enabled });
         case 'routine.delete': return routines.remove(params.id);
         case 'routine.run': return routines.runNow(params.id);

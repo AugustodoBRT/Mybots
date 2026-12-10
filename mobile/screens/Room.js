@@ -18,15 +18,35 @@ import { desktop, pwa, readingColumn } from '../desktop';
 // Files in one message (the supervisor's attachments LIMITS.files says the same).
 const MAX_FILES = 20;
 
-function RoomView({ memoryVersion, savedDraft, savedFiles, drafts, draftKeys, onPin, room, data, onBack, onSend, onEdit, onCancel, onRespond, approvalBusy, onFile, fileBusy, phone, call, more, onEarlier }) {
+function RoomView({ memoryVersion, savedDraft, savedFiles, drafts, draftKeys, onPin, onReact, onDeleteMessage, focusMessage, room, data, onBack, onSend, onEdit, onCancel, onRespond, approvalBusy, onFile, fileBusy, phone, call, more, onEarlier }) {
   const openFile = useLiveCallback(onFile);
   const [draftTime] = useState(() => new Date().toISOString());
   const [held, setHeld] = useState(null); const hold = useLiveCallback(message => setHeld(message));
+  const [highlightedId, setHighlightedId] = useState(null);
+  const [listReset, setListReset] = useState(0);
+  const [initialNum, setInitialNum] = useState(15);
+  const lastFocus = useRef(null);
+  const focusTries = useRef(0);
   const messages = useMemo(() => [
     ...Object.entries(drafts || {}).filter(([key]) => key.startsWith(room.id + ':')).map(([key, text]) => ({ id: draftKeys?.[key] || 'draft:' + key, botId: key.slice(room.id.length + 1), role: 'assistant', text, status: 'complete', streaming: true, createdAt: draftTime })),
     ...[...room.messages].reverse()
   ], [room.messages, room.id, drafts, draftKeys, draftTime]);
   const { scroll, toEnd, away, props: scrollProps } = useStickyScroll(); const input = useRef(null);
+  useEffect(() => {
+    if (!focusMessage?.id || lastFocus.current === focusMessage.seq) return undefined;
+    const index = messages.findIndex(item => item.id === focusMessage.id);
+    if (index < 0) return undefined;
+    lastFocus.current = focusMessage.seq;
+    focusTries.current = 0;
+    setHighlightedId(focusMessage.id);
+    if (index >= initialNum) {
+      setInitialNum(Math.min(messages.length, index + 8));
+      setListReset(n => n + 1);
+    }
+    const timer = setTimeout(() => { scroll.current?.scrollToIndex?.({ index, animated: false, viewPosition: 0.5 }); }, index >= initialNum ? 180 : 100);
+    const clear = setTimeout(() => setHighlightedId(cur => cur === focusMessage.id ? null : cur), 3200);
+    return () => { clearTimeout(timer); clearTimeout(clear); };
+  }, [focusMessage?.id, focusMessage?.seq, messages.length, initialNum]);
   const [localDraft, setLocalDraft] = useState(''); const [localFiles, setLocalFiles] = useState([]);
   const draft = savedDraft ? savedDraft.value : localDraft, setDraft = savedDraft ? savedDraft.set : setLocalDraft;
   const files = savedFiles ? savedFiles.value : localFiles, setFiles = savedFiles ? savedFiles.set : setLocalFiles;
@@ -95,9 +115,13 @@ function RoomView({ memoryVersion, savedDraft, savedFiles, drafts, draftKeys, on
     </View>
     <KeyboardArea>
     <View style={styles.messagesWrap}>
-    <FlatList showsVerticalScrollIndicator={!desktop} ref={scroll} style={[styles.messages, readingColumn]} contentContainerStyle={styles.messagesContent} keyboardShouldPersistTaps="handled"
-      inverted data={messages} keyExtractor={messageKey} initialNumToRender={15} windowSize={7} maxToRenderPerBatch={4}
+    <FlatList key={listReset} showsVerticalScrollIndicator={!desktop} ref={scroll} style={[styles.messages, readingColumn]} contentContainerStyle={styles.messagesContent} keyboardShouldPersistTaps="handled"
+      inverted data={messages} keyExtractor={messageKey} initialNumToRender={initialNum} windowSize={highlightedId ? 40 : 7} maxToRenderPerBatch={highlightedId ? 80 : 4}
       {...scrollProps} removeClippedSubviews={false} maintainVisibleContentPosition={away ? { minIndexForVisible: 0 } : undefined}
+      onScrollToIndexFailed={({ index, averageItemLength }) => {
+        scroll.current?.scrollToOffset?.({ offset: Math.max(0, index * (averageItemLength || 100)), animated: false });
+        if (focusTries.current++ < 8) setTimeout(() => scroll.current?.scrollToIndex?.({ index, animated: false, viewPosition: 0.5 }), 120);
+      }}
       onEndReached={more ? () => onEarlier().catch(() => {}) : undefined} onEndReachedThreshold={0.25}
       ListFooterComponent={more ? <EarlierButton onPress={onEarlier} /> : null}
       ListEmptyComponent={room.messageCount ? null : <View>
@@ -105,7 +129,7 @@ function RoomView({ memoryVersion, savedDraft, savedFiles, drafts, draftKeys, on
         <Text style={styles.chatEmptyTitle}>{room.name}</Text>
         <Text style={styles.chatEmptyText}>Escreva para todos ou chame alguém com @. Os bots também podem se chamar entre si.</Text></View>}
       </View>}
-      renderItem={({ item }) => item.role === 'system' ? <Text style={styles.roomGone}>{item.text}</Text> : item.role === 'user' || byId[item.botId] ? <Actionable message={item} onHold={hold}><Message group message={item} bot={byId[item.botId] || members[0]} models={data.models || []} busy={sending} onRetry={retry} onFile={openFile} fileBusy={fileBusy} /></Actionable> : <Text style={styles.roomGone}>Um bot que saiu da sala respondeu aqui.</Text>}
+      renderItem={({ item }) => item.role === 'system' ? <Text style={styles.roomGone}>{item.text}</Text> : item.role === 'user' || byId[item.botId] ? <Actionable message={item} onHold={hold}><Message group message={item} bot={byId[item.botId] || members[0]} models={data.models || []} busy={sending} onRetry={retry} onFile={openFile} fileBusy={fileBusy} onHold={hold} focused={highlightedId === item.id} /></Actionable> : <Text style={styles.roomGone}>Um bot que saiu da sala respondeu aqui.</Text>}
       ListHeaderComponent={<View style={{ gap: 16 }}>
       {approvals.map(approval => <ApprovalCard key={approval.id} approval={approval} bot={byId[approval.botId]} onRespond={onRespond} busy={approvalBusy === approval.id} />)}
       {working.length > 1 ? working.filter(bot => drafts?.[room.id + ':' + bot.id]).map(bot => <View key={'stop:' + bot.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
@@ -129,16 +153,16 @@ function RoomView({ memoryVersion, savedDraft, savedFiles, drafts, draftKeys, on
       </ScrollView>
       {files.length ? <ScrollView horizontal style={styles.fileTray} contentContainerStyle={{ gap: 8 }} keyboardShouldPersistTaps="handled">{files.map((file, index) =>
         <View key={index} style={styles.fileChip}><FileChip file={file} onRemove={() => setFiles(old => old.filter((_, i) => i !== index))} /></View>)}</ScrollView> : null}
-      <Composer inputRef={input} value={draft} setValue={setDraft} onStop={working.length === 1 ? () => onCancel(working[0].id) : null} canSend={(Boolean(draft.trim()) || files.length > 0) && !sending && !memory.busy} phone={phone} call={call} onError={setError}
+      <Composer inputRef={input} bot={members[0]} value={draft} setValue={setDraft} onStop={working.length === 1 ? () => onCancel(working[0].id) : null} canSend={(Boolean(draft.trim()) || files.length > 0) && !sending && !memory.busy} phone={phone} call={call} onError={setError}
         onAttach={memoryItems.length ? () => setAttachOpen(true) : pwa || desktop ? attachWeb : phone ? attach : null} attachDisabled={memory.busy || sending || (!memoryItems.length && files.length >= MAX_FILES)}
-        onSend={() => send(draft)} accessibilityLabel="Mensagem para a sala"
+        onSend={textOverride => send(typeof textOverride === 'string' ? textOverride : draft)} accessibilityLabel="Mensagem para a sala"
         placeholder={named.length ? `Só ${named.map(bot => bot.name).join(' e ')} ${named.length > 1 ? 'respondem' : 'responde'}…` : 'Sem @, todos os bots respondem…'} />
       {attachOpen ? <AttachSheet visible onClose={() => setAttachOpen(false)} list={memoryItems}
         grid={[{ key: 'file', label: 'Arquivo', icon: 'file', onPress: pwa || desktop ? attachWeb : attach, disabled: files.length >= MAX_FILES }]} /> : null}
     </View>
     </KeyboardArea>
     {dragging ? <View pointerEvents="none" style={styles.dropOverlay}><View style={styles.dropBox}><Icon name="plus" size={28} color={C.accent} /><Text style={styles.dropText}>Solte para anexar à mensagem da sala</Text></View></View> : null}
-    <MessageActionSheet message={held} onClose={() => setHeld(null)} onQuote={message => setDraft(old => quoteOf(message) + old)} onPin={onPin} onResend={message => send(message.text)} canResend={!sending} />
+    <MessageActionSheet message={held} onClose={() => setHeld(null)} onQuote={message => { setDraft(old => quoteOf(message) + old); setTimeout(() => input.current?.focus?.(), 60); }} onReact={onReact} onPin={onPin} onDelete={onDeleteMessage} onResend={message => send(message.text)} canResend={!sending} />
   </View>;
 }
 

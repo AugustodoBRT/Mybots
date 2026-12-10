@@ -10,6 +10,14 @@ import { ImageBubble } from './ImageBubble';
 import { isPicture } from '../attachment-images';
 import { copyText } from '../native';
 
+/** On the computer, a quiet button that opens the message options; it shows while the pointer is over the message. */
+function MoreButton({ onPress }) {
+  if (!desktop || !onPress) return null;
+  return <Pressable accessibilityRole="button" accessibilityLabel="Opções da mensagem" dataSet={{ hoverOnly: 'true' }} hitSlop={6}
+    onPress={onPress} style={({ hovered }) => [{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', width: 22, height: 22, borderRadius: 6 }, hovered && { backgroundColor: C.text + '12' }]}>
+    <Icon name="more" size={14} color={C.muted} /></Pressable>;
+}
+
 /** On the computer, a quiet button that copies the message; it shows while the pointer is over the message. */
 function CopyButton({ text }) {
   const [copied, setCopied] = useState(false);
@@ -53,7 +61,7 @@ export function DecisionCard({ decision }) {
   </View>;
 }
 
-export function MessageView({ message, bot, models, onRetry, busy, onFile, fileBusy, group = false }) {
+export function MessageView({ message, bot, models, onRetry, busy, onFile, fileBusy, group = false, onHold, focused = false }) {
   const routine = message.origin === 'routine' || message.origin === 'team' || message.origin === 'decision' || message.origin === 'job';
   const user = message.role === 'user' && !routine;
   const [expanded, setExpanded] = useState(false);
@@ -73,24 +81,24 @@ export function MessageView({ message, bot, models, onRetry, busy, onFile, fileB
   </View>;
   const files = message.attachments?.length ? <View style={styles.messageFiles}>{message.attachments.map(file => isPicture(file) ? <ImageBubble key={file.id} file={file} onPress={onFile} /> : user ? <FileChip key={file.id} file={file} busy={fileBusy === file.id} onPress={onFile} /> : <FileCard key={file.id} file={file} busy={fileBusy === file.id} onPress={onFile} />)}</View> : null;
   if (user) return <View dataSet={desktop ? { desktopMessage: "user" } : undefined} style={[styles.messageRow, styles.userMessageRow, ...(message.reaction ? [{ marginBottom: 14 }] : [])]}>
-    <View style={[styles.messageBubble, styles.userBubble]}>
+    <View style={focused ? [styles.messageBubble, styles.userBubble, { borderWidth: 1.5, borderColor: C.accent }] : [styles.messageBubble, styles.userBubble]}>
       {files}
       {message.text && message.text !== 'Veja o anexo.' ? <Text selectable style={styles.messageText}>{message.text}</Text> : null}
       {(() => { const stamp = (message.via === 'chief' ? `${message.asker || 'Você'} · ` : '') + time + (message.live ? (message.delivered === 'live' ? ' · entregue ao bot enquanto ele trabalhava' : ' · chega ao bot na próxima ação dele') : '');
-        return desktop ? <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 6, marginTop: 5 }}>{message.text !== 'Veja o anexo.' ? <CopyButton text={message.text} /> : null}<Text style={[styles.userTime, { marginTop: 0 }]}>{stamp}</Text></View>
+        return desktop ? <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 6, marginTop: 5 }}>{message.text !== 'Veja o anexo.' ? <CopyButton text={message.text} /> : null}{onHold ? <MoreButton onPress={() => onHold(message)} /> : null}<Text style={[styles.userTime, { marginTop: 0 }]}>{stamp}</Text></View>
           : <Text style={styles.userTime}>{stamp}</Text>; })()}
       {message.reaction ? <>{error}<View accessible accessibilityLabel={`Reação: ${message.reaction}`} style={styles.reaction}><Text style={styles.reactionText}>{message.reaction}</Text></View></> : error}
     </View>
   </View>;
-  return <View dataSet={desktop ? { desktopMessage: "assistant" } : undefined} style={styles.messageRow}>
+  return <View dataSet={desktop ? { desktopMessage: "assistant" } : undefined} style={message.reaction ? [styles.messageRow, { marginBottom: 14 }] : styles.messageRow}>
     {group ? <Avatar bot={bot} size={30} animated={false} tile={false} /> : null}
-    <View style={[styles.messageBubble, styles.assistantBubble]}>
-      {desktop ? <View style={styles.messageMeta}>{group || desktop ? <Text style={styles.messageSpeaker}>{bot.name}</Text> : null}<Text style={styles.messageTime}>{time}{model ? ` · ${model}` : ''}{message.usage ? ` · ${tokensLabel(message.usage.input + message.usage.output)} tokens` : ''}</Text>{desktop ? <View style={{ flex: 1, minWidth: 8 }} /> : null}<CopyButton text={message.text} /></View>
+    <View style={focused ? [styles.messageBubble, styles.assistantBubble, { borderWidth: 1.5, borderColor: C.accent }] : [styles.messageBubble, styles.assistantBubble]}>
+      {desktop ? <View style={styles.messageMeta}>{group || desktop ? <Text style={styles.messageSpeaker}>{bot.name}</Text> : null}<Text style={styles.messageTime}>{time}{model ? ` · ${model}` : ''}{message.usage ? ` · ${tokensLabel(message.usage.input + message.usage.output)} tokens` : ''}</Text>{desktop ? <View style={{ flex: 1, minWidth: 8 }} /> : null}<CopyButton text={message.text} />{onHold ? <MoreButton onPress={() => onHold(message)} /> : null}</View>
         : group ? <View style={styles.messageMeta}><Text style={styles.messageSpeaker}>{bot.name}</Text><Text style={styles.messageTime}>{time}</Text></View>
         : message.fallback ? <View style={styles.messageMeta}><Text style={styles.messageTime}>Respondido pela IA reserva</Text></View> : null}
       {files}
       <RichText files={message.attachments} botId={bot.id} onFile={desktop ? onFile : undefined} id={message.id} text={message.text} textStyle={styles.messageText} />
-      {message.decision ? <><DecisionCard decision={message.decision} />{error}</> : error}
+      {(() => { const tail = message.decision ? <><DecisionCard decision={message.decision} />{error}</> : error; return message.reaction ? <>{tail}<View accessible accessibilityLabel={`Reação: ${message.reaction}`} style={styles.reaction}><Text style={styles.reactionText}>{message.reaction}</Text></View></> : tail; })()}
     </View>
   </View>;
 }

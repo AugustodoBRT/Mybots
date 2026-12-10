@@ -158,7 +158,7 @@ export function NoteReader({ note, bots, hues, onOpen, width = 0, top = null }) 
 const s = themed(() => ({
   reader: { flex: 1, flexDirection: 'row' },
   scroll: { paddingHorizontal: 22, paddingTop: 28, paddingBottom: 96 },
-  column: { width: '100%', maxWidth: 740, alignSelf: 'center' },
+  column: { width: '100%', maxWidth: 720, alignSelf: 'center' },
   title: { fontFamily: F.b, fontSize: 31, lineHeight: 39, letterSpacing: -0.4 },
   path: { fontFamily: F.m, fontSize: 12.5, marginTop: 6, marginBottom: 18 },
   props: { borderBottomWidth: 1, paddingBottom: 14, marginBottom: 22, gap: 2 },

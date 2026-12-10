@@ -213,19 +213,19 @@ export function SettingsSheet({ visible, inline, onClose, a }) {
   const pane = active === 'passwords' ? <PasswordsScreen bots={bots} onChanged={setPasswords} />
     : <ScrollView style={styles.sheetOptions} contentContainerStyle={{ paddingBottom: 24 }} keyboardShouldPersistTaps="handled">{body(active)}</ScrollView>;
   const inner = <>
-      {wide ? <View style={{ flex: 1, flexDirection: 'row', gap: 28 }}>
-        <View style={{ width: 280 }}><Text style={[s.title, { flex: 0, marginBottom: 14 }]}>Ajustes</Text>{search}<View style={{ height: 6 }} /><ScrollView contentContainerStyle={{ paddingBottom: 24 }} keyboardShouldPersistTaps="handled">{rows}{!shown.length ? <Text style={s.empty}>Nada nos ajustes combina com essa busca.</Text> : null}</ScrollView></View>
-        <View style={{ flex: 1, minWidth: 0 }}>
+      {wide ? <View style={{ flex: 1, flexDirection: 'row', gap: 28, width: '100%', maxWidth: 1020, alignSelf: 'center' }}>
+        <View style={{ width: 260 }}><Text style={[s.title, { flex: 0, marginBottom: 14 }]}>Ajustes</Text>{search}<View style={{ height: 6 }} /><ScrollView contentContainerStyle={{ paddingBottom: 24 }} keyboardShouldPersistTaps="handled">{rows}{!shown.length ? <Text style={s.empty}>Nada nos ajustes combina com essa busca.</Text> : null}</ScrollView></View>
+        <View style={{ flex: 1, minWidth: 0, maxWidth: 720 }}>
           <View style={s.header}>{active === 'passwords' ? <IconButton icon="back" label="Voltar a Senhas e carteira" onPress={() => setPage('secrets')} size={42} /> : null}<Text style={s.title} numberOfLines={1}>{title}</Text>{inline ? null : <IconButton icon="close" label="Fechar os ajustes" onPress={onClose} size={42} />}</View>
-          <View style={{ flex: 1, maxWidth: 920 }}>{pane}</View></View>
-      </View> : <>
+          <View style={{ flex: 1, maxWidth: 720 }}>{pane}</View></View>
+      </View> : <View style={{ flex: 1, width: '100%', maxWidth: 720, alignSelf: 'center' }}>
         <View style={s.header}>
           {page ? <IconButton icon="back" label="Voltar aos ajustes" onPress={() => setPage(back)} size={42} /> : null}
           <Text style={s.title} numberOfLines={1}>{title}</Text>
-          <IconButton icon="close" label="Fechar os ajustes" onPress={onClose} size={42} />
+          {inline ? null : <IconButton icon="close" label="Fechar os ajustes" onPress={onClose} size={42} />}
         </View>
         {page ? pane : <ScrollView style={styles.sheetOptions} contentContainerStyle={{ paddingBottom: 24 }} keyboardShouldPersistTaps="handled">{search}{shown.length ? <View style={s.group}>{rows}</View> : null}{!shown.length ? <Text style={s.empty}>Nada nos ajustes combina com essa busca.</Text> : null}</ScrollView>}
-      </>}
+      </View>}
   </>;
   if (inline) return <View style={{ flex: 1, paddingHorizontal: 32, paddingTop: 26, paddingBottom: 12 }}>{inner}</View>;
   return <Modal transparent visible={visible} animationType="slide" onRequestClose={() => (page && !wide ? setPage(back) : onClose())}>

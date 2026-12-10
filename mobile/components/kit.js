@@ -1,11 +1,13 @@
 import { View, Text, Pressable, ScrollView } from 'react-native';
 import { C, F, Icon, themed } from '../theme';
 import { TOP } from '../styles';
+import { desktop } from '../desktop';
 
 // The phone's building blocks since the redesign: a top bar with round buttons, section titles, grouped lists in one card,
 // pill buttons. Pages use these instead of drawing their own so every screen looks the same.
 const s = themed(() => ({
-  top: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingTop: TOP + 10, paddingBottom: 10, paddingHorizontal: 16, backgroundColor: C.bg },
+  top: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingTop: desktop ? 18 : TOP + 10, paddingBottom: 10, paddingHorizontal: 16, backgroundColor: C.bg, ...(desktop ? { width: '100%', maxWidth: 720, alignSelf: 'center' } : {}) },
+  pageInner: { paddingHorizontal: 16, paddingTop: 4, ...(desktop ? { width: '100%', maxWidth: 720, alignSelf: 'center' } : {}) },
   round: { width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center', backgroundColor: C.surface },
   roundOn: { backgroundColor: C.accent },
   title: { color: C.text, fontFamily: F.b, fontSize: 18, textAlign: 'center' },
@@ -35,8 +37,9 @@ export function RoundButton({ icon, label, onPress, on, dot, children }) {
 
 /** The top of a page: a round button on the left (menu or back), the title in the middle, an optional one on the right. */
 export function TopBar({ title, sub, left, right }) {
+  const shownLeft = desktop && left?.props?.icon === 'menu' ? null : left;
   return <View style={s.top}>
-    {left || <View style={{ width: 46 }} />}
+    {shownLeft || <View style={{ width: 46 }} />}
     <View style={{ flex: 1 }}><Text style={s.title} numberOfLines={1}>{title}</Text>{sub ? <Text style={s.sub} numberOfLines={1}>{sub}</Text> : null}</View>
     {right || <View style={{ width: 46 }} />}
   </View>;
@@ -77,7 +80,7 @@ export function Chip({ title, onPress, icon }) {
 
 export const Note = ({ children, style }) => <Text style={[s.note, style]}>{children}</Text>;
 
-/** A scrolling page body with the room the floating tab bar needs at the bottom. */
+/** A scrolling page body with the room the floating tab bar needs at the bottom, centered to a readable width on desktop. */
 export function Page({ children, tabs = true, style }) {
-  return <ScrollView style={{ flex: 1, backgroundColor: C.bg }} contentContainerStyle={[{ paddingHorizontal: 16, paddingTop: 4, paddingBottom: tabs ? 24 : 30 }, style]} keyboardShouldPersistTaps="handled">{children}</ScrollView>;
+  return <ScrollView style={{ flex: 1, backgroundColor: C.bg }} contentContainerStyle={[s.pageInner, { paddingBottom: tabs ? 24 : 30 }, style]} keyboardShouldPersistTaps="handled">{children}</ScrollView>;
 }

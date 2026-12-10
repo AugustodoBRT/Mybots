@@ -1,3 +1,4 @@
+import { publicFeedUrl } from './feed.mjs';
 import { describeAction } from './activity.mjs';
 import { forgetMemory, forgetSubject, matchingSubject, memoryForTask, memoryGeneration, memoryRisk, memoryView, saveMemory } from './person-memory.mjs';
 import { goalsRpc } from './goals.mjs';
@@ -107,7 +108,8 @@ export function notifyUser() {
 const DEVICE_CALLS = { 'notifications.recent': 'notifications', 'sms.search': 'smsSearch', 'sms.send': 'smsSend', 'contacts.search': 'contactsSearch',
   'calls.search': 'callLog', 'location.get': 'location', 'device.status': 'status' };
 
-const chiefOnly = tool => tool.startsWith('shared.') || tool.startsWith('goal.') || ['team.status', 'team.update_bot', 'team.routines', 'team.routine_update', 'team.usage', 'team.overlap', 'profile.write', 'team.skills', 'team.enable_skill', 'team.install_skill', 'team.checklist', 'team.check', 'initiative.watch', 'initiative.unwatch', 'initiative.get', 'initiative.set', 'style.write'].includes(tool);
+const FEED_TOOLS = new Set(['feed.publish', 'browser.open', 'browser.read']);
+const chiefOnly = tool => tool.startsWith('shared.') || tool.startsWith('goal.') || tool === 'feed.publish' || ['team.status', 'team.update_bot', 'team.routines', 'team.routine_update', 'team.usage', 'team.overlap', 'profile.write', 'team.skills', 'team.enable_skill', 'team.install_skill', 'team.checklist', 'team.check', 'initiative.watch', 'initiative.unwatch', 'initiative.get', 'initiative.set', 'style.write'].includes(tool);
 export class Tools {
   constructor(db, { changed = () => {}, notify = notifyUser, approvalMs = 120000, email = null, device = null, approvalNotice = null } = {}) {
     this.approvalNotice = approvalNotice;
@@ -125,7 +127,7 @@ export class Tools {
     const token = randomBytes(32).toString('hex');
     const workspace = join(this.db.directory, 'workspaces', task.bot_id); mkdirSync(workspace, { recursive: true, mode: 0o700 });
     mkdirSync(join(this.db.directory, 'secrets'), { recursive: true, mode: 0o700 });
-    const run = { taskId: task.id, botId: task.bot_id, signal, lane, memoryGeneration: memoryGeneration(this.db), calls: new Map() };
+    const run = { taskId: task.id, botId: task.bot_id, signal, lane, feedOnly: this.db.message(task.message_id)?.feedOnly === true, memoryGeneration: memoryGeneration(this.db), calls: new Map() };
     this.runs.set(token, run);
     const close = () => {
       this.runs.delete(token);
@@ -284,12 +286,12 @@ export class Tools {
     // "Pouco acesso" hides what it blocks; elsewhere a blocked tool stays listed, so the bot can say where to allow it.
     const bot = this.db.requireBot(run.botId);
     const memory = memoryForTask(this.db, run.taskId, run.liveMessage);
-    const hidden = tool => /^(?:memory_|profile_|style_)/.test(tool.name) || (memory.paused || memory.memoryless) && (tool.name === 'person_memory_save' || tool.name === 'person_memory_read' || memory.memoryless && tool.name === 'person_memory_forget');
+    const hidden = tool => run.feedOnly && !FEED_TOOLS.has(MCP_NAMES[tool.name]) || tool.name === 'feed_publish' && !this.feed?.canPublish(run.taskId) || /^(?:memory_|profile_|style_)/.test(tool.name) || (memory.paused || memory.memoryless) && (tool.name === 'person_memory_save' || tool.name === 'person_memory_read' || memory.memoryless && tool.name === 'person_memory_forget');
     const chrome = run.lane === 'pc' && browserMode(bot) === 'claude';
     return [...MCP_TOOLS.filter(tool => !hidden(tool) && (!chrome || !BROWSER_TOOLS.includes(MCP_NAMES[tool.name]) || tool.name === 'browser_ask_user') && (!DESKTOP_TOOLS.includes(MCP_NAMES[tool.name]) || run.lane === 'pc' && this.policy(run.botId, 'desktop') === 'allow' && (this.desktopAvailable?.() ?? true)) && (!PHONE_TOOLS.includes(MCP_NAMES[tool.name]) || this.policy(run.botId, 'phone') === 'allow') && (!MCP_NAMES[tool.name]?.startsWith('job.') || this.policy(run.botId, run.lane === 'pc' ? 'computer' : 'shell') !== 'deny') && this.policy(run.botId, grantOf(MCP_NAMES[tool.name])) !== 'deny').map(tool => tool.annotations?.readOnlyHint ? tool : { ...tool,
       description: tool.description + ' Em approval_reason, diga em uma frase por que este pedido precisa da ação.',
       inputSchema: { ...tool.inputSchema, properties: { ...tool.inputSchema.properties, approval_reason: { type: 'string', maxLength: 300 } } }
-    }), ...(this.apps?.toolsFor(tool => this.policy(run.botId, tool) !== 'deny') || [])];
+    }), ...(!run.feedOnly && this.apps?.toolsFor(tool => this.policy(run.botId, tool) !== 'deny') || [])];
   }
   /** Calls by MCP name, from either bridge: built-in names map to tools, x<id>_ names to connected apps. */
   /**
@@ -316,6 +318,7 @@ export class Tools {
   async call(token, { bridgeId, callId, tool, args }, app = null) {
     const run = this.context(token, bridgeId);
     if (!uuid(callId)) throw new Error('Chamada inválida.');
+    if (run.feedOnly && !FEED_TOOLS.has(tool)) throw new Error('Esta ronda é só para ler fontes e escrever no Feed.');
     let normalized, reason;
     try {
       if (args && Object.hasOwn(args, 'approval_reason')) {
@@ -357,6 +360,11 @@ export class Tools {
     try {
       this.requireGrant(run, tool);
       const bot = this.db.requireBot(run.botId);
+      if (tool === 'feed.publish') {
+        if (!this.feed || !this.initiative) throw new Error('O Feed não está disponível.');
+        return this.feed.publish({ bot, taskId: run.taskId, day: this.initiative.wall().day,
+          quiet: this.initiative.quiet(), webSources: run.feedSources }, args);
+      }
       if (tool.startsWith('person_memory.')) {
         const state = memoryForTask(this.db, run.taskId, run.liveMessage);
         if (tool === 'person_memory.forget') {
@@ -571,6 +579,7 @@ export class Tools {
    */
   async connectorPermission(run, { tool_name: name, input }) {
     const deny = message => ({ behavior: 'deny', message });
+    if (run.feedOnly) return deny('Esta ronda é só para ler fontes e escrever no Feed.');
     if (name === 'WebSearch') return { behavior: 'allow', updatedInput: input };
     if (name === 'WebFetch') {
       const url = String(input?.url || '');
@@ -613,6 +622,7 @@ export class Tools {
     const run = this.runs.get(token);
     if (!run || !this.runsHas(run) || !body || typeof body !== 'object') throw new Error('Autorização de execução inválida ou encerrada.');
     const text = (value, max) => typeof value === 'string' ? value.slice(0, max) : '';
+    if (run.feedOnly) return { allow: false, message: 'Esta ronda é só para ler fontes e escrever no Feed.' };
     const decision = body.kind === 'command' ? await this.computerPermission(run, 'Bash', { command: text(body.command, 2000), ...(body.reason ? { description: text(body.reason, 300) } : {}) })
       : body.kind === 'file' ? await this.computerPermission(run, 'Write', { file_path: text(body.path, 2000) }) : { behavior: 'deny' };
     return { allow: decision.behavior === 'allow', ...(decision.message ? { message: decision.message } : {}) };
@@ -625,7 +635,7 @@ export class Tools {
     const id = 'chrome:' + body.tool_use_id; const previous = run.calls.get(id);
     if (previous) throw new Error('Esta chamada do Chrome já foi decidida. Inicie uma nova chamada.');
     if (run.calls.size >= 100) throw new Error('Esta resposta já usou 100 ferramentas: termine e continue na próxima mensagem.');
-    const promise = (run.chain || Promise.resolve()).then(() => this.chromePermission(run, body.tool_name, body.tool_input)).then(result => ({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: result.behavior, permissionDecisionReason: result.message || 'Autorizado pelo MyBots no celular.' } }));
+    const promise = (run.chain || Promise.resolve()).then(() => run.feedOnly ? { behavior: 'deny', message: 'Use as fontes do Feed.' } : this.chromePermission(run, body.tool_name, body.tool_input)).then(result => ({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: result.behavior, permissionDecisionReason: result.message || 'Autorizado pelo MyBots no celular.' } }));
     run.chain = promise.catch(() => {});
     run.calls.set(id, { hash, promise }); return promise;
   }
@@ -822,6 +832,7 @@ export class Tools {
         this.browser.pages.set(bot.id, { where: 'pc', engine: 'claude-chrome', title: 'Chrome principal · Claude', url: '' });
       }
       const mine = run.lane === 'pc' && browserMode(bot) === 'mine';
+      if (run.feedOnly && mine) throw new Error('Use as fontes da Memória, das Metas ou das Instruções do Feed.');
       const checkMine = () => {
         if (mine && [...this.browser.control].some(([id, who]) => who === 'person' && browserMode(this.db.bot(id)) === 'mine')) throw new Error('A pessoa assumiu Meu Chrome. Espere ela devolver.');
       };
@@ -921,6 +932,10 @@ export class Tools {
         const size = args.size ? VIEWPORTS[args.size] : { width: args.width, height: args.height, mobile: args.width < 900 };
         result = { ...await command(run.botId, 'viewport', size), size: args.size || `${args.width}×${args.height}`, next: 'Use browser_read ou browser_screenshot para ver a página nesse tamanho.' };
       } else result = { untrusted: true, notice: BROWSER_NOTICE, ...await command(run.botId, tool.slice(8), args) };
+      if (tool === 'browser.read' && this.feed?.canPublish(run.taskId)) {
+        const source = publicFeedUrl(result.url);
+        if (source) (run.feedSources ||= new Set()).add(source);
+      }
       if (submitted) this.recordAction(run, describeAction('browser.submit', { fields: target.fields, label: target.label }, result, target));
       if (tool !== 'browser.ask_user') await this.browserStep(run, tool, args, result, target, command);
       // The bot's browser card on the canvas follows it: the page it is on and the size it is testing.

@@ -792,6 +792,16 @@ export async function createSupervisor({ directory = join(homedir(), '.mybots'),
           return { ok: true };
         }
         case 'tasks.list': return publicTasks();
+        case 'jobs.list': {
+          const targetBots = params.botId ? [db.requireBot(params.botId)] : db.bots().filter(bot => !bot.deletedAt);
+          const lists = await Promise.all(targetBots.map(async bot => {
+            const res = await jobs.list({ botId: bot.id, lane: 'app' });
+            return (res.jobs || []).map(job => ({ ...job, botId: bot.id, botName: bot.name, where: kind === 'computer' ? 'computador' : job.where }));
+          }));
+          return { jobs: lists.flat().sort((a, b) => String(b.startedAt).localeCompare(String(a.startedAt))).slice(0, 60) };
+        }
+        case 'jobs.log': db.requireBot(params.botId); return jobs.log({ botId: params.botId, lane: 'app' }, { id: String(params.id || ''), bytes: params.bytes });
+        case 'jobs.stop': { db.requireBot(params.botId); const result = await jobs.stop({ botId: params.botId, lane: 'app' }, { id: String(params.id || '') }); broadcast('activity.new'); return result; }
         // The line of one bot: pause and resume it, or send the running turn a new instruction ("corrigir rumo").
         case 'queue.pause': return queue.pause(params.botId, params.paused !== false);
         case 'task.steer': {

@@ -41,7 +41,7 @@ import { ComputerScreen } from './screens/Computer';
 import { MyBotScreen } from './screens/MyBot';
 import { Drawer, botStatus } from './components/Drawer';
 import { RoutinesSheet } from './components/Lists';
-import { PhoneTabs } from './components/PhoneTabs';
+import { PhoneTabs, PHONE_TABS } from './components/PhoneTabs';
 import { ScreenFade } from './components/ScreenFade';
 import BotProfile from './BotProfile';
 import { FilePreview } from './components/FilePreview';
@@ -897,7 +897,7 @@ function AppMain() {
           onOpen={openDesktopBot} onRoom={openDesktopRoom} team={team} onTeam={openTeam} onCreateChief={canCreateChief ? startChief : null} onHome={goHome} onSearch={() => setSearchVisible(true)} onCreate={() => setCreateVisible(true)} onNewRoom={() => setRoomSheet({})}
           onProfile={(target, tab) => { setProfileTab(tab || null); setProfileId(target.id); }} onActivity={() => setActivityVisible(true)} onMaintenance={() => setMaintenanceVisible(true)} onWallet={nativeAvailable && !desktop && backend !== 'pc' ? () => setWalletVisible(true) : undefined} onRespond={respondApproval} approvalBusy={approvalBusy} onComplete={completeItem} call={(method, params) => supervisor.current.call(method, params)}>
           {roomView || chatView || teamView}</DesktopShell>
-      : <View style={{ flex: 1, backgroundColor: C.bg }}><ScreenFade screen={deskPage || roomId || selected || pageTab || 'team'}>{guidePage || memoryView || canvasView || tabPage || roomView || chatView || phoneTeam}</ScreenFade>
+      : <View style={{ flex: 1, backgroundColor: C.bg }}><ScreenFade screen={deskPage || roomId || selected || pageTab || 'team'} order={!deskPage && !roomId && (pageTab || route.kind === 'home') ? PHONE_TABS.findIndex(([key]) => key === (pageTab || 'chat')) : 9}>{guidePage || memoryView || canvasView || tabPage || roomView || chatView || phoneTeam}</ScreenFade>
         {!deskPage && !roomId && (pageTab || route.kind === 'home') ? <PhoneTabs current={pageTab || 'chat'} dots={{ today: waitingAny }}
           onPick={key => key === 'chat' ? goHome() : goTab(key)} /> : null}
         <Drawer visible={menuOpen} onClose={() => setMenuOpen(false)} items={menuItems} head={chiefBot ? { bot: chiefBot, sub: data?.connection?.loggedIn ? 'conectado' : 'verificando a IA…' } : null}

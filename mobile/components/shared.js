@@ -81,7 +81,11 @@ export function useStickyScroll() {
   return { scroll, toEnd, away, props: { onScroll, scrollEventThrottle: 100 } };
 }
 
-export function ToEndButton({ onPress }) {
+export function ToEndButton({ onPress, count = 0 }) {
+  // With new messages below, it says how many, like a chat app's "2 novas".
+  if (count) return <Pressable accessibilityRole="button" accessibilityLabel={`Ir para ${count > 1 ? `as ${count} mensagens novas` : 'a mensagem nova'}`} onPress={onPress}
+    style={({ pressed }) => [styles.toEnd, { width: undefined, flexDirection: 'row', gap: 6, paddingHorizontal: 14, backgroundColor: C.accent, borderColor: C.accent }, pressed && styles.pressed]}>
+    <Text style={{ color: C.accentInk, fontFamily: F.b, fontSize: 13 }}>{count > 1 ? `${count} novas` : '1 nova'}</Text><Icon name="down" size={16} color={C.accentInk} stroke={2.4} /></Pressable>;
   return <Pressable accessibilityRole="button" accessibilityLabel="Ir para as mensagens mais novas" onPress={onPress} style={({ pressed }) => [styles.toEnd, pressed && styles.pressed]}><Icon name="down" size={20} color={C.accent} stroke={2.2} /></Pressable>;
 }
 

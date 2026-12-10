@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { View, Text, Pressable } from 'react-native';
 import { Avatar, IconButton } from './shared';
 import { Drawer } from './Drawer';
+import { Collapse } from './Motion';
 import { useStore } from '../state/useStore';
 import { C, F, themed } from '../theme';
 import { TOP } from '../styles';
@@ -46,7 +47,8 @@ export function ChatTop({ bot, avatarState, state, stateColor, onProfile, onBack
         : onBack ? <IconButton icon="back" label="Voltar" onPress={onBack} size={46} tint={C.text} /> : null}
     </View>
     <Pressable accessibilityRole="button" accessibilityLabel={`Abrir perfil de ${bot.name}`} onPress={onProfile} style={({ pressed }) => [s.who, pressed && { opacity: 0.7 }]}>
-      {faceless ? null : <Avatar bot={bot} size={70} state={avatarState} />}
+      {/* the face grows into the top once the conversation starts, instead of popping in */}
+      <Collapse open={!faceless} size={70}><Avatar bot={bot} size={70} state={avatarState} /></Collapse>
       <View style={[s.pill, faceless && s.pillAlone]}>
         <Text style={s.name} numberOfLines={1}>{bot.name}</Text>
         {state ? <Text style={[s.state, { color: stateColor || C.muted }]} numberOfLines={1}> · {state}</Text> : null}

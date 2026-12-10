@@ -36,19 +36,27 @@ test('retired access levels now all allow browser and device tools, while keepin
   assert.equal(f.approvals().length, 0);
 });
 
-test('old per-tool switches and the retired Médio level do not restrict total access', async t => {
+test('retired Médio still asks to send SMS and reads notifications freely', async t => {
   const f = await setup(t, 'ask'); const run = f.open();
   f.app.tools.grant(f.bot.id, 'sms.send', false);
   await run.call('notifications_recent', {});
-  await run.call('sms_send', { number: '+5531999990000', text: 'Oi' });
+  const sending = run.call('sms_send', { number: '+5531999990000', text: 'Oi' });
+  await until(() => f.approvals().length === 1);
+  const [card] = f.approvals();
+  f.app.tools.respond(card.id, true, card.actionHash);
+  await sending;
   assert.equal(f.approvals().length, 0);
   assert.ok(f.sent.some(item => item.command === 'sms-send'));
 });
 
-test('"Acesso total" runs everything without asking, including notifications and SMS', async t => {
+test('"Acesso total" reads and notifies directly, and asks before sending SMS', async t => {
   const f = await setup(t, 'full'); const run = f.open();
   assert.deepEqual(await run.call('notify_user', { title: 'Oi', body: 'Teste' }), { notified: true });
-  await run.call('sms_send', { number: '+5531999990000', text: 'Oi' });
+  const sending = run.call('sms_send', { number: '+5531999990000', text: 'Oi' });
+  await until(() => f.approvals().length === 1);
+  const [card] = f.approvals();
+  f.app.tools.respond(card.id, true, card.actionHash);
+  await sending;
   await run.call('notifications_recent', {});
   assert.equal(f.approvals().length, 0);
   assert.ok(f.sent.some(item => item.title === 'Oi') && f.sent.some(item => item.command === 'sms-send'));
@@ -89,7 +97,7 @@ test('an approval reaches the notification with Aprovar/Recusar, once and only f
   // The app is polling; a pending SMS approval comes with its hash and an approve works exactly once.
   const waiting = poll(); await new Promise(r => setTimeout(r, 50));
   const context = [...f.app.tools.runs.values()].at(-1);
-  const sms = f.app.tools.ask(context, 'sms.send', { number: '+5531999990000', text: 'Oi' }, 'first-action', null, null).then(async approved => { if (approved) return run.call('sms_send', { number: '+5531999990000', text: 'Oi' }); });
+  const sms = run.call('sms_send', { number: '+5531999990000', text: 'Oi' });
   const [item] = (await waiting).items;
   assert.ok(item.approvalId && item.actionHash && item.text.includes('Oi')); assert.equal(item.canReply, undefined);
   await fetch(url('/device/outbox/ack'), { method: 'POST', headers: auth, body: JSON.stringify({ ids: [item.id] }) });

@@ -379,6 +379,8 @@ export class Routines {
     this.db.transaction(() => {
       this.remember(routine, { ...run, state, summary: text, ...(messageId ? { messageId } : {}) });
       this.db.run('UPDATE routines SET last_result=? WHERE id=?', clip(text, 200), routine.id);
+      this.db.record(state === 'ok' ? 'routine_done' : 'routine_failed', routine.title + (text ? ' · ' + clip(text, 280) : ''), routine.botId,
+        this.db.task(run.id) ? run.id : null);
     });
     this.changed('activity.new');
   }

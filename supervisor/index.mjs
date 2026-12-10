@@ -1,3 +1,4 @@
+import { activityTimeline } from './activity.mjs';
 import { conversationMemoryless, finishMemoryReview, memoryMethods, memoryReview, memoryRpc, memorySettings, memoryView, migrateMemory, memoryRisk } from './person-memory.mjs';
 import { priceOf } from '../lib/pricing.mjs';
 import { diagnosticText } from '../mobile/diagnostics.js';
@@ -560,7 +561,10 @@ export async function createSupervisor({ directory = join(homedir(), '.mybots'),
         negotiations: negotiations.list(),
         budgets: db.budgets(),
         decisions: decisions ? decisions.open().map(({ id, botId, bot, question, options, deadline }) => ({ id, botId, bot, question, options, deadline })) : [],
-        approvals: [...db.all("SELECT * FROM approvals WHERE state='pending'").map(row => ({ id: row.id, taskId: row.task_id, actionHash: row.action_hash, ...JSON.parse(row.body) })), ...negotiations.cards()],
+        approvals: [...tools.approvalCards('pending'), ...negotiations.cards()],
+        approvalHistory: [...tools.approvalCards('history'), ...negotiations.approvalHistory()]
+          .sort((a, b) => String(b.resolvedAt || b.expiresAt).localeCompare(String(a.resolvedAt || a.expiresAt))).slice(0, 60),
+        approvalPermissions: tools.approvalPermissions(),
         // Only the tasks still going (the app shows them and their step); the history comes by tasks.list.
         tasks: publicTasks(db.activeTasks()), activity: db.all('SELECT * FROM activity ORDER BY id DESC LIMIT 50'),
         heartbeat: db.get('SELECT created_at FROM heartbeats ORDER BY id DESC LIMIT 1')?.created_at, lastWake, nextRoutineAt: nextWake(),
@@ -833,7 +837,7 @@ export async function createSupervisor({ directory = join(homedir(), '.mybots'),
         case 'negotiation.list': return negotiations.list();
         case 'negotiation.save': { const result = negotiations.save(params); broadcast('activity.new'); return result; }
         case 'negotiation.cancel': return negotiations.cancel(params.id);
-        case 'negotiation.respond': return negotiations.respond(params.offerId, params.accept);
+        case 'negotiation.respond': return negotiations.respond(params.offerId, params.accept, params.reason ?? '');
         case 'free.get': return tools.freeSettings();
         case 'free.set': return tools.setFreeList(params.ask);
         // The bot's browser on the phone, watched from the window of the computer: one picture at a time (the window asks for the next
@@ -857,9 +861,11 @@ export async function createSupervisor({ directory = join(homedir(), '.mybots'),
         case 'phone.status': return phone.status();
         case 'phone.stop': return phone.stop(params.source === 'computer' ? 'computer' : 'app');
         case 'phone.control': return phoneControl(params.who, 'app');
+        case 'activity.timeline': return activityTimeline(db);
         case 'activity.list': return db.all('SELECT * FROM activity ORDER BY id DESC LIMIT 100');
         case 'grants.set': return tools.grant(params.botId, params.tool, params.allowed);
-        case 'approval.respond': return tools.respond(params.approvalId, params.approved, params.actionHash, params.always ?? false);
+        case 'approval.respond': return tools.respond(params.approvalId, params.approved, params.actionHash, params.always ?? false, params.reason ?? '');
+        case 'approval.permission.revoke': return tools.revokeApprovalPermission(params.id);
         // "Consultar agora" in Atividade → Uso: Codex reads its windows directly; Claude needs one tiny reply.
         case 'room.create': return rooms.create(params);
         case 'room.update': return rooms.update(params.roomId, params);
@@ -1340,13 +1346,14 @@ export async function createSupervisor({ directory = join(homedir(), '.mybots'),
       for (const poller of pollers) poller([]); pollers.clear(); browser.close();
       for (const poller of [...widgetPollers]) poller(true);
       await queue.close();
+      tools.closeApprovals();
       const closing = new Promise(resolveClose => server.close(resolveClose));
       server.closeAllConnections?.();
       await closing;
       db.close(); unlinkSync(lock);
     } };
     queue.schedule(); routines.start(); link.start();
-    items.tick().catch(() => {}); itemTimer = setInterval(() => items.tick().catch(() => {}), routineTickMs || 30000);
+    items.tick().catch(() => {}); itemTimer = setInterval(() => { items.tick().catch(() => {}); negotiations.expire(); }, routineTickMs || 30000);
     // With a computer paired, only the computer tidies the memory, so both devices never move the same notes at once.
     const prune = () => { if (kind === 'computer' || !peer()?.known) { const now = clock ? Number(clock()) : Date.now(); try { pruneNotes(db, { now }); } catch {} try { linkProjects(db, { now }); } catch {} } };
     prune(); if (pruneMs) pruneTimer = setInterval(prune, pruneMs);

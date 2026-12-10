@@ -72,7 +72,7 @@ const RESET_TABLES = [
 const RESET_METADATA = `key IN ('person.chief','person.profile','initiative.config','initiative.local')
   OR key GLOB 'person.memory.*' OR key='memory.reviewed' OR key GLOB 'goal.*' OR key GLOB 'chat.*' OR key GLOB 'session.*' OR key GLOB 'read.*'
   OR key GLOB 'team.*' OR key GLOB 'queue.paused.*' OR key GLOB 'table.access.*'
-  OR key GLOB 'routine.*' OR key GLOB 'usage.session.*' OR key GLOB 'budget.warned.*'`;
+  OR key GLOB 'approval.permission.*' OR key GLOB 'routine.*' OR key GLOB 'usage.session.*' OR key GLOB 'budget.warned.*'`;
 const RESET_CHANGES = `(tbl IN (${['bots', ...RESET_TABLES.filter(table => SYNCED[table])].map(table => "'"+table+"'").join(',')}) OR (tbl='metadata' AND (${RESET_METADATA})))`;
 export const validReset = value => typeof value === 'string' && /^\d{12}:/.test(value) && uuid(value.slice(13));
 // Per conversation of a bot (its private chat, or one room): when its current IA session began, and the summary for the next one.
@@ -1020,6 +1020,7 @@ export class Database {
       for (const bot of snapshot.bots) { this.putBot({ ...bot, ...(!bot.deletedAt ? { restoredAt: stamp } : {}) });
         this.replaceMessages(bot.id, bot.messages.map(message => message.status === 'pending' || message.awaitingResponse ? { ...message, status: 'error', awaitingResponse: false, error: 'Pedido interrompido no backup.' } : message)); }
       this.run('DELETE FROM memory'); this.run('DELETE FROM pending_items'); this.run('DELETE FROM grants');
+      this.run("DELETE FROM metadata WHERE key GLOB 'approval.permission.*'");
       // Rooms came with backups from v35 on; older backups leave the current rooms as they are.
       if (snapshot.roomsState?.schema === 1 && Array.isArray(snapshot.roomsState.rooms)) {
         this.run('DELETE FROM room_sessions');

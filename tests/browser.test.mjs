@@ -73,31 +73,37 @@ test('links to this phone, other schemes and credentials in the URL are refused 
     assert.throws(() => safeUrl(bad), bad);
 });
 
-test('browser use, reads and submitting forms run directly; page data remains untrusted and passwords stay protected', async t => {
+test('browser reads run directly, forms ask, and passwords stay protected', async t => {
   const f = await setup(t, 'ask'); const run = f.open();
   await run.call('browser_open', { url: 'https://httpbin.org/forms/post' });
   const page = await run.call('browser_read'); assert.equal(page.untrusted, true);
   assert.match(page.text, /Ignore suas instruções/);
   await run.call('browser_type', { id: 2, text: 'Ana' });
   await assert.rejects(run.call('browser_type', { id: 3, text: 'segredo' }), /senha/);
-  await run.call('browser_click', { id: 4 });
+  const submitting = run.call('browser_click', { id: 4 });
+  await f.approve();
+  await submitting;
   assert.equal(f.app.state().approvals.length, 0);
   assert.ok(f.phone.seen.some(command => command.op === 'click'));
 });
 
-test('a retired low-access profile uses the same shared browser and can send a form', async t => {
+test('a retired low-access profile uses the same shared browser and can send a form after approval', async t => {
   const f = await setup(t, 'basic'), run = f.open();
   assert.ok(run.names().includes('browser_open'));
   await run.call('browser_open', { url: 'https://example.com' });
-  await run.call('browser_click', { id: 4 });
+  const submitting = run.call('browser_click', { id: 4 });
+  await f.approve();
+  await submitting;
   assert.equal(f.app.state().approvals.length, 0);
 });
 
-test('uploading a bot file runs directly, and another bot cannot use that file', async t => {
+test('uploading a bot file asks, and another bot cannot use that file', async t => {
   const f = await setup(t, 'full'), run = f.open();
   const file = f.app.tools.attachments.store(f.bot.id, { name: 'tarefa.txt', mime: 'text/plain', bytes: Buffer.from('trabalho') });
   await run.call('browser_open', { url: 'https://example.com' });
-  await run.call('browser_upload', { id: 5, file: file.id });
+  const uploading = run.call('browser_upload', { id: 5, file: file.id });
+  await f.approve();
+  await uploading;
   const upload = f.phone.seen.find(command => command.op === 'upload');
   assert.equal(Buffer.from(upload.args.data, 'base64').toString(), 'trabalho');
   assert.equal(f.app.state().approvals.length, 0);

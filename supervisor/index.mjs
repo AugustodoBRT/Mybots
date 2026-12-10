@@ -560,7 +560,9 @@ export async function createSupervisor({ directory = join(homedir(), '.mybots'),
     // What the bot's profile screen shows besides the bot itself.
     const profile = botId => {
       const bot = db.requireBot(botId);
+      const memory = memoryView(db);
       return { botId: bot.id, grants: tools.grants(bot.id), accountApps: tools.accountApps(bot.id), accountServers: knownServers() || [],
+        memoryPaused: memory.paused,
         memories: memory.paused ? [] : memory.topics.flatMap(topic => topic.lines.map(row => ({ id: row.id, key: topic.title, text: row.text, updatedAt: row.at }))),
         skills: (tools.skills?.all() || []).filter(skill => (bot.skills || []).includes(skill.id)) };
     };

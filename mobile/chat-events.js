@@ -15,10 +15,15 @@ export function addPage(chats, key, page, older = false) {
   return { ...chats, [key]: { messages: [...page.messages.filter(message => !known.has(message.id)), ...current.messages], before: page.before ?? current.before, more: page.more } };
 }
 
-/** message.added / message.updated on a loaded conversation; others are left alone (they load when opened). */
-export function applyMessage(chats, event, { botId, roomId, message } = {}) {
+/** message.added / message.updated / message.deleted on a loaded conversation; others are left alone (they load when opened). */
+export function applyMessage(chats, event, { botId, roomId, message, messageId } = {}) {
   const key = botId || roomId; const chat = key && chats[key];
-  if (!chat || !message?.id) return chats;
+  if (!chat) return chats;
+  if (event === 'message.deleted') {
+    if (!messageId) return chats;
+    return { ...chats, [key]: { ...chat, messages: chat.messages.filter(item => item.id !== messageId) } };
+  }
+  if (!message?.id) return chats;
   const index = chat.messages.findIndex(item => item.id === message.id);
   if (index >= 0) return { ...chats, [key]: { ...chat, messages: chat.messages.map((item, at) => at === index ? { ...message, ...(item.renderKey ? { renderKey: item.renderKey } : {}) } : item) } };
   return event === 'message.added' ? { ...chats, [key]: { ...chat, messages: [...chat.messages, message] } } : chats;
@@ -28,8 +33,16 @@ export function applyMessage(chats, event, { botId, roomId, message } = {}) {
  * The same event on the lists (home, sidebar): the latest message, the count, the unseen ones and the order.
  * `open` is the conversation on screen, whose new messages are already seen.
  */
-export function applyToLists(data, event, { botId, roomId, message } = {}, open = null) {
-  if (!data || !message?.id) return data;
+export function applyToLists(data, event, { botId, roomId, message, messageId } = {}, open = null) {
+  if (!data) return data;
+  if (event === 'message.deleted') {
+    if (!messageId) return data;
+    const drop = item => ({ ...item, messageCount: Math.max(0, (item.messageCount || 1) - 1), ...(item.lastMessage?.id === messageId ? { lastMessage: null } : {}) });
+    if (botId && data.bots?.some(bot => bot.id === botId)) return { ...data, bots: data.bots.map(bot => bot.id === botId ? drop(bot) : bot) };
+    if (roomId && data.rooms?.some(room => room.id === roomId)) return { ...data, rooms: data.rooms.map(room => room.id === roomId ? drop(room) : room) };
+    return data;
+  }
+  if (!message?.id) return data;
   const update = item => {
     const added = event === 'message.added';
     const latest = item.lastMessage;

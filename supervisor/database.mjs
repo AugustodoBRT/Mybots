@@ -749,6 +749,34 @@ export class Database {
     this.notify('message.updated', { roomId: room.room_id, message });
     return message;
   }
+  /** A person's emoji reaction on a message of a chat or a room (empty clears it). */
+  personReactMessage(id, emoji) {
+    if (emoji !== null && emoji !== undefined && (typeof emoji !== 'string' || emoji.length > 16 || /[\r\n\u0000]/.test(emoji))) {
+      throw new Error('Reação inválida.');
+    }
+    const value = String(emoji || '').trim() || undefined;
+    const row = this.get('SELECT bot_id,body FROM messages WHERE id=?', id);
+    if (row) return this.updateMessage(id, { reaction: value, reactionBy: value ? 'person' : undefined });
+    const room = this.get('SELECT room_id,body FROM room_messages WHERE id=?', id); if (!room) throw new Error('Mensagem não encontrada.');
+    const message = { ...parse(room), reaction: value, reactionBy: value ? 'person' : undefined };
+    if (!value) { delete message.reaction; delete message.reactionBy; }
+    this.run('UPDATE room_messages SET body=? WHERE id=?', JSON.stringify(message), id);
+    this.notify('message.updated', { roomId: room.room_id, message });
+    return message;
+  }
+  /** Deletes one message from a chat or a room (only inside the app; does not erase AI memory). */
+  deleteMessage(id) {
+    const row = this.get('SELECT bot_id FROM messages WHERE id=?', id);
+    if (row) {
+      this.run('DELETE FROM messages WHERE id=?', id);
+      this.notify('message.deleted', { botId: row.bot_id, messageId: id });
+      return { deleted: true, botId: row.bot_id };
+    }
+    const room = this.get('SELECT room_id FROM room_messages WHERE id=?', id); if (!room) throw new Error('Mensagem não encontrada.');
+    this.run('DELETE FROM room_messages WHERE id=?', id);
+    this.notify('message.deleted', { roomId: room.room_id, messageId: id });
+    return { deleted: true, roomId: room.room_id };
+  }
   /**
    * A page of a conversation, oldest first: the `limit` messages before the rowid `before` (or the latest ones).
    * `before` of the answer is the cursor for the next older page; `more` says whether there is one.

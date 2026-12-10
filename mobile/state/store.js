@@ -59,7 +59,10 @@ export function createStore() {
         if (!inSequence(seq, payload.seq)) return { gap: true };
         seq = payload.seq;
       }
-      if (event === 'message.added' || event === 'message.updated') {
+      if (event === 'message.deleted') {
+        update({ chats: applyMessage(state.chats, event, payload), data: applyToLists(state.data, event, payload, open) });
+      }
+      else if (event === 'message.added' || event === 'message.updated') {
         const key = payload.botId || payload.roomId;
         // The finished message takes the draft's place.
         const drafts = { ...state.drafts }, draftKeys = { ...state.draftKeys };

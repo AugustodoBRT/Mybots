@@ -33,9 +33,10 @@ function Empty({ text, title, action }) {
   </Card>;
 }
 
-export function LibraryScreen({ data, call, version, initialArea = null, onBack, onDraft, onOpenChief, onCreateChief, onFile, renderCanvas, filePreview, onCloseFile }) {
+export function LibraryScreen({ data, call, version, initialArea = null, initialPath = null, onBack, onDraft, onOpenChief, onCreateChief, onFile, renderCanvas, filePreview, onCloseFile }) {
   const [area, setArea] = useState(initialArea);
-  const [note, setNote] = useState(null);
+  const [note, setNote] = useState(initialPath);
+  useEffect(() => { if (initialPath) setNote(initialPath); }, [initialPath]);
   const [style, setStyle] = useState(() => (data.style || []).join('\n'));
   const [watch, setWatch] = useState(null);
   const [rows, setRows] = useState(null);
@@ -92,7 +93,7 @@ export function LibraryScreen({ data, call, version, initialArea = null, onBack,
     else onBack();
   };
   useEffect(() => {
-    if (note || ['memory', 'deliveries', 'canvas'].includes(area)) return;
+    if (note || ['memory', 'deliveries', 'canvas', 'map'].includes(area)) return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => { back(); return true; });
     return () => sub.remove();
   });
@@ -104,9 +105,9 @@ export function LibraryScreen({ data, call, version, initialArea = null, onBack,
     finally { setBusy(false); }
   };
   if (filePreview) return filePreview;
-  if (note || ['memory', 'deliveries'].includes(area)) return <MemoryScreen documents bots={data.bots || []} call={call} version={version}
-    initialPath={note || undefined} initialKind={area === 'deliveries' ? 'entrega' : undefined}
-    onOpenChief={onOpenChief} onClose={note ? () => setNote(null) : () => open(null)} />;
+  if (note || ['memory', 'deliveries', 'map'].includes(area)) return <MemoryScreen documents bots={data.bots || []} call={call} version={version}
+    initialPath={note || undefined} initialKind={area === 'deliveries' ? 'entrega' : undefined} initialView={area === 'map' ? 'graph' : undefined}
+    onOpenChief={onOpenChief} onClose={note ? () => { setNote(null); if (initialPath) onBack(); } : () => open(null)} />;
   if (area === 'canvas') return renderCanvas(() => open(null));
 
   const ask = text => onDraft ? () => onDraft(text) : onCreateChief;

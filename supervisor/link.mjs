@@ -17,8 +17,8 @@ const RETRY_MS = [2000, 5000, 10000, 20000, 30000];
 const HEADERS = ['authorization', 'content-type', 'mcp-session-id', 'accept'];
 // What the MyBots window on the computer may do on the phone: the conversation and the bots, not secrets,
 // backups, connectors with passwords, pairing or the phone's own hardware.
-export const DESKTOP_METHODS = [...noteMethods, ...memoryMethods, ...goalMethods, 'state.get', 'app.reset', 'ai.accounts', 'pc.update', 'ai.status', 'ai.update', 'ai.auto', 'decision.answer', 'chief.weekly', 'budget.set', 'table.access', 'tables.list', 'google.accounts.add', 'google.login', 'bot.phoneControl', 'connection.refresh', 'bots.list', 'bot.create', 'bot.update', 'bot.delete', 'bot.apps', 'bot.profile', 'chat.page', 'bot.newSession', 'bot.resumeSession', 'room.newSession', 'chat.read', 'chat.search', 'message.pin', 'queue.pause', 'task.steer', 'chat.send',
-  'tasks.list', 'task.cancel', 'activity.list', 'grants.set', 'approval.respond', 'room.create', 'room.update', 'room.delete', 'room.send', 'person.update',
+export const DESKTOP_METHODS = [...noteMethods, ...memoryMethods, ...goalMethods, 'state.get', 'app.reset', 'ai.accounts', 'pc.update', 'ai.status', 'ai.update', 'ai.auto', 'decision.answer', 'chief.weekly', 'budget.set', 'table.access', 'tables.list', 'google.accounts.add', 'google.login', 'bot.phoneControl', 'connection.refresh', 'bots.list', 'bot.create', 'bot.update', 'bot.delete', 'bot.apps', 'bot.profile', 'chat.page', 'bot.newSession', 'bot.resumeSession', 'room.newSession', 'chat.read', 'chat.search', 'search.all', 'message.pin', 'message.react', 'message.delete', 'queue.pause', 'task.steer', 'chat.send',
+  'tasks.list', 'jobs.list', 'jobs.log', 'jobs.stop', 'task.cancel', 'activity.list', 'grants.set', 'approval.respond', 'room.create', 'room.update', 'room.delete', 'room.send', 'person.update',
   'limits.refresh', 'account.connectors', 'routines.list', 'routine.update', 'routine.delete', 'routine.run', 'initiative.set', 'initiative.unwatch', 'style.set', 'diary.latest', 'item.complete', 'library.files', 'file.read', 'file.resolve', 'file.uploadStart', 'file.uploadChunk', 'computer.retry', 'skill.run', 'skill.remove', 'browser.control',
   'agent.skills', 'browser.steps', 'browser.stepImage', 'browser.downloads', 'browser.download.open', 'browser.download.send', 'phone.status', 'phone.stop', 'browser.phoneFrame', 'browser.phoneInput', 'passwords.list', 'passwords.save', 'passwords.remove', 'passwords.import',
   // The team's canvas in the window: look, move, tidy, take a card off and leave a note.
@@ -26,7 +26,7 @@ export const DESKTOP_METHODS = [...noteMethods, ...memoryMethods, ...goalMethods
 // What only the computer's own node may ask (the sync between the two supervisors); never the window.
 export const SYNC_METHODS = ['sync.status', 'sync.changes', 'sync.apply', 'sync.mark', 'sync.have', 'sync.file', 'sync.fileWrite', 'passwords.sync', 'passwords.export', 'passwords.merge'];
 // Events the window needs to refresh; the phone's notice delivery (bot.notify) stays on the phone.
-const DESKTOP_EVENTS = ['app.reset', 'memory.changed', 'notes.changed', 'task.progress', 'passwords.changed', 'message.draft', 'task.done', 'activity.new', 'connection.changed', 'browser.changed', 'message.added', 'message.updated', 'bot.updated', 'chat.reset', 'browser.step', 'browser.download', 'phone.changed'];
+const DESKTOP_EVENTS = ['app.reset', 'memory.changed', 'notes.changed', 'task.progress', 'passwords.changed', 'message.draft', 'task.done', 'activity.new', 'connection.changed', 'browser.changed', 'message.added', 'message.updated', 'message.deleted', 'bot.updated', 'chat.reset', 'browser.step', 'browser.download', 'phone.changed'];
 
 /** What the phone proves at each connection: it holds the secret the computer gave it at pairing. */
 export const proof = (secret, nonce) => createHmac('sha256', secret).update('mybots-link:' + nonce).digest('base64url');

@@ -33,13 +33,18 @@ const readWebFile = file => ({ id: `${Date.now()}-${Math.random().toString(36).s
 
 // When this visit began: the team's replies from before it are not news on the empty start.
 const visitStart = new Date().toISOString();
-export function ChatView({ onNewRoutine, memoryVersion, nav, connectionBusy, onMemory, onTeam, onTeamRoom, interactive = true, savedFiles, drafts, draftKeys, onQueuePause, onSteer, onCancelTask, onPin, bot, data, error, onLogs, draft, setDraft, sending, saving, mode, onBack, onSend, onRetry, onSettings, onConnection, onDelete, onCancel, onProfile, onRespond, approvalBusy, onActivity, onReserve, onBrowserControl, browserCall, onPhoneStop, onPhoneControl, onFile, fileBusy, incoming, onIncoming, passwordAsk, onPasswordAnswer, more, onEarlier }) {
+export function ChatView({ onNewRoutine, memoryVersion, nav, connectionBusy, onMemory, onTeam, onTeamRoom, interactive = true, savedFiles, drafts, draftKeys, onQueuePause, onSteer, onCancelTask, onPin, onReact, onDeleteMessage, focusMessage, bot, data, error, onLogs, draft, setDraft, sending, saving, mode, onBack, onSend, onRetry, onSettings, onConnection, onDelete, onCancel, onProfile, onRespond, approvalBusy, onActivity, onReserve, onBrowserControl, browserCall, onPhoneStop, onPhoneControl, onFile, fileBusy, incoming, onIncoming, passwordAsk, onPasswordAnswer, more, onEarlier }) {
   const retryMessage = useLiveCallback(onRetry);
   const [draftTime] = useState(() => new Date().toISOString());
   const [held, setHeld] = useState(null);
   const hold = useLiveCallback(message => setHeld(message));
   const openFile = useLiveCallback(onFile);
   const input = useRef(null);
+  const [highlightedId, setHighlightedId] = useState(null);
+  const [listReset, setListReset] = useState(0);
+  const [initialNum, setInitialNum] = useState(15);
+  const lastFocus = useRef(null);
+  const focusTries = useRef(0);
   // Continuous conversation: all messages stay in chronological order (newest at the bottom), hiding legacy session-open markers.
   const messages = useMemo(() => [...bot.messages].filter(item => !openedLine(item)).reverse(), [bot.messages]);
   const liveText = drafts?.[bot.id];
@@ -61,6 +66,23 @@ export function ChatView({ onNewRoutine, memoryVersion, nav, connectionBusy, onM
   const showHero = Boolean(bot.isChief) && !loadingMessages && !more && !messages.length && !liveText && !sending && !saving && !data.active?.includes(bot.id) && !(data.approvals || []).some(item => item.botId === bot.id);
   const { scroll, toEnd, away, props: scrollProps } = useStickyScroll();
   const newBelow = useNewWhileAway(rows, away);
+  useEffect(() => {
+    if (!focusMessage?.id || lastFocus.current === focusMessage.seq) return undefined;
+    const index = shown.findIndex(item => item.id === focusMessage.id);
+    if (index < 0) return undefined;
+    lastFocus.current = focusMessage.seq;
+    focusTries.current = 0;
+    setHighlightedId(focusMessage.id);
+    if (index >= initialNum) {
+      setInitialNum(Math.min(shown.length, index + 8));
+      setListReset(n => n + 1);
+    }
+    const timer = setTimeout(() => {
+      scroll.current?.scrollToIndex?.({ index, animated: false, viewPosition: 0.5 });
+    }, index >= initialNum ? 180 : 100);
+    const clear = setTimeout(() => setHighlightedId(cur => cur === focusMessage.id ? null : cur), 3200);
+    return () => { clearTimeout(timer); clearTimeout(clear); };
+  }, [focusMessage?.id, focusMessage?.seq, shown.length, initialNum]);
   const [showModels, setShowModels] = useState(false);
   const busy = sending || saving || data.active?.includes(bot.id);
   const selection = bot.model ? bot : data.defaultSelection;
@@ -202,9 +224,13 @@ export function ChatView({ onNewRoutine, memoryVersion, nav, connectionBusy, onM
     <View style={side ? { width: Math.max(360, Math.round(width * 0.42)) } : { flex: 1 }}>
     <KeyboardArea>
     <View style={styles.messagesWrap}>
-    <FlatList showsVerticalScrollIndicator={!desktop} ref={scroll} style={[styles.messages, readingColumn]} contentContainerStyle={styles.messagesContent} keyboardShouldPersistTaps="handled"
-      inverted data={shown} keyExtractor={messageKey} initialNumToRender={15} windowSize={7} maxToRenderPerBatch={4}
+    <FlatList key={listReset} showsVerticalScrollIndicator={!desktop} ref={scroll} style={[styles.messages, readingColumn]} contentContainerStyle={styles.messagesContent} keyboardShouldPersistTaps="handled"
+      inverted data={shown} keyExtractor={messageKey} initialNumToRender={initialNum} windowSize={highlightedId ? 40 : 7} maxToRenderPerBatch={highlightedId ? 80 : 4}
       {...scrollProps} removeClippedSubviews={false} maintainVisibleContentPosition={away ? { minIndexForVisible: 0 } : undefined}
+      onScrollToIndexFailed={({ index, averageItemLength }) => {
+        scroll.current?.scrollToOffset?.({ offset: Math.max(0, index * (averageItemLength || 100)), animated: false });
+        if (focusTries.current++ < 8) setTimeout(() => scroll.current?.scrollToIndex?.({ index, animated: false, viewPosition: 0.5 }), 120);
+      }}
       onEndReached={more ? () => onEarlier().catch(() => {}) : undefined} onEndReachedThreshold={0.25}
       ListFooterComponent={more ? <EarlierButton onPress={onEarlier} /> : null}
       ListEmptyComponent={<View>
@@ -219,7 +245,7 @@ export function ChatView({ onNewRoutine, memoryVersion, nav, connectionBusy, onM
       </View>}
       </View>}
       renderItem={({ item }) => item.role === 'day' ? <DayLine text={item.text} /> : item.role === 'system' ? <Text style={styles.roomGone}>{item.text}</Text>
-        : <Appear skip={desktop || !fresh.has(messageKey(item))} inverted><Actionable message={item} onHold={hold}><Message message={item} bot={bot} models={data.models || []} busy={busy} onRetry={retryMessage} onFile={openFile} fileBusy={fileBusy} /></Actionable></Appear>}
+        : <Appear skip={desktop || !fresh.has(messageKey(item))} inverted><Actionable message={item} onHold={hold}><Message message={item} bot={bot} models={data.models || []} busy={busy} onRetry={retryMessage} onFile={openFile} fileBusy={fileBusy} onHold={hold} focused={highlightedId === item.id} /></Actionable></Appear>}
       ListHeaderComponent={<View style={{ gap: 16 }}>
       {bot.isChief && !showHero ? <DelegationCards onRoom={onTeamRoom} since={messages[0]?.createdAt || visitStart} /> : null}
       {phone && passwordAsk?.botId === bot.id ? <PasswordOfferCard offer={passwordAsk} bot={bot} onAnswer={onPasswordAnswer} /> : null}
@@ -260,15 +286,15 @@ export function ChatView({ onNewRoutine, memoryVersion, nav, connectionBusy, onM
       {composerError ? <Text style={styles.composerError}>{composerError}</Text> : null}
       {files.length ? <ScrollView horizontal style={styles.fileTray} contentContainerStyle={{ gap: 8 }} keyboardShouldPersistTaps="handled">{files.map((file, index) =>
         <View key={index} style={styles.fileChip}><FileChip file={file} onRemove={() => setFiles(old => old.filter((_, i) => i !== index))} /></View>)}</ScrollView> : null}
-      <Composer inputRef={input} value={draft} setValue={setDraft} editable={mode === 'phone' || !typing} canSend={Boolean(canSend) && !memory.busy} phone={phone} call={browserCall} onError={setComposerError}
-        onSend={async () => { haptic(); if (!desktop && pendingHere.length && draft.trim()) for (const approval of pendingHere) await onRespond(approval, false); if (await onSend(draft, files)) { setFiles([]); toEnd(); } }} accessibilityLabel="Sua mensagem"
+      <Composer inputRef={input} bot={bot} value={draft} setValue={setDraft} editable={mode === 'phone' || !typing} canSend={Boolean(canSend) && !memory.busy} phone={phone} call={browserCall} onError={setComposerError}
+        onSend={async textOverride => { const body = typeof textOverride === 'string' ? textOverride : draft; haptic(); if (!desktop && pendingHere.length && body.trim()) for (const approval of pendingHere) await onRespond(approval, false); if (await onSend(body, files)) { setFiles([]); toEnd(); } }} accessibilityLabel="Sua mensagem"
         onStop={working ? onCancel : null}
         placeholder={mode !== 'phone' && typing ? 'Aguarde a resposta…' : !desktop && pendingHere.length ? 'Ou diga o que mudar' : busy ? (desktop ? 'Mande mais, ele lê na sequência…' : 'Mande outra coisa') : !desktop ? (bot.isChief ? 'Peça qualquer coisa' : 'Mensagem') : `Converse com ${bot.name}…`}
         onAttach={phone || memoryItems.length ? () => setAttachOpen(true) : pwa || desktop ? pickWebFile : null} attachDisabled={memory.busy || (!memoryItems.length && (pwa || desktop) && (typing || files.length >= MAX_FILES))} />
       {phone || memoryItems.length || attachOpen ? <AttachSheet visible={attachOpen} onClose={() => setAttachOpen(false)} grid={attachGrid} list={attachList} /> : null}
     </View>
     </KeyboardArea>
-    <MessageActionSheet message={held} onClose={() => setHeld(null)} onQuote={message => setDraft(old => quoteOf(message) + old)} onPin={onPin} onResend={message => onSend(message.text)} canResend={!typing} />
+    <MessageActionSheet message={held} onClose={() => setHeld(null)} onQuote={message => { setDraft(old => quoteOf(message) + old); setTimeout(() => input.current?.focus?.(), 60); }} onReact={onReact} onPin={onPin} onDelete={onDeleteMessage} onResend={message => onSend(message.text)} canResend={!typing} />
     </View>
     {side ? <View style={styles.chatSide}>{panel}</View> : null}
     </View>

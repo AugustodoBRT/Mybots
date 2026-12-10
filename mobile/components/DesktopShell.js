@@ -100,18 +100,22 @@ function Row({ face, title, line, tone, time, selected, onPress, onMenu, label, 
 
 function Palette({ visible, onClose, bots, rooms, onOpen, onRoom, onSearch, onCreate }) {
   const [query, setQuery] = useState(''); const [index, setIndex] = useState(0);
-  useEffect(() => { if (visible) { setQuery(''); setIndex(0); } }, [visible]);
+  const inputRef = useRef(null);
+  useEffect(() => {
+    if (visible) { setQuery(''); setIndex(0); }
+    else inputRef.current?.blur?.();
+  }, [visible]);
   const needle = query.trim().toLowerCase();
   const boxed = icon => <View style={s.paletteFace}>{icon}</View>;
   const items = [...bots.filter(bot => !needle || bot.name.toLowerCase().includes(needle)).map(bot => ({ key: 'b' + bot.id, group: 'Bots', label: bot.name, note: bot.isChief ? 'Chefe' : '', face: <Avatar bot={bot} size={30} animated={false} />, go: () => onOpen(bot.id) })),
     ...rooms.filter(room => !needle || room.name.toLowerCase().includes(needle)).map(room => ({ key: 'r' + room.id, group: 'Salas', label: room.name, note: `${room.botIds?.length || 0} bots`, face: boxed(<Icon name="bots" size={19} color={C.muted} />), go: () => onRoom(room.id) })),
-    ...(needle ? [{ key: 'search', group: 'Ações', label: `Buscar “${query.trim()}” nas conversas`, face: boxed(<Icon name="search" size={18} color={C.muted} />), go: onSearch }] : [{ key: 'new', group: 'Ações', label: 'Novo bot', keys: ['Ctrl', 'N'], face: boxed(<Icon name="plus" size={18} color={C.accent} />), go: onCreate }])];
-  const pick = item => { onClose(); item?.go?.(); };
+    ...(needle ? [{ key: 'search', group: 'Ações', label: `Buscar “${query.trim()}” em tudo`, face: boxed(<Icon name="search" size={18} color={C.muted} />), go: () => onSearch?.(query.trim()) }] : [{ key: 'new', group: 'Ações', label: 'Novo bot', keys: ['Ctrl', 'N'], face: boxed(<Icon name="plus" size={18} color={C.accent} />), go: onCreate }])];
+  const pick = item => { inputRef.current?.blur?.(); onClose(); item?.go?.(); };
   const hint = (keys, text) => <View style={s.hintItem}>{keys.map(key => <Kbd key={key}>{key}</Kbd>)}<Text style={s.hintText}>{text}</Text></View>;
   return <Modal transparent visible={visible} animationType="fade" onRequestClose={onClose}>
     <Pressable style={s.scrim} onPress={onClose}><Pressable style={s.palette} onPress={() => {}}>
       <View style={s.paletteHead}><Icon name="search" size={18} color={C.muted} />
-      <TextInput autoFocus accessibilityLabel="Buscar e trocar de bot" value={query} onChangeText={value => { setQuery(value); setIndex(0); }} placeholder="Buscar bot ou sala" placeholderTextColor={C.faint} style={s.paletteInput} selectionColor={C.accent}
+      <TextInput ref={inputRef} autoFocus accessibilityLabel="Buscar e trocar de bot" value={query} onChangeText={value => { setQuery(value); setIndex(0); }} placeholder="Buscar bot ou sala" placeholderTextColor={C.faint} style={s.paletteInput} selectionColor={C.accent}
         onKeyPress={event => { const key = event.nativeEvent.key; if (key === 'ArrowDown') { event.preventDefault?.(); setIndex(value => Math.min(items.length - 1, value + 1)); } else if (key === 'ArrowUp') { event.preventDefault?.(); setIndex(value => Math.max(0, value - 1)); } else if (key === 'Enter') pick(items[index]); else if (key === 'Escape') onClose(); }} />
         <Kbd>Esc</Kbd></View>
       <ScrollView style={{ maxHeight: 430 }} contentContainerStyle={{ paddingBottom: 8 }}>{items.map((item, position) => <View key={item.key}>
@@ -126,7 +130,7 @@ function Palette({ visible, onClose, bots, rooms, onOpen, onRoom, onSearch, onCr
 }
 
 function Help({ visible, onClose, onGuide }) {
-  const keys = [[['Ctrl', 'K'], 'Buscar e trocar de bot ou sala'], [['Ctrl', '1'], 'Voltar para o Chefe'], [['Ctrl', 'N'], 'Criar um bot'], [['Enter'], 'Enviar a mensagem'], [['Shift', 'Enter'], 'Quebrar a linha na mensagem'], [['Esc'], 'Fechar a janela ou o painel aberto'], [['Botão direito'], 'Menu do bot ou da mensagem']];
+  const keys = [[['Ctrl', 'K'], 'Buscar e trocar de bot ou sala'], [['Ctrl', 'Shift', 'F'], 'Buscar em tudo'], [['Ctrl', '1'], 'Voltar para o Chefe'], [['Ctrl', 'N'], 'Criar um bot'], [['Enter'], 'Enviar a mensagem'], [['Shift', 'Enter'], 'Quebrar a linha na mensagem'], [['Esc'], 'Fechar a janela ou o painel aberto'], [['Botão direito'], 'Menu do bot ou da mensagem']];
   return <Modal transparent visible={visible} animationType="fade" onRequestClose={onClose}>
     <Pressable style={s.scrim} onPress={onClose}><Pressable style={[s.palette, { width: 480 }]} onPress={() => {}}>
       <View style={[s.paletteHead, { paddingVertical: 12, paddingRight: 10 }]}><Text style={[s.sideTitle, { flex: 1 }]}>Atalhos do teclado</Text><IconButton icon="close" label="Fechar os atalhos" onPress={onClose} size={30} /></View>
@@ -220,13 +224,18 @@ export function DesktopShell({ team, onTeam, onCreateChief, data: fallback, erro
   const browserTab = side.open && side.view === 'browser';
   useEffect(() => { if (selected) desktopBus.emit('browser-state', { botId: selected, open: browserTab }); }, [browserTab, selected]);
   useEffect(() => { if (!browserTab && !fullBotId) setFull(false); }, [browserTab]);
-  // Keyboard: Ctrl+K searches, Ctrl+N creates a bot, Ctrl+1 goes to Chefe, Esc closes what is open.
+  // Keyboard: Ctrl+K searches bots, Ctrl+Shift+F searches everything, Ctrl+N creates a bot, Ctrl+1 goes to Chefe (capture so TextInput stopPropagation cannot swallow them), Esc closes what is open.
   useEffect(() => {
-    const listen = event => {
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') { event.preventDefault(); setPalette(true); }
-      else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'n') { event.preventDefault(); onCreate(); }
-      else if ((event.ctrlKey || event.metaKey) && event.key === '1' && chiefRef.current) { event.preventDefault(); onPage?.(null); onHome?.(); }
-      else if (event.key === 'Escape' && !event.defaultPrevented) {
+    const shortcuts = event => {
+      if (!(event.ctrlKey || event.metaKey)) return;
+      const key = event.key.toLowerCase();
+      if (key === 'k' && !event.shiftKey) { event.preventDefault(); setPalette(true); }
+      else if (key === 'f' && event.shiftKey) { event.preventDefault(); setPalette(false); onSearch?.(); }
+      else if (key === 'n' && !event.shiftKey) { event.preventDefault(); setPalette(false); onCreate(); }
+      else if (event.key === '1' && !event.shiftKey && chiefRef.current) { event.preventDefault(); setPalette(false); onPage?.(null); onHome?.(); }
+    };
+    const escape = event => {
+      if (event.key === 'Escape' && !event.defaultPrevented) {
         if (palette) setPalette(false);
         else if (menu) setMenu(null);
         else if (help) setHelp(false);
@@ -238,8 +247,13 @@ export function DesktopShell({ team, onTeam, onCreateChief, data: fallback, erro
         else if (side.open) setSide(old => ({ ...old, open: false }));
       }
     };
-    globalThis.addEventListener?.('keydown', listen); return () => globalThis.removeEventListener?.('keydown', listen);
-  }, [onCreate, onFileClose, onProfileClose, full, palette, menu, help, report, fileOpen, profileOpen, side.open, side.view, page]);
+    globalThis.addEventListener?.('keydown', shortcuts, true);
+    globalThis.addEventListener?.('keydown', escape);
+    return () => {
+      globalThis.removeEventListener?.('keydown', shortcuts, true);
+      globalThis.removeEventListener?.('keydown', escape);
+    };
+  }, [onCreate, onSearch, onPage, onHome, onFileClose, onProfileClose, full, palette, menu, help, report, fileOpen, profileOpen, side.open, side.view, page]);
   const divider = useMemo(() => { let start = 244; return PanResponder.create({ onStartShouldSetPanResponder: () => true, onPanResponderGrant: () => { start = listWidthRef.current; },
     onPanResponderMove: (_, gesture) => setListWidth(Math.max(210, Math.min(340, start + gesture.dx))) }); }, []);
   const listWidthRef = useRef(244); listWidthRef.current = listWidth;
@@ -255,6 +269,7 @@ export function DesktopShell({ team, onTeam, onCreateChief, data: fallback, erro
     ['face', 'Meu bot', () => openPage('me'), page === 'me', false]
   ];
   const menuRail = [
+    ['search', 'Buscar', () => onSearch?.(), false, false],
     ['users', 'Bots', () => openPage('bots'), page === 'bots' || (Boolean(team) && !page), false],
     ['bots', 'Salas', () => openPage('rooms'), page === 'rooms', false],
     ['memory', 'Memória', () => openPage('memory'), page === 'memory', false],
@@ -263,7 +278,7 @@ export function DesktopShell({ team, onTeam, onCreateChief, data: fallback, erro
     ['activity', 'Atividade', () => openPage('activity'), page === 'activity', waiting > 0 && page !== 'activity'],
     ['spark', 'Ideias', () => openPage('ideas'), page === 'ideas', false],
     ['calendar', 'Metas', () => openPage('goals'), page === 'goals', false],
-    ['folder', 'Biblioteca', () => openPage('library'), ['library', 'library-watches', 'library-style'].includes(page), false],
+    ['folder', 'Biblioteca', () => openPage('library'), ['library', 'library-watches', 'library-style', 'library-map'].includes(page), false],
     ['wallet', 'Carteira', () => openPage('wallet'), page === 'wallet', false]
   ];
   const railButton = (icon, label, shown, onPress, on, dot) => <Pressable key={label} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected: Boolean(on) }} onPress={onPress} style={({ hovered }) => [s.railItem, hovered && s.railHover, on && s.railOn]}>

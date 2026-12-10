@@ -52,10 +52,29 @@ import { Canvas } from './canvas.mjs';
 import { aiStatus, aiUpdate, missingRuntimeParts } from '../lib/ai-runtimes.mjs';
 import { Skills, describeResult } from './skills.mjs';
 import { create as createFile } from './creator.mjs';
+import { fold } from './validation.mjs';
 
 // Events the app applies by themselves, without asking for the state: each one gets the next number, so a client
 // that misses one (reconnection, a connection too far behind) sees the gap and reloads the state and open chats.
-const SEQUENCED = new Set(['message.added', 'message.updated', 'task.progress', 'task.settled', 'bot.updated', 'chat.reset']);
+const SEQUENCED = new Set(['message.added', 'message.updated', 'message.deleted', 'task.progress', 'task.settled', 'bot.updated', 'chat.reset']);
+const snippetAround = (text, words) => {
+  const source = String(text || '').replace(/\s+/g, ' ').trim();
+  if (!source) return '';
+  const folded = fold(source);
+  const word = words.find(item => folded.includes(item));
+  if (!word) return source.length > 140 ? source.slice(0, 139) + '…' : source;
+  const idx = folded.indexOf(word);
+  // Map folded offset roughly back to source characters.
+  let pos = 0, passed = 0;
+  for (const ch of source) {
+    if (passed >= idx) break;
+    passed += fold(ch).length;
+    pos += ch.length;
+  }
+  const start = Math.max(0, pos - 40);
+  const slice = source.slice(start, start + 140);
+  return `${start > 0 ? '…' : ''}${slice}${start + 140 < source.length ? '…' : ''}`;
+};
 const equal = (a, b) => typeof a === 'string' && typeof b === 'string' && Buffer.byteLength(a) === Buffer.byteLength(b) && timingSafeEqual(Buffer.from(a), Buffer.from(b));
 const LOCK_FRESH_MS = 10000;
 const RESET_FOLDERS = ['attachments', 'workspaces', 'skills'];
@@ -760,7 +779,66 @@ export async function createSupervisor({ directory = join(homedir(), '.mybots'),
           if (typeof params.query !== 'string' && !params.pinned) throw new Error('Digite o que procurar.');
           return db.search({ query: typeof params.query === 'string' ? params.query.slice(0, 200) : '', botId: params.botId, roomId: params.roomId, pinned: params.pinned === true, limit: params.limit });
         }
+        case 'search.all': {
+          const scope = ['all', 'chats', 'library', 'routines', 'goals', 'memory'].includes(params.scope) ? params.scope : 'all';
+          const query = typeof params.query === 'string' ? params.query.slice(0, 200).trim() : '';
+          const pinned = params.pinned === true;
+          const limit = Number.isInteger(params.limit) ? Math.min(Math.max(params.limit, 1), 50) : 20;
+          if (!query && !pinned) return { query: '', chats: [], library: [], routines: [], goals: [], memory: [] };
+          const words = fold(query).match(/[\p{L}\p{N}]+/gu)?.slice(0, 8) || [];
+          const hasWords = text => { const f = fold(text); return words.length > 0 && words.every(word => f.includes(word)); };
+          const want = key => scope === 'all' || scope === key;
+          let chats = [];
+          if (want('chats')) {
+            const found = db.search({ query, pinned, limit: limit * 2 }).results;
+            chats = found.filter(item => {
+              const owner = item.kind === 'room' ? db.room(item.ownerId) : db.bot(item.ownerId);
+              return owner && !owner.deletedAt;
+            }).slice(0, limit).map(item => {
+              const owner = item.kind === 'room' ? db.room(item.ownerId) : db.bot(item.ownerId);
+              return { ...item, ownerName: owner?.name || (item.kind === 'room' ? 'Sala' : 'Bot') };
+            });
+          }
+          if (!words.length) return { query, chats, library: [], routines: [], goals: [], memory: [] };
+          const library = [];
+          if (want('library')) {
+            const noteRows = db.all("SELECT n.path,n.bot_id,n.kind,n.title,n.body,n.updated_at,json_extract(b.body,'$.name') AS botName FROM notes n LEFT JOIN bots b ON b.id=n.bot_id ORDER BY n.updated_at DESC");
+            for (const row of noteRows) {
+              if (!hasWords(`${row.title}\n${row.body}`)) continue;
+              library.push({ type: 'note', path: row.path, kind: row.kind, title: row.title, botId: row.bot_id, botName: row.botName || null, updatedAt: row.updated_at, snippet: snippetAround(row.body, words) });
+              if (library.length >= limit) break;
+            }
+            if (library.length < limit) {
+              const fileRows = db.all("SELECT a.id,a.bot_id,a.name,a.mime,a.size,a.created_at AS createdAt,json_extract(b.body,'$.name') AS botName FROM attachments a JOIN bots b ON b.id=a.bot_id WHERE json_extract(b.body,'$.deletedAt') IS NULL ORDER BY a.created_at DESC");
+              for (const row of fileRows) {
+                if (!hasWords(`${row.name} ${row.botName || ''}`)) continue;
+                library.push({ type: 'file', id: row.id, botId: row.bot_id, name: row.name, mime: row.mime, size: row.size, botName: row.botName || null, createdAt: row.createdAt, available: attachments.has(row.id) });
+                if (library.length >= limit) break;
+              }
+            }
+          }
+          const matchedRoutines = want('routines') ? routines.all().filter(item => {
+            const bot = db.bot(item.botId);
+            return bot && !bot.deletedAt && hasWords([item.title, item.instructions, item.label, item.lastResult, bot.name].filter(Boolean).join(' '));
+          }).slice(0, limit).map(item => ({ id: item.id, botId: item.botId, botName: db.bot(item.botId)?.name || 'Bot', title: item.title, label: item.label, enabled: item.enabled, snippet: snippetAround(item.instructions || item.lastResult || item.label, words) })) : [];
+          const matchedGoals = want('goals') ? listGoals(db).filter(item => hasWords([item.title, item.progress, item.nextStep, item.area].filter(Boolean).join(' '))).slice(0, limit)
+            .map(item => ({ id: item.id, area: item.area, title: item.title, progress: item.progress, nextStep: item.nextStep, nextDate: item.nextDate, completedAt: item.completedAt, snippet: snippetAround([item.progress, item.nextStep].filter(Boolean).join(' · '), words) })) : [];
+          const matchedMemory = [];
+          if (want('memory')) {
+            for (const topic of memoryView(db).topics) {
+              for (const line of topic.lines) {
+                if (!hasWords(`${line.text} ${topic.title} ${line.source?.label || ''}`)) continue;
+                matchedMemory.push({ id: line.id, topic: topic.id, topicTitle: topic.title, text: line.text, at: line.at, source: line.source?.label || '', snippet: snippetAround(line.text, words) });
+                if (matchedMemory.length >= limit) break;
+              }
+              if (matchedMemory.length >= limit) break;
+            }
+          }
+          return { query, chats, library, routines: matchedRoutines, goals: matchedGoals, memory: matchedMemory };
+        }
         case 'message.pin': if (typeof params.messageId !== 'string') throw new Error('Mensagem inválida.'); db.pinMessage(params.messageId, params.pinned !== false); return { pinned: params.pinned !== false };
+        case 'message.react': if (typeof params.messageId !== 'string') throw new Error('Mensagem inválida.'); { const msg = db.personReactMessage(params.messageId, params.emoji ?? null); return { reaction: msg.reaction || null }; }
+        case 'message.delete': if (typeof params.messageId !== 'string') throw new Error('Mensagem inválida.'); return db.deleteMessage(params.messageId);
         case 'bot.profile': return profile(params.botId);
         case 'chat.send': {
           if (!uuid(params.requestId)) throw new Error('Pedido sem identificador válido.');
@@ -821,6 +899,16 @@ export async function createSupervisor({ directory = join(homedir(), '.mybots'),
           return { ok: true };
         }
         case 'tasks.list': return publicTasks();
+        case 'jobs.list': {
+          const targetBots = params.botId ? [db.requireBot(params.botId)] : db.bots().filter(bot => !bot.deletedAt);
+          const lists = await Promise.all(targetBots.map(async bot => {
+            const res = await jobs.list({ botId: bot.id, lane: 'app' });
+            return (res.jobs || []).map(job => ({ ...job, botId: bot.id, botName: bot.name, where: kind === 'computer' ? 'computador' : job.where }));
+          }));
+          return { jobs: lists.flat().sort((a, b) => String(b.startedAt).localeCompare(String(a.startedAt))).slice(0, 60) };
+        }
+        case 'jobs.log': db.requireBot(params.botId); return jobs.log({ botId: params.botId, lane: 'app' }, { id: String(params.id || ''), bytes: params.bytes });
+        case 'jobs.stop': { db.requireBot(params.botId); const result = await jobs.stop({ botId: params.botId, lane: 'app' }, { id: String(params.id || '') }); broadcast('activity.new'); return result; }
         // The line of one bot: pause and resume it, or send the running turn a new instruction ("corrigir rumo").
         case 'queue.pause': return queue.pause(params.botId, params.paused !== false);
         case 'task.steer': {

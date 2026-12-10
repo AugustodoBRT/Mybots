@@ -35,10 +35,11 @@ async function download(call) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export function PersonMemoryScreen({ call, version, onClose, onOpenChief }) {
+export function PersonMemoryScreen({ call, version, initialArea = null, onClose, onOpenChief }) {
   const [data, setData] = useState(null);
   const [importing, setImporting] = useState(false);
-  const [area, setArea] = useState(null);
+  const [area, setArea] = useState(initialArea);
+  useEffect(() => { if (initialArea) setArea(initialArea); }, [initialArea]);
   const [edit, setEdit] = useState(null);
   const [confirm, setConfirm] = useState(null);
   const [typed, setTyped] = useState('');

@@ -127,8 +127,32 @@ internal object NotificationForwarder {
  */
 internal object BotNotifier {
   private const val CHANNEL = "mybots_bots"
+  private const val CHANNEL_SILENT = "mybots_bots_silent"
   @Volatile private var thread: Thread? = null
   val polling get() = thread?.isAlive == true
+
+  fun ensureChannels(manager: NotificationManager) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+    if (manager.getNotificationChannel(CHANNEL) == null) {
+      manager.createNotificationChannel(NotificationChannel(CHANNEL, "Mensagens dos bots", NotificationManager.IMPORTANCE_HIGH))
+    }
+    if (manager.getNotificationChannel(CHANNEL_SILENT) == null) {
+      manager.createNotificationChannel(NotificationChannel(CHANNEL_SILENT, "Mensagens silenciosas", NotificationManager.IMPORTANCE_LOW).apply {
+        setSound(null, null)
+        enableVibration(false)
+      })
+    }
+  }
+
+  fun cleanupSummary(manager: NotificationManager, groupKey: String?) {
+    if (groupKey.isNullOrEmpty() || Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return
+    val hasChild = try {
+      manager.activeNotifications.any { sbn ->
+        (sbn.notification.flags and Notification.FLAG_GROUP_SUMMARY == 0) && sbn.notification.group == groupKey
+      }
+    } catch (_: Exception) { false }
+    if (!hasChild) manager.cancel(("summary:$groupKey").hashCode())
+  }
 
   fun start(context: Context) {
     if (thread?.isAlive == true) return
@@ -171,41 +195,94 @@ internal object BotNotifier {
   fun show(context: Context, item: JSONObject): Boolean {
     val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
     if (Build.VERSION.SDK_INT >= 33 && !manager.areNotificationsEnabled()) return false
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && manager.getNotificationChannel(CHANNEL) == null)
-      manager.createNotificationChannel(NotificationChannel(CHANNEL, "Mensagens dos bots", NotificationManager.IMPORTANCE_HIGH))
+    ensureChannels(manager)
+    val noticeId = item.optString("id")
+    val botId = item.optString("botId")
+    val groupKey = item.optString("groupKey").ifEmpty { if (botId.isNotEmpty()) "bot:$botId" else "mybots" }
     // A dismissal: the approval was answered somewhere else (or expired), so its notice leaves the shade.
-    val tag = item.optString("tag").ifEmpty { item.getString("id") }
-    if (item.optBoolean("dismiss")) { manager.cancel(tag.hashCode()); return true }
-    val open = context.packageManager.getLaunchIntentForPackage(context.packageName)?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-      ?.putExtra("mybotsBotId", item.optString("botId"))
-    val tap = open?.let { PendingIntent.getActivity(context, item.getString("id").hashCode(), it, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE) }
-    val title = item.optString("title").take(80); val text = item.optString("text").take(1000)
-    @Suppress("DEPRECATION")
-    val builder = (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) Notification.Builder(context, CHANNEL) else Notification.Builder(context))
-      .setSmallIcon(R.drawable.mybots_notification).setContentTitle(title).setContentText(text)
-      .setStyle(Notification.BigTextStyle().bigText(text)).setAutoCancel(true).setColor(0xFFFF9F1C.toInt())
-    if (tap != null) builder.setContentIntent(tap)
-    // The bot's face (a still frame the supervisor describes) is the notification's picture.
-    item.optJSONObject("face")?.let { still ->
-      try { builder.setLargeIcon(BotStill.bitmap(context, still.optJSONObject("spec")?.toString() ?: "{}", still.optString("mood", "normal"), still.optInt("n", 3000), 128, still.optDouble("dp", 52.0), false)) } catch (_: Exception) { }
+    val tag = item.optString("tag").ifEmpty { noticeId }
+    if (item.optBoolean("dismiss")) {
+      manager.cancel(tag.hashCode())
+      cleanupSummary(manager, groupKey)
+      return true
     }
+    val open = context.packageManager.getLaunchIntentForPackage(context.packageName)
+      ?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+      ?.putExtra("mybotsBotId", botId)
+      ?.putExtra("mybotsNoticeId", noticeId)
+    val tap = open?.let {
+      PendingIntent.getActivity(context, noticeId.hashCode(), it, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+    }
+    val title = item.optString("title").take(90)
+    val text = item.optString("text").take(1000)
+    val botName = item.optString("botName").ifEmpty { title }
+    val silent = item.optBoolean("silent", false)
+    val channelId = if (silent) CHANNEL_SILENT else CHANNEL
+    @Suppress("DEPRECATION")
+    val builder = (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) Notification.Builder(context, channelId) else Notification.Builder(context))
+      .setSmallIcon(R.drawable.mybots_notification).setContentTitle(title).setContentText(text)
+      .setStyle(Notification.BigTextStyle().bigText(text)).setAutoCancel(true).setColor(0xFF34C9A8.toInt())
+    if (silent) {
+      builder.setOnlyAlertOnce(true)
+      if (Build.VERSION.SDK_INT >= 30) builder.setSilent(true)
+    }
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) builder.setGroup(groupKey)
+    if (tap != null) builder.setContentIntent(tap)
+    // The bot's mascot head is the large icon; fallback to the still cube if needed.
+    val largeIcon = item.optJSONObject("mascot")?.let { mascot ->
+      try { BotStill.mascotHead(context, mascot.optString("color"), mascot.optString("pose"), 192) } catch (_: Exception) { null }
+    } ?: item.optJSONObject("face")?.let { still ->
+      try { BotStill.bitmap(context, still.optJSONObject("spec")?.toString() ?: "{}", still.optString("mood", "normal"), still.optInt("n", 3000), 128, still.optDouble("dp", 52.0), false) } catch (_: Exception) { null }
+    }
+    largeIcon?.let { builder.setLargeIcon(it) }
     val notificationId = tag.hashCode()
-    val approvalId = item.optString("approvalId"); val actionHash = item.optString("actionHash"); val botId = item.optString("botId")
-    // Aprovar/Recusar answer one pending approval, once and never "sempre"; they ask for the unlocked phone. The supervisor
-    // refuses what only the app may decide (payments, passwords, codes). "Responder" sends a message to that bot.
+    val approvalId = item.optString("approvalId"); val actionHash = item.optString("actionHash")
+    // Aprovar/Recusar answer one pending approval, once and never "sempre"; they ask for the unlocked phone.
+    // "Responder" sends a message to that bot; "Abrir" opens the conversation directly.
     if (approvalId.isNotEmpty() && actionHash.isNotEmpty()) {
       builder.setVisibility(Notification.VISIBILITY_PRIVATE)
       for ((label, name, code) in listOf(Triple("Aprovar", NoticeAction.APPROVE, 1), Triple("Recusar", NoticeAction.REJECT, 2))) {
-        val pending = NoticeAction.pending(context, name, notificationId + code, notificationId, false) { it.putExtra("approvalId", approvalId).putExtra("actionHash", actionHash) }
+        val pending = NoticeAction.pending(context, name, notificationId + code, notificationId, false) {
+          it.putExtra("approvalId", approvalId).putExtra("actionHash", actionHash).putExtra("groupKey", groupKey)
+        }
         @Suppress("DEPRECATION") val action = Notification.Action.Builder(null, label, pending).apply { if (Build.VERSION.SDK_INT >= 31) setAuthenticationRequired(true) }.build()
         builder.addAction(action)
       }
+      if (tap != null) {
+        @Suppress("DEPRECATION") builder.addAction(Notification.Action.Builder(null, "Abrir", tap).build())
+      }
     } else if (item.optBoolean("canReply") && botId.isNotEmpty()) {
-      val pending = NoticeAction.pending(context, NoticeAction.REPLY, notificationId + 3, notificationId, true) { it.putExtra("botId", botId).putExtra("title", title) }
-      @Suppress("DEPRECATION") val action = Notification.Action.Builder(null, "Responder", pending).addRemoteInput(RemoteInput.Builder(NoticeAction.REPLY_KEY).setLabel("Responder a $title").build()).setAllowGeneratedReplies(true).build()
+      val pending = NoticeAction.pending(context, NoticeAction.REPLY, notificationId + 3, notificationId, true) {
+        it.putExtra("botId", botId).putExtra("title", botName).putExtra("groupKey", groupKey)
+      }
+      @Suppress("DEPRECATION") val action = Notification.Action.Builder(null, "Responder", pending)
+        .addRemoteInput(RemoteInput.Builder(NoticeAction.REPLY_KEY).setLabel("Responder a $botName").build())
+        .setAllowGeneratedReplies(true).build()
       builder.addAction(action)
+      if (tap != null) {
+        @Suppress("DEPRECATION") builder.addAction(Notification.Action.Builder(null, "Abrir", tap).build())
+      }
+    } else if (tap != null) {
+      @Suppress("DEPRECATION") builder.addAction(Notification.Action.Builder(null, "Abrir", tap).build())
     }
     manager.notify(notificationId, builder.build())
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && botId.isNotEmpty()) {
+      val summaryId = ("summary:$groupKey").hashCode()
+      @Suppress("DEPRECATION")
+      val summaryBuilder = (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) Notification.Builder(context, channelId) else Notification.Builder(context))
+        .setSmallIcon(R.drawable.mybots_notification)
+        .setContentTitle(botName)
+        .setContentText(text)
+        .setGroup(groupKey)
+        .setGroupSummary(true)
+        .setAutoCancel(true)
+        .setColor(0xFF34C9A8.toInt())
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) summaryBuilder.setGroupAlertBehavior(Notification.GROUP_ALERT_CHILDREN)
+      if (Build.VERSION.SDK_INT >= 30 && silent) summaryBuilder.setSilent(true)
+      largeIcon?.let { summaryBuilder.setLargeIcon(it) }
+      if (tap != null) summaryBuilder.setContentIntent(tap)
+      manager.notify(summaryId, summaryBuilder.build())
+    }
     return true
   }
 }
@@ -242,14 +319,16 @@ class NoticeActionReceiver : BroadcastReceiver() {
   override fun onReceive(context: Context, intent: Intent) {
     val app = context.applicationContext; val pending = goAsync()
     val notificationId = intent.getIntExtra("notificationId", 0)
+    val groupKey = intent.getStringExtra("groupKey")
     val manager = app.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+    BotNotifier.ensureChannels(manager)
     val body = JSONObject()
     when (intent.action) {
       NoticeAction.APPROVE, NoticeAction.REJECT -> body.put("type", if (intent.action == NoticeAction.APPROVE) "approve" else "reject")
         .put("approvalId", intent.getStringExtra("approvalId")).put("actionHash", intent.getStringExtra("actionHash"))
       NoticeAction.REPLY -> {
         val text = RemoteInput.getResultsFromIntent(intent)?.getCharSequence(NoticeAction.REPLY_KEY)?.toString()?.trim().orEmpty()
-        if (text.isEmpty()) { manager.cancel(notificationId); pending.finish(); return }
+        if (text.isEmpty()) { manager.cancel(notificationId); BotNotifier.cleanupSummary(manager, groupKey); pending.finish(); return }
         body.put("type", "reply").put("botId", intent.getStringExtra("botId")).put("text", text)
       }
       else -> { pending.finish(); return }
@@ -257,7 +336,7 @@ class NoticeActionReceiver : BroadcastReceiver() {
     Thread {
       val problem = try { NoticeAction.send(app, body) } finally { }
       // The reply box keeps spinning until the notice is replaced or removed: on success it goes, on failure it says why.
-      if (problem == null) manager.cancel(notificationId)
+      if (problem == null) { manager.cancel(notificationId); BotNotifier.cleanupSummary(manager, groupKey) }
       else {
         @Suppress("DEPRECATION")
         val builder = (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) Notification.Builder(app, "mybots_bots") else Notification.Builder(app))

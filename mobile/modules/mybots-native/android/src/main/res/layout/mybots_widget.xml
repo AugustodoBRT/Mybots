@@ -1,20 +1,124 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The 4×2 (and larger) widget: header, the most recent bots and the next deadline. -->
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/mybots_widget_root"
-  android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/mybots_widget_bg"
-  android:orientation="vertical" android:padding="12dp">
-  <LinearLayout android:id="@+id/mybots_widget_header" android:layout_width="match_parent" android:layout_height="wrap_content"
-    android:gravity="center_vertical" android:orientation="horizontal" android:paddingStart="4dp" android:paddingEnd="2dp">
-    <ImageView android:id="@+id/mybots_widget_logo" android:layout_width="22dp" android:layout_height="22dp" android:importantForAccessibility="no" />
-    <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="6dp"
-      android:text="mybots" android:textColor="#F3F5F9" android:textSize="15sp" android:fontFamily="sans-serif-medium" android:textStyle="bold" />
-    <TextView android:id="@+id/mybots_widget_badge" android:layout_width="wrap_content" android:layout_height="wrap_content"
-      android:background="@drawable/mybots_widget_pill" android:paddingStart="9dp" android:paddingEnd="9dp" android:paddingTop="3dp" android:paddingBottom="3dp"
-      android:textColor="#7EE2B8" android:textSize="11.5sp" android:fontFamily="sans-serif-medium" android:visibility="gone" />
+<!-- Widget 4x2 (e maior): bichinho do Chefe, estado escrito e botões para conversar e falar por voz. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+  android:id="@+id/mybots_widget_root"
+  android:layout_width="match_parent"
+  android:layout_height="match_parent"
+  android:background="@drawable/mybots_widget_bg"
+  android:orientation="vertical"
+  android:padding="12dp">
+
+  <LinearLayout
+    android:layout_width="match_parent"
+    android:layout_height="0dp"
+    android:layout_weight="1"
+    android:gravity="center_vertical"
+    android:orientation="horizontal">
+
+    <ImageView
+      android:id="@+id/mybots_widget_mascot"
+      android:layout_width="52dp"
+      android:layout_height="52dp"
+      android:importantForAccessibility="no"
+      android:scaleType="fitCenter" />
+
+    <LinearLayout
+      android:layout_width="0dp"
+      android:layout_height="wrap_content"
+      android:layout_marginStart="12dp"
+      android:layout_weight="1"
+      android:orientation="vertical">
+
+      <TextView
+        android:id="@+id/mybots_widget_name"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:ellipsize="end"
+        android:fontFamily="sans-serif-medium"
+        android:maxLines="1"
+        android:text="MyBots"
+        android:textColor="#F4F4F3"
+        android:textSize="15.5sp"
+        android:textStyle="bold" />
+
+      <TextView
+        android:id="@+id/mybots_widget_status"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="2dp"
+        android:ellipsize="end"
+        android:maxLines="2"
+        android:text="Tudo em dia"
+        android:textColor="#C4C6CA"
+        android:textSize="13sp" />
+    </LinearLayout>
   </LinearLayout>
-  <LinearLayout android:id="@+id/mybots_widget_list" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="vertical" />
-  <TextView android:id="@+id/mybots_widget_empty" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
-    android:gravity="center" android:text="Abra o MyBots para conectar seus bots." android:textColor="#8B94A6" android:textSize="13sp" android:visibility="gone" />
-  <TextView android:id="@+id/mybots_widget_footer" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp"
-    android:drawablePadding="6dp" android:ellipsize="end" android:maxLines="1" android:paddingStart="4dp" android:textColor="#FFB38A" android:textSize="12sp" android:visibility="gone" />
+
+  <LinearLayout
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginTop="8dp"
+    android:gravity="center_vertical"
+    android:orientation="horizontal">
+
+    <LinearLayout
+      android:id="@+id/mybots_widget_btn_chat"
+      android:layout_width="0dp"
+      android:layout_height="36dp"
+      android:layout_weight="1"
+      android:background="@drawable/mybots_widget_btn"
+      android:contentDescription="Abrir conversa"
+      android:gravity="center"
+      android:orientation="horizontal"
+      android:paddingStart="12dp"
+      android:paddingEnd="12dp">
+
+      <ImageView
+        android:layout_width="16dp"
+        android:layout_height="16dp"
+        android:importantForAccessibility="no"
+        android:src="@drawable/mybots_ic_chat" />
+
+      <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="6dp"
+        android:fontFamily="sans-serif-medium"
+        android:maxLines="1"
+        android:text="Conversar"
+        android:textColor="#F4F4F3"
+        android:textSize="12.5sp" />
+    </LinearLayout>
+
+    <LinearLayout
+      android:id="@+id/mybots_widget_btn_voice"
+      android:layout_width="0dp"
+      android:layout_height="36dp"
+      android:layout_marginStart="8dp"
+      android:layout_weight="1"
+      android:background="@drawable/mybots_widget_btn_accent"
+      android:contentDescription="Falar por voz"
+      android:gravity="center"
+      android:orientation="horizontal"
+      android:paddingStart="12dp"
+      android:paddingEnd="12dp">
+
+      <ImageView
+        android:layout_width="16dp"
+        android:layout_height="16dp"
+        android:importantForAccessibility="no"
+        android:src="@drawable/mybots_ic_mic" />
+
+      <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="6dp"
+        android:fontFamily="sans-serif-medium"
+        android:maxLines="1"
+        android:text="Falar"
+        android:textColor="#0C0D0E"
+        android:textSize="12.5sp"
+        android:textStyle="bold" />
+    </LinearLayout>
+  </LinearLayout>
 </LinearLayout>

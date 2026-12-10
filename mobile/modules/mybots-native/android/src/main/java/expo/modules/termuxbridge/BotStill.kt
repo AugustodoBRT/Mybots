@@ -2,19 +2,80 @@ package expo.modules.termuxbridge
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Shader
 import org.json.JSONObject
 
 /**
- * A bot as a small picture where the app's 3D body cannot be drawn (widget, share shortcuts, notifications: no screen of ours, no WebGL):
- * a soft cube in the bot's color with its eyes, the same plain look as the placeholder inside the app. The 3D body itself only lives in the app.
+ * Renders the bot's mascot from bundled WebP assets (for notifications and the home-screen widget),
+ * with the plain cube fallback where only a procedural spec exists.
  */
 internal object BotStill {
+  private val COLORS = setOf("34c9a8", "8fa6ff", "b58cff", "ffb27a", "ff8fb1", "b7c86a", "f2c14e", "ff7b67")
+  private val LEGACY = mapOf("green" to "34c9a8", "blue" to "8fa6ff", "purple" to "b58cff", "orange" to "ffb27a")
+  private val POSES = setOf("parado", "trabalhando", "pensando", "dormindo", "acenando", "comemorando")
+  private val HEAD = mapOf(
+    "parado" to floatArrayOf(0.5f, 0.365f, 0.299f),
+    "trabalhando" to floatArrayOf(0.474f, 0.374f, 0.308f),
+    "pensando" to floatArrayOf(0.499f, 0.354f, 0.288f),
+    "dormindo" to floatArrayOf(0.499f, 0.376f, 0.31f),
+    "acenando" to floatArrayOf(0.485f, 0.364f, 0.298f),
+    "comemorando" to floatArrayOf(0.502f, 0.363f, 0.297f)
+  )
+
+  fun normalizeColor(raw: String?): String {
+    val clean = raw.orEmpty().trim().removePrefix("#").lowercase()
+    return when {
+      clean in COLORS -> clean
+      clean in LEGACY -> LEGACY.getValue(clean)
+      else -> "34c9a8"
+    }
+  }
+
+  fun normalizePose(raw: String?): String {
+    val clean = raw.orEmpty().trim().lowercase()
+    return if (clean in POSES) clean else "parado"
+  }
+
+  fun mascotFull(context: Context, colorKey: String?, pose: String?, px: Int): Bitmap? {
+    val color = normalizeColor(colorKey)
+    val safePose = normalizePose(pose)
+    val decoded = try {
+      context.assets.open("mascot/$color-$safePose.webp").use { BitmapFactory.decodeStream(it) }
+    } catch (_: Exception) { null } ?: return null
+    if (decoded.width == px && decoded.height == px) return decoded
+    val scaled = Bitmap.createScaledBitmap(decoded, px, px, true)
+    if (scaled !== decoded) decoded.recycle()
+    return scaled
+  }
+
+  fun mascotHead(context: Context, colorKey: String?, pose: String?, px: Int): Bitmap? {
+    val color = normalizeColor(colorKey)
+    val safePose = normalizePose(pose)
+    val raw = try {
+      context.assets.open("mascot/$color-$safePose.webp").use { BitmapFactory.decodeStream(it) }
+    } catch (_: Exception) { null } ?: return null
+    val head = HEAD[safePose] ?: HEAD.getValue("parado")
+    val out = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(out)
+    val clip = Path().apply { addCircle(px / 2f, px / 2f, px / 2f, Path.Direction.CW) }
+    canvas.clipPath(clip)
+    canvas.drawColor(Color.rgb(18, 19, 22))
+    val imgSize = px * 0.4f / head[2]
+    val left = px / 2f - head[0] * imgSize
+    val top = px * 0.47f - head[1] * imgSize
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    canvas.drawBitmap(raw, null, RectF(left, top, left + imgSize, top + imgSize), paint)
+    raw.recycle()
+    return out
+  }
+
   fun bitmap(@Suppress("UNUSED_PARAMETER") context: Context, specJson: String, @Suppress("UNUSED_PARAMETER") mood: String, @Suppress("UNUSED_PARAMETER") count: Int, px: Int, @Suppress("UNUSED_PARAMETER") dp: Double, @Suppress("UNUSED_PARAMETER") light: Boolean): Bitmap {
     val bitmap = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888); val canvas = Canvas(bitmap)
     val spec = try { JSONObject(specJson) } catch (_: Exception) { JSONObject() }

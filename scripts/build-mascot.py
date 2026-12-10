@@ -9,6 +9,7 @@ from PIL import Image
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC, OUT = os.path.join(ROOT, 'logo/mascote'), os.path.join(ROOT, 'mobile/assets/mascot')
+ANDROID_OUT = os.path.join(ROOT, 'mobile/modules/mybots-native/android/src/main/assets/mascot')
 POSES = ['parado', 'trabalhando', 'pensando', 'dormindo', 'acenando', 'comemorando']
 mimo = open(os.path.join(ROOT, 'lib/mimo.mjs')).read()
 COLORS = re.findall(r"\['(#[0-9A-Fa-f]{6})', '([^']+)'\]", mimo.split('FACE_COLORS =', 1)[1].split('\n', 1)[0])
@@ -46,13 +47,16 @@ def recolor(img, hex_):
     return Image.fromarray((np.dstack([out, alpha]) * 255).round().astype(np.uint8), 'RGBA')
 
 os.makedirs(OUT, exist_ok=True)
+os.makedirs(ANDROID_OUT, exist_ok=True)
 names = {}
 for hex_, name in COLORS:
     key = hex_[1:].lower(); names[key] = name
     for pose in POSES:
         img = Image.open(os.path.join(SRC, pose + '.png')).convert('RGBA')
         img = (img if key == '34c9a8' else recolor(img, hex_)).resize((SIZE, SIZE), Image.LANCZOS)
-        img.save(os.path.join(OUT, f'{key}-{pose}.webp'), 'WEBP', quality=86, method=6)
+        filename = f'{key}-{pose}.webp'
+        img.save(os.path.join(OUT, filename), 'WEBP', quality=86, method=6)
+        img.save(os.path.join(ANDROID_OUT, filename), 'WEBP', quality=86, method=6)
 # Where the head is in each pose (center x, center y, radius, as fractions of the picture), for round avatars that show only the head.
 def head(pose):
     a = np.asarray(Image.open(os.path.join(SRC, pose + '.png')).getchannel('A')) > 128

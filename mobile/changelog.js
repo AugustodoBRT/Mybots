@@ -2,6 +2,14 @@
 // ainda não viu. A primeira entrada precisa ser a versão do app (versionName): um teste confere a cada entrega.
 // kind: 'novo' (algo que não existia), 'melhoria' (algo que ficou melhor) ou 'correcao' (algo que estava errado).
 export const CHANGELOG = [
+  { version: '0.94.46', date: '2026-12-10', items: [
+    ['novo', 'O bichinho ficou vivo: respira e pisca parado, balança trabalhando, acena quando espera você, pula quando termina algo e dorme no horário de silêncio, com o estado escrito ao lado.'],
+    ['novo', 'Rotinas que nascem da conversa: peça "me lembra do aluguel toda sexta às 9" e o Chefe mostra um cartão para criar. A tela Rotinas mostra as próximas, o histórico, Executar agora e Editar na conversa.'],
+    ['novo', 'Aprovações com o motivo e a validade de cada pedido; aprove uma vez, sempre para aquele destinatário, ou recuse dizendo por quê. A Atividade conta o que os bots fizeram em frases simples, por dia e hora.'],
+    ['novo', 'Depois de uma entrega, botões com o próximo passo: salvar na Biblioteca, transformar em rotina, abrir no PC e outros.'],
+    ['novo', 'Buscar em tudo (conversas, Biblioteca, rotinas, metas e memória), indo direto à mensagem. Segure uma mensagem para copiar, responder, reagir, fixar ou apagar. Nova tela de voz.'],
+    ['melhoria', 'Computador e Meu bot com o visual novo, incluindo os trabalhos em segundo plano do PC.']
+  ] },
   { version: '0.94.45', date: '2026-12-10', items: [
     ['novo', 'Primeiro acesso em 5 passos: boas-vindas, seu nome e o bichinho do Chefe (nome, cor e pose), conectar uma IA, quando ele pode te chamar e as permissões, cada uma explicada antes de pedir. No fim, o Chefe abre a conversa. Também aparece depois de resetar o MyBots.'],
     ['novo', 'Memória como no Muse e no Claude: o que os bots sabem de você fica em tópicos (Sobre você, Trabalho e estudos, Pessoas e lugares, Preferências, Projetos e Rotina), guardados durante a conversa. Diga "lembre que…", "o que você sabe de mim?" ou "esquece [assunto]".'],

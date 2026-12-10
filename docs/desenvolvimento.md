@@ -41,6 +41,7 @@ O script usa o SDK Android (plataforma 36), o JDK 17 e os caches do Gradle guard
 ## Publicar
 
 - **Android**: `scripts/publish-release.sh NNN "notas em Markdown"` publica `dist/apk/mybots-vNNN.apk`, o `.sha256` e as fontes GPL/LGPL (`mybots-fontes-gpl.tar.gz`, obrigatórias) como a Release mais recente; o app se atualiza a partir dela.
+- **APK sem o SDK no computador**: o workflow "APK do celular" (`.github/workflows/android.yml`, disparo manual) gera o mesmo APK ARM64 no GitHub, com a chave do secret `MYBOTS_KEYSTORE_B64` e o Linux embutido tirado do APK da Release anterior (soma conferida). Confere versão, ABI, `debuggable` e certificado, e deixa o APK como artefato; baixe-o em `dist/apk/` e publique com `scripts/publish-release.sh`.
 - **Computador**: `scripts/publish-desktop.sh` gera os instaladores do Linux na Release rolante `pc-latest`; Windows e macOS saem pela CI (`.github/workflows/desktop.yml`).
 - **iPhone**: `scripts/publish-pwa.sh` publica o web app na VM do relé.
 

@@ -1,0 +1,105 @@
+name: APK do celular
+
+# Gera o APK release ARM64 do commit escolhido, como scripts/build-apk.sh faz no computador, para quando o computador não tem o
+# Android SDK. Não publica: o APK sai como artefato da execução, e scripts/publish-release.sh o publica depois de conferido.
+#
+# Precisa do secret MYBOTS_KEYSTORE_B64: mobile/android/app/debug.keystore em base64 (a chave dos APKs publicados, certificado
+# fac61745…033b9c). A senha dela já está em mobile/android/app/build.gradle.
+#
+# O Linux embutido não é montado de novo: ele sai do APK de uma Release anterior e precisa ter a soma abaixo. Um rootfs novo
+# faria o app reinstalar o Linux no celular e não corresponderia mais às fontes GPL publicadas (mybots-fontes-gpl.tar.gz).
+on:
+  workflow_dispatch:
+    inputs:
+      runtime_from:
+        description: 'Release de onde vem o Linux embutido (o APK dela)'
+        default: v232
+      runtime_sha256:
+        description: 'SHA-256 esperado do Linux embutido (rootfs-arm64-v8a.tgz)'
+        default: 1a21d84b58f27eef3b86e7a24588af34dabb86cb1d9114e24bcda06b01adc998
+
+permissions:
+  contents: read
+
+env:
+  CERT_SHA256: fac61745dc0903786fb9ede62a962b399f7348f0bb6f899b8332667591033b9c
+
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with: { node-version: 26 }
+
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Chave de assinatura
+        env:
+          KEYSTORE_B64: ${{ secrets.MYBOTS_KEYSTORE_B64 }}
+        run: |
+          [ -n "$KEYSTORE_B64" ] || { echo "Falta o secret MYBOTS_KEYSTORE_B64." >&2; exit 1; }
+          echo "$KEYSTORE_B64" | base64 -d > mobile/android/app/debug.keystore
+          found=$(keytool -list -v -keystore mobile/android/app/debug.keystore -storepass android | sed -n 's/^\s*SHA256: //p' | head -1 | tr -d ':' | tr 'A-F' 'a-f')
+          [ "$found" = "$CERT_SHA256" ] || { echo "A chave do secret não é a dos APKs publicados ($found)." >&2; exit 1; }
+
+      - name: Linux embutido da ${{ inputs.runtime_from }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FROM: ${{ inputs.runtime_from }}
+          WANTED: ${{ inputs.runtime_sha256 }}
+        run: |
+          work=$(mktemp -d)
+          gh release download "$FROM" -R "$GITHUB_REPOSITORY" -p 'mybots-v*.apk' -p 'mybots-v*.apk.sha256' -D "$work"
+          (cd "$work" && sha256sum -c --quiet mybots-v*.apk.sha256)
+          mkdir -p .build-tools/runtime
+          unzip -p "$work"/mybots-v*.apk assets/mybots-runtime.tgz > .build-tools/runtime/rootfs-arm64-v8a.tgz
+          echo "$WANTED  .build-tools/runtime/rootfs-arm64-v8a.tgz" | sha256sum -c -
+          # stage.sh remonta o Linux quando build-rootfs.sh é mais novo que ele, e o checkout acabou de criar build-rootfs.sh.
+          touch .build-tools/runtime/rootfs-arm64-v8a.tgz
+
+      - name: Dependências
+        run: npm ci --no-audit --no-fund --prefix supervisor && npm ci --no-audit --no-fund --prefix mobile
+
+      - name: Pacotes do supervisor e Linux nos assets
+        run: |
+          node scripts/package-connectors.mjs
+          node scripts/package-supervisor.mjs
+          scripts/runtime/stage.sh arm64-v8a
+
+      - name: APK
+        working-directory: mobile/android
+        run: ./gradlew :app:assembleRelease -PreactNativeArchitectures=arm64-v8a --console=plain
+
+      - name: Conferência
+        env:
+          WANTED: ${{ inputs.runtime_sha256 }}
+        run: |
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          apk=mobile/android/app/build/outputs/apk/release/app-release.apk
+          code=$(sed -n 's/.*versionCode \([0-9]*\).*/\1/p' mobile/android/app/build.gradle)
+          name=$(sed -n 's/.*versionName "\(.*\)".*/\1/p' mobile/android/app/build.gradle)
+          badging=$("$tools/aapt2" dump badging "$apk")
+          echo "$badging" | grep -q "versionCode='$code' versionName='$name'" || { echo "Versão do APK não é $name/$code." >&2; exit 1; }
+          if "$tools/aapt2" dump xmltree "$apk" --file AndroidManifest.xml | grep -Eq 'android:debuggable.*(=true|0xffffffff)'; then
+            echo "O APK saiu depurável." >&2; exit 1
+          fi
+          abis=$(unzip -Z1 "$apk" 'lib/*' | cut -d/ -f2 | sort -u | tr '\n' ' ')
+          [ "$abis" = "arm64-v8a " ] || { echo "ABIs no APK: $abis" >&2; exit 1; }
+          cert=$("$tools/apksigner" verify --print-certs "$apk" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')
+          [ "$cert" = "$CERT_SHA256" ] || { echo "Certificado do APK: $cert" >&2; exit 1; }
+          [ "$(unzip -p "$apk" assets/mybots-runtime.tgz.sha256 | tr -d '[:space:]')" = "$WANTED" ] || { echo "Linux embutido diferente no APK." >&2; exit 1; }
+          mkdir -p out && cp "$apk" "out/mybots-v$code.apk"
+          (cd out && sha256sum "mybots-v$code.apk" > "mybots-v$code.apk.sha256" && cat "mybots-v$code.apk.sha256")
+          echo "APK $name/$code, só arm64-v8a, sem debuggable, certificado $cert" >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        with: { name: apk, path: out/, retention-days: 7 }
+
+      - name: Apaga a chave
+        if: always()
+        run: rm -f mobile/android/app/debug.keystore

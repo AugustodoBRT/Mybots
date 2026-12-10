@@ -77,3 +77,17 @@ test('ronda e diário orientam como atualizar metas sem inventar prazos', t => {
   const initiative = new Initiative(db, { routines: { timeZone: () => 'UTC' }, clock: () => Date.parse('2026-12-10T21:00:00Z') });
   for (const kind of ['round', 'diary']) assert.match(initiative.prompt(kind, [], [], {}), /goal_list.*goal_update.*não invente/);
 });
+
+test('um banco que já usava o esquema 25 passa a registrar metas sem alterar a versão', t => {
+  const previous = database(t);
+  const filter = "key IN ('person.name','person.theme')";
+  previous.transaction(() => previous.installSyncLog('metadata', { key: 'key', where: filter }));
+  previous.setPerson({ name: 'Joana' });
+  const before = previous.get('PRAGMA user_version').user_version;
+  const current = new Database(previous.directory);
+  t.after(() => current.close());
+  const goal = goalsRpc(current, 'goal.create', { title: 'Ler', area: 'interesses' });
+  assert.equal(current.get('PRAGMA user_version').user_version, before);
+  assert.equal(current.person().name, 'Joana');
+  assert.ok(current.changesSince().changes.some(change => change.key === 'goal.' + goal.id));
+});

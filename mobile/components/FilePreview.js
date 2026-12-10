@@ -56,7 +56,7 @@ export function FilePreview({ file, call, onClose, onAction, busy, note, allowSh
       {state.kind === 'text' && /\.md$/i.test(shown.name) ? <IconButton icon="file" label={source ? 'Mostrar texto formatado' : 'Mostrar código-fonte'} size={28} onPress={() => setSource(v => !v)} /> : null}
       {state.file ? <><IconButton icon="download" label="Baixar arquivo" size={28} disabled={Boolean(busy)} onPress={() => onAction(state.file, 'save')} />
         {allowShare ? <IconButton icon="share" label="Compartilhar arquivo" size={28} disabled={Boolean(busy)} onPress={() => onAction(state.file, 'share')} /> : null}
-        {state.kind !== 'archive' ? <IconButton icon="open" label="Abrir arquivo em outro aplicativo" size={28} disabled={Boolean(busy)} onPress={() => onAction(state.file, 'open')} /> : null}</> : null}
+        {state.kind !== 'archive' ? <IconButton icon="open" label={Platform.OS === 'web' ? 'Abrir no programa padrão' : 'Abrir arquivo em outro aplicativo'} size={28} disabled={Boolean(busy)} onPress={() => onAction(state.file, 'open')} /> : null}</> : null}
       <IconButton icon="close" label="Fechar prévia" size={28} onPress={onClose} />
     </View>
     {state.loading ? <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', gap: 12 }}><ActivityIndicator color={C.accent} /><Text style={bodyStyle}>Preparando prévia…</Text></View>

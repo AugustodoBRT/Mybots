@@ -15,7 +15,7 @@ const methods = {
 export const goalMethods = Object.keys(methods);
 
 export function goalArguments(method, args = {}) {
-  if (!args || typeof args !== 'object' || Array.isArray(args) || Object.keys(args).some(key => !methods[method]?.includes(key)))
+  if (!Object.hasOwn(methods, method) || !args || typeof args !== 'object' || Array.isArray(args) || Object.keys(args).some(key => !methods[method].includes(key)))
     throw new Error('Dados da meta inválidos.');
   const clean = {};
   if (methods[method].includes('id')) {

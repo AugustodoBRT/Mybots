@@ -37,7 +37,7 @@ export function GoalsScreen({ goals = [], call, reload, onBack }) {
   const [error, setError] = useState('');
   const open = (goal = null, area = 'outra') => {
     setError(''); setDeleting(false);
-    setForm(goal ? { ...goal, nextDate: showDate(goal.nextDate) } : { area, title: '', progress: '', nextStep: '', nextDate: '' });
+    setForm(goal ? { ...goal, original: goal, nextDate: showDate(goal.nextDate) } : { area, title: '', progress: '', nextStep: '', nextDate: '' });
   };
   const back = () => {
     if (busy) return;
@@ -61,15 +61,19 @@ export function GoalsScreen({ goals = [], call, reload, onBack }) {
     finally { setBusy(false); }
   };
   const save = () => {
-    const { id, area, title, progress, nextStep, nextDate } = form;
-    return change(id ? 'goal.edit' : 'goal.create', { ...(id && { id }), area, title, progress, nextStep, nextDate: saveDate(nextDate) });
+    const { id, original, area, title, progress, nextStep, nextDate } = form;
+    const values = { area, title: title.trim(), progress: progress.trim(), nextStep: nextStep.trim(), nextDate: saveDate(nextDate.trim()) };
+    if (!id) return change('goal.create', values);
+    const edits = Object.entries(values).filter(([key, value]) => original[key] !== value);
+    if (!edits.length) { setForm(null); return; }
+    return change('goal.edit', { id, ...Object.fromEntries(edits) });
   };
   const chooseArea = selected => <View style={s.areas}>{Object.entries(areas).map(([area, label]) =>
     <Pill key={area} title={label} icon={area === selected ? 'check' : undefined} ghost={area !== selected}
       onPress={() => form ? setForm({ ...form, area }) : open(null, area)} />)}</View>;
   const rows = done => goals.filter(goal => Boolean(goal.completedAt) === done).map(goal => ({
     key: goal.id, icon: done ? 'check' : 'calendar', tint: C.accent, title: goal.title,
-    sub: `${areas[goal.area]} · ${situation(goal)}`, onPress: () => open(goal)
+    sub: `${areas[goal.area]} · ${situation(goal)}`, subLines: 1, onPress: () => open(goal)
   }));
   const active = rows(false), completed = rows(true);
   return <View style={s.screen}>

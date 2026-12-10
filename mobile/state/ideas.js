@@ -20,8 +20,9 @@ export const ideaCatalog = [
 ];
 
 export function offersFor(data = {}, now = Date.now()) {
-  const today = new Intl.DateTimeFormat('en-CA', { timeZone: data.timeZone || 'UTC', dateStyle: 'short' }).format(now);
-  const todayAt = Date.parse(today + 'T00:00:00Z');
+  const parts = new Intl.DateTimeFormat('pt-BR', { timeZone: data.timeZone || 'UTC', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(now);
+  const { year, month, day } = Object.fromEntries(parts.map(part => [part.type, part.value]));
+  const todayAt = Date.parse(`${year}-${month}-${day}T00:00:00Z`);
   const dueSoon = (data.pendingItems || []).filter(item => {
     if (item.state !== 'open' || !item.due) return false;
     const days = (Date.parse(item.due.slice(0, 10) + 'T00:00:00Z') - todayAt) / DAY;

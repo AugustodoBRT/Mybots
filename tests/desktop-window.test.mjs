@@ -183,7 +183,13 @@ const addUsage = (app, botId, daysAgo, input, cached, output, model = 'gpt-6.1-s
   const settingsBox = await page.getByText('Conversa', { exact: true }).last().boundingBox(); assert.ok(settingsBox.x > 300, 'o conteúdo ocupa o espaço ao lado das categorias');
 
   await page.getByLabel('Atividade', { exact: true }).first().click(); await railStays();
-  for (const heading of ['Precisa de você', 'Em andamento', 'Concluído hoje', 'Gasto nos últimos 7 dias', 'Gasto de cada bot']) await seen(heading);
+  await page.getByRole('tab', { name: 'Feito' }).waitFor();
+  await page.getByRole('tab', { name: 'Em andamento' }).click();
+  await seen('Trabalhando agora');
+  await page.getByRole('tab', { name: 'Aprovações' }).click();
+  await seen('Esperando você'); await seen('Histórico');
+  await page.getByRole('tab', { name: 'Uso' }).click();
+  for (const heading of ['Gasto nos últimos 7 dias', 'Gasto de cada bot']) await seen(heading);
   // The week is a line (not columns) with dollars; every bot is listed with its own spend, also the one that spent nothing.
   const chart = page.getByLabel(/^Gasto estimado por dia: /); await chart.waitFor();
   assert.ok((await chart.locator('path').count()) >= 1, 'o gráfico é uma linha');

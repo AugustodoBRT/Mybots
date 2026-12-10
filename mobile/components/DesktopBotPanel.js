@@ -1,7 +1,8 @@
+import { ActivityFeed, ApprovalHistory } from './Activity';
 import { useEffect, useState } from 'react';
 import { View, Text, Pressable, ScrollView } from 'react-native';
 import { C, F, Icon, themed } from '../theme';
-import { Avatar, ApprovalCard, IconButton, RoomFaces, findModel, offline, shortTime } from './shared';
+import { Avatar, ApprovalCard, IconButton, RoomFaces, findModel, offline } from './shared';
 import { DecisionCard } from './Message';
 import { Card, Note, Pill } from './kit';
 
@@ -73,27 +74,13 @@ function dayLabel(iso) {
   return date.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
 }
 
-function clockTime(iso) {
-  const date = new Date(iso);
-  return Number.isNaN(date.getTime()) ? '' : date.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-}
 
-function groupByDay(items) {
-  const groups = [];
-  for (const item of items) {
-    const label = dayLabel(item.created_at);
-    const current = groups.at(-1);
-    if (current && current.label === label) current.items.push(item);
-    else groups.push({ label, items: [item] });
-  }
-  return groups;
-}
 
 /**
  * Right collapsible panel on desktop (Muse web style): bot mascot, name, written state,
  * and three tabs: Atividade, Aprovações and Identidade.
  */
-export function DesktopBotPanel({ bot, room, data, call, onClose, onProfile, onBrowser, onPage, onRespond, approvalBusy, onOpen }) {
+export function DesktopBotPanel({ bot, room, data, call, onClose, onProfile, onBrowser, onPage, onRespond, approvalBusy, onOpen, onRoom }) {
   const [tab, setTab] = useState('activity');
   const [identity, setIdentity] = useState({ botId: null, memories: [], paused: false });
   const targetId = bot?.id || room?.id || null;
@@ -133,14 +120,11 @@ export function DesktopBotPanel({ bot, room, data, call, onClose, onProfile, onB
   const waitingCount = pendingApprovals.length + pendingDecisions.length;
   const otherApprovals = (data?.approvals || []).filter(item => !targetIds.has(item.botId));
 
-  const activityItems = (data?.activity || [])
-    .filter(item => targetIds.has(item.bot_id) && !/^task_(queued|running|done|waiting_approval)$/.test(item.kind))
-    .slice(0, 30);
-  const activityGroups = groupByDay(activityItems);
-
-  const approvalHistory = (data?.activity || [])
-    .filter(item => targetIds.has(item.bot_id) && /^approval_/.test(item.kind))
-    .slice(0, 12);
+  const approvalHistory = (data?.approvalHistory || []).filter(item => targetIds.has(item.botId));
+  const openOrigin = item => {
+    if (item.roomId) onRoom?.(item.roomId);
+    else if (item.botId) onOpen?.(item.botId);
+  };
 
   const runningTasks = (data?.tasks || []).filter(task => targetIds.has(task.bot_id) && TASK_WORDS[task.state]);
   const modelInfo = bot ? findModel(data?.models || [], bot.model ? bot : data?.defaultSelection) : null;
@@ -194,16 +178,7 @@ export function DesktopBotPanel({ bot, room, data, call, onClose, onProfile, onB
             <Text style={s.rowTime}>agora</Text>
           </View>)}
         </View> : null}
-        {activityGroups.length ? activityGroups.map(group => <View key={group.label}>
-          <Text style={s.dayTitle}>{group.label}</Text>
-          <View style={[s.group, { marginTop: 6 }]}>
-            {group.items.map((item, idx) => <View key={item.id} style={[s.row, idx > 0 && s.rowRule]}>
-              <View style={[s.rowDot, /fail|denied|late|error/.test(item.kind) && { backgroundColor: C.red }, /done|created|accepted|reminder|downloaded/.test(item.kind) && { backgroundColor: C.accent }, /approval/.test(item.kind) && { backgroundColor: C.amber }]} />
-              <Text style={s.rowText} numberOfLines={2}>{room && botOf(item.bot_id) ? `${botOf(item.bot_id).name} · ` : ''}{item.detail}</Text>
-              <Text style={s.rowTime}>{clockTime(item.created_at)}</Text>
-            </View>)}
-          </View>
-        </View>) : !runningTasks.length ? <Note>Nenhuma ação registrada ainda.</Note> : null}
+        <ActivityFeed call={call} revision={data?.activity?.[0]?.id} targetIds={targetIds} onOrigin={openOrigin} />
         {onPage ? <Pressable accessibilityRole="button" onPress={() => onPage('activity')} style={s.linkBtn}>
           <Text style={s.linkText}>Ver atividade completa</Text>
         </Pressable> : null}
@@ -233,16 +208,7 @@ export function DesktopBotPanel({ bot, room, data, call, onClose, onProfile, onB
             })}
           </View>
         </> : null}
-        {approvalHistory.length ? <>
-          <Text style={s.sectionLabel}>Decisões recentes</Text>
-          <View style={s.group}>
-            {approvalHistory.map((item, idx) => <View key={item.id} style={[s.row, idx > 0 && s.rowRule]}>
-              <View style={[s.rowDot, item.kind === 'approval_denied' ? { backgroundColor: C.red } : item.kind === 'approval_accepted' ? { backgroundColor: C.good } : { backgroundColor: C.amber }]} />
-              <Text style={s.rowText} numberOfLines={2}>{item.detail}</Text>
-              <Text style={s.rowTime}>{shortTime(item.created_at)}</Text>
-            </View>)}
-          </View>
-        </> : null}
+        <ApprovalHistory items={approvalHistory} bots={data?.bots} onOrigin={openOrigin} />
       </> : null}
 
       {tab === 'identity' ? <>

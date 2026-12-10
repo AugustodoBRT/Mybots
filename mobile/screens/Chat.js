@@ -150,8 +150,8 @@ export function ChatView({ onNewRoutine, memoryVersion, nav, connectionBusy, onM
   const working = data.active?.includes(bot.id) && !asleep;
   const trail = useStepTrail(running?.id, running?.step || step?.detail);
   // "Editar" on a question, or a message written while one waits ("Ou diga o que mudar"): the action is refused and the words go to the bot.
-  const pendingHere = (data.approvals || []).filter(item => item.botId === bot.id);
-  const editApproval = async (approval, note) => { await onRespond(approval, false); return onSend(note); };
+  const pendingHere = (data.approvals || []).filter(item => item.botId === bot.id && !item.roomId);
+  const editApproval = (approval, note) => onRespond(approval, false, false, note);
   // The IA's limit ran out on the newest message: what to do now, until the person picks or writes again.
   const [waitedLimit, setWaitedLimit] = useState(null); const [limitBusy, setLimitBusy] = useState(false);
   const lastUser = messages.find(item => item.role === 'user');
@@ -252,7 +252,7 @@ export function ChatView({ onNewRoutine, memoryVersion, nav, connectionBusy, onM
       {files.length ? <ScrollView horizontal style={styles.fileTray} contentContainerStyle={{ gap: 8 }} keyboardShouldPersistTaps="handled">{files.map((file, index) =>
         <View key={index} style={styles.fileChip}><FileChip file={file} onRemove={() => setFiles(old => old.filter((_, i) => i !== index))} /></View>)}</ScrollView> : null}
       <Composer inputRef={input} value={draft} setValue={setDraft} editable={mode === 'phone' || !typing} canSend={Boolean(canSend) && !memory.busy} phone={phone} call={browserCall} onError={setComposerError}
-        onSend={async () => { haptic(); if (!desktop && pendingHere.length && draft.trim()) for (const approval of pendingHere) await onRespond(approval, false); if (await onSend(draft, files)) { setFiles([]); toEnd(); } }} accessibilityLabel="Sua mensagem"
+        onSend={async () => { haptic(); if (!desktop && pendingHere.length && draft.trim()) for (const approval of pendingHere) await onRespond(approval, false, false, draft.trim().slice(0, 300)); if (await onSend(draft, files)) { setFiles([]); toEnd(); } }} accessibilityLabel="Sua mensagem"
         onStop={working ? onCancel : null}
         placeholder={mode !== 'phone' && typing ? 'Aguarde a resposta…' : !desktop && pendingHere.length ? 'Ou diga o que mudar' : busy ? (desktop ? 'Mande mais, ele lê na sequência…' : 'Mande outra coisa') : !desktop ? (bot.isChief ? 'Peça qualquer coisa' : 'Mensagem') : `Converse com ${bot.name}…`}
         onAttach={phone || memoryItems.length ? () => setAttachOpen(true) : pwa || desktop ? pickWebFile : null} attachDisabled={memory.busy || (!memoryItems.length && (pwa || desktop) && (typing || files.length >= MAX_FILES))} />

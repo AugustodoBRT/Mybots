@@ -261,20 +261,52 @@ export function FallbackSettings({ models, bot, disabled, onChange }) {
   </View>;
 }
 
+export function ApprovalDetails({ approval }) {
+  const summary = approval.summary ?? Object.values(approval.args || {}).filter(value => typeof value === 'string' && value).join('\n');
+  const expires = new Date(approval.expiresAt);
+  return <>
+    {summary ? <Text selectable style={styles.approvalBody}>{summary}</Text> : null}
+    {approval.reason ? <Text selectable style={styles.approvalBody}>Motivo do pedido · {approval.reason}</Text> : null}
+    {approval.refusalReason ? <Text selectable style={styles.approvalBody}>Motivo da recusa · {approval.refusalReason}</Text> : null}
+    {approval.expiresAt && !Number.isNaN(expires.getTime()) ? <View style={styles.approvalHintRow}>
+      <Icon name="clock" size={14} color={C.muted} />
+      <Text style={styles.approvalHint}>Vale até {expires.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' })}</Text>
+    </View> : null}
+  </>;
+}
+
+export function ApprovalRefusal({ approval, onRespond, busy, onCancel }) {
+  const [reason, setReason] = useState('');
+  return <View style={{ gap: 8 }}>
+    <TextInput accessibilityLabel="Motivo da recusa" placeholder="Motivo da recusa (opcional)" placeholderTextColor={C.muted}
+      value={reason} onChangeText={setReason} maxLength={300} multiline
+      style={{ backgroundColor: C.bg, color: C.text, fontFamily: F.m, fontSize: 15, borderRadius: 14, minHeight: 52, padding: 12 }} />
+    <View style={styles.approvalActions}>
+      <Pressable accessibilityRole="button" disabled={busy} onPress={onCancel} style={styles.denyButton}>
+        <Text style={styles.denyText}>Voltar</Text>
+      </Pressable>
+      <PrimaryButton compact title="Confirmar recusa" disabled={busy} onPress={() => onRespond(approval, false, false, reason.trim())} style={{ flex: 1.4 }} />
+    </View>
+  </View>;
+}
+
 export function ApprovalCard({ approval, bot, onRespond, busy }) {
-  const titles = { 'memory.write': 'Guardar uma lembrança', 'task.create_item': 'Criar uma pendência', 'notify.user': 'Enviar uma notificação', 'sms.send': 'Enviar um SMS' };
+  const [refusing, setRefusing] = useState(false);
   const negotiation = approval.kind === 'negotiation';
-  const summary = approval.summary ?? Object.values(approval.args).filter(value => typeof value === 'string' && value).join('\n');
   return <View style={styles.approvalCard}>
     <View style={styles.approvalHeading}><Avatar bot={bot || { name: 'Bot', color: 'orange' }} size={44} state="waiting" />
-      <View style={{ flex: 1 }}><Text style={styles.approvalEyebrow}>{negotiation ? 'Proposta esperando você' : 'Precisa de você'}</Text><Text style={styles.approvalTitle}>{bot?.name || 'Seu bot'} quer {(approval.title || titles[approval.tool] || 'executar uma ação').replace(/^./, letter => letter.toLocaleLowerCase())}.</Text></View></View>
-    {summary ? <Text selectable style={styles.approvalBody}>{summary}</Text> : null}
-    <View style={styles.approvalHintRow}><Icon name="clock" size={14} color={C.faint} /><Text style={styles.approvalHint}>{negotiation ? 'Prazo do mandato: ' + new Date(approval.expiresAt).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) + '.' : `${approval.canAlways ? 'Uma vez vale só agora. ' : ''}Expira às ${new Date(approval.expiresAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}.`}</Text></View>
-    <View style={styles.approvalActions}>
-      <Pressable accessibilityRole="button" disabled={busy} onPress={() => onRespond(approval, false)} style={({ pressed }) => [styles.denyButton, pressed && styles.pressed]}><Text style={styles.denyText}>Recusar</Text></Pressable>
-      <PrimaryButton compact icon="check" title={busy ? 'Aguarde…' : negotiation ? 'Aceitar' : 'Aprovar'} disabled={busy} onPress={() => onRespond(approval, true)} style={{ flex: 1.4 }} />
+      <View style={{ flex: 1 }}><Text style={styles.approvalTitle}>{bot?.name || 'Seu bot'} quer {(approval.title || 'executar uma ação').replace(/^./, letter => letter.toLocaleLowerCase())}.</Text></View>
     </View>
-    {approval.canAlways ? <Pressable accessibilityRole="button" disabled={busy} onPress={() => onRespond(approval, true, true)} style={styles.alwaysButton}><Icon name="shield" size={15} color={C.amber} /><Text style={styles.alwaysText}>Sempre permitir</Text></Pressable> : null}
+    <ApprovalDetails approval={approval} />
+    {refusing ? <ApprovalRefusal approval={approval} onRespond={onRespond} busy={busy} onCancel={() => setRefusing(false)} /> : <>
+      <View style={styles.approvalActions}>
+        <Pressable accessibilityRole="button" disabled={busy} onPress={() => setRefusing(true)} style={({ pressed }) => [styles.denyButton, pressed && styles.pressed]}><Text style={styles.denyText}>Recusar</Text></Pressable>
+        <PrimaryButton compact icon="check" title={busy ? 'Aguarde…' : negotiation ? 'Aceitar' : 'Aprovar uma vez'} disabled={busy} onPress={() => onRespond(approval, true)} style={{ flex: 1.4 }} />
+      </View>
+      {approval.canAlways ? <Pressable accessibilityRole="button" disabled={busy} onPress={() => onRespond(approval, true, true)} style={styles.alwaysButton}>
+        <Icon name="shield" size={15} color={C.amber} /><Text style={styles.alwaysText}>Sempre permitir para {approval.recipient}</Text>
+      </Pressable> : null}
+    </>}
   </View>;
 }
 

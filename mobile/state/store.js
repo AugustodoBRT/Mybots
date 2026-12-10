@@ -122,7 +122,7 @@ export const selectConversation = (key, isRoom = false) => ({ data, chats, draft
   const context = { models: data.models, defaultSelection: data.defaultSelection, connections: data.connections, aiAccounts: data.aiAccounts, connection: data.connection, modelsError: data.modelsError,
     bots, nodes: data.nodes, presence: pick(data.presence), active: data.active?.filter(id => ids.has(id)),
     tasks: data.tasks?.filter(task => isRoom ? room?.activeTasks?.includes(task.id) : task.bot_id === key),
-    approvals: data.approvals?.filter(approval => isRoom ? room?.activeTasks?.includes(approval.taskId) : approval.botId === key),
+    approvals: data.approvals?.filter(approval => isRoom ? approval.roomId === key || !approval.roomId && room?.activeTasks?.includes(approval.taskId) : approval.botId === key && !approval.roomId),
     activity: data.activity?.filter(activity => ids.has(activity.bot_id)),
     browser: Object.fromEntries(['pages', 'help', 'control'].map(name => [name, pick(data.browser?.[name])])) };
   return { draftKeys: Object.fromEntries(Object.entries(draftKeys).filter(([id]) => id === key || id.startsWith(key + ':'))), drafts: draftOf, [isRoom ? 'room' : 'bot']: item && { ...item, messages: item.messages || chat?.messages || [] }, data: context, more: Boolean(chat?.more) && !Array.isArray(item?.messages) };

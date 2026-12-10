@@ -39,7 +39,7 @@ function RoomView({ memoryVersion, savedDraft, savedFiles, drafts, draftKeys, on
   // The room's loaded pages; older ones come on demand, a page at a time.
   const shown = room.messages;
   const working = members.filter(bot => room.active?.includes(bot.id));
-  const approvals = (data.approvals || []).filter(item => room.activeTasks?.includes(item.taskId));
+  const approvals = (data.approvals || []).filter(item => item.roomId === room.id || !item.roomId && room.activeTasks?.includes(item.taskId));
   const named = members.filter(bot => new RegExp(`@${bot.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}_])`, 'iu').test(draft));
   const send = async text => {
     if ((!text.trim() && !files.length) || sending) return; setSending(true); setError('');

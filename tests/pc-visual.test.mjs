@@ -151,6 +151,7 @@ function loadWithTheme(themeName = 'dark', data = {}) {
     };
     const mascotStateMod = file === 'components/DesktopBotPanel.js' || file === 'components/DesktopShell.js' ? load('mascot-state.js') : null;
     if (mascotStateMod) deps['../mascot-state'] = mascotStateMod;
+    if (file === 'components/DesktopBotPanel.js') deps['./Activity'] = { ActivityFeed: () => React.createElement('div', null, 'Feed de atividade do bot'), ApprovalHistory: () => null };
     const kitMod = file !== 'components/kit.js' ? load('components/kit.js') : null;
     if (kitMod) deps['./kit'] = kitMod;
     const panelMod = file === 'components/DesktopShell.js' ? load('components/DesktopBotPanel.js') : null;
@@ -288,7 +289,7 @@ test('painel do bot abre e fecha e mostra o estado escrito certo (trabalhando, e
   assert.match(openHtml, /aria-label="Painel do bot"[^>]*aria-expanded="true"/);
   assert.match(openHtml, /Painel do bot/);
   assert.match(openHtml, />conectado</);
-  assert.match(openHtml, /Montou o PDF do relatório/);
+  assert.match(openHtml, /Feed de atividade do bot/);
   for (const tab of ['Atividade', 'Aprovações', 'Identidade']) {
     assert.match(openHtml, new RegExp(`role="tab" aria-label="${tab}"`));
   }
@@ -336,7 +337,7 @@ test('DesktopBotPanel com React stateful: recolhe e reabre o painel e alterna At
   assert.match(src, /O que ele faz/);
   assert.match(src, /O seu jeito/);
   assert.match(src, /Memória/);
-  assert.match(src, /Decisões recentes/);
+  assert.match(src, /ApprovalHistory/);
 
   // Also test stateful DesktopShell open -> close via source & render assertions
   const shellCode = readFileSync(new URL('../mobile/components/DesktopShell.js', import.meta.url), 'utf8');
@@ -346,7 +347,7 @@ test('DesktopBotPanel com React stateful: recolhe e reabre o painel e alterna At
   const html = ReactDOMServer.renderToStaticMarkup(React.createElement(DesktopBotPanel, { bot: data.bots[0], data, onClose() {} }));
   assert.match(html, /Clara/);
   assert.match(html, /esperando você/);
-  assert.match(html, /Resumiu 4 e-mails/);
+  assert.match(html, /Feed de atividade do bot/);
 });
 
 test('telas largas (kit Page, Rotinas, Ajustes, Memória) limitam leitura a ~720 px centralizados', () => {

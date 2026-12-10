@@ -2,6 +2,14 @@
 // ainda não viu. A primeira entrada precisa ser a versão do app (versionName): um teste confere a cada entrega.
 // kind: 'novo' (algo que não existia), 'melhoria' (algo que ficou melhor) ou 'correcao' (algo que estava errado).
 export const CHANGELOG = [
+  { version: '0.94.45', date: '2026-12-10', items: [
+    ['novo', 'Primeiro acesso em 5 passos: boas-vindas, seu nome e o bichinho do Chefe (nome, cor e pose), conectar uma IA, quando ele pode te chamar e as permissões, cada uma explicada antes de pedir. No fim, o Chefe abre a conversa. Também aparece depois de resetar o MyBots.'],
+    ['novo', 'Memória como no Muse e no Claude: o que os bots sabem de você fica em tópicos (Sobre você, Trabalho e estudos, Pessoas e lugares, Preferências, Projetos e Rotina), guardados durante a conversa. Diga "lembre que…", "o que você sabe de mim?" ou "esquece [assunto]".'],
+    ['novo', 'Na tela Memória: editar e apagar cada lembrança, o Histórico com Desfazer por 30 dias, pausar, baixar e zerar a memória. Uma revisão de vez em quando junta repetidas e guarda as antigas no Histórico, sem inventar nada.'],
+    ['novo', 'Assuntos sensíveis (saúde, religião, política e parecidos) ficam fora da memória, a não ser que você ligue em Ajustes. Números de documento, cartão e conta nunca são guardados: o lugar deles é o cofre e a Carteira.'],
+    ['novo', 'Cada bot tem "Jeito e limites" no perfil: como fala, a personalidade e o que não faz. E o + da conversa oferece uma conversa sem memória antes da primeira mensagem.'],
+    ['melhoria', 'As notas que os bots faziam viraram lembranças nos tópicos ou documentos da Biblioteca, sem perder nada.']
+  ] },
   { version: '0.94.44', date: '2026-12-10', items: [
     ['melhoria', 'A conversa com o Chefe continua de onde parou: abrir o app mostra a última mensagem, com os dias separados, e rolar para cima traz as anteriores. Acabou a tela vazia a cada visita.'],
     ['melhoria', 'A tela de início não tem mais o mapa de bolinhas, que deixava o app lento. Quando ainda não há conversa, aparecem o bichinho, a saudação e sugestões: tocar numa deixa o pedido escrito para você enviar.'],

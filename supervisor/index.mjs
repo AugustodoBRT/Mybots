@@ -28,6 +28,7 @@ import { ConnectorBundle } from './connector-bundle.mjs';
 import { EmailConnector } from './email.mjs';
 import { Device, ingestNotifications, notificationStats } from './device.mjs';
 import { Routines } from './routines.mjs';
+import { goalsRpc, listGoals } from './goals.mjs';
 import { Initiative } from './initiative.mjs';
 import { styleLines, writeStyle, latestDiary } from './style.mjs';
 import { Attachments } from './attachments.mjs';
@@ -489,7 +490,7 @@ export async function createSupervisor({ directory = join(homedir(), '.mybots'),
           return version ? { ...item, displayName: `${item.displayName} ${version}`, modelId: resolved } : item;
         }), modelsError, defaultSelection: catalog().length ? selectionFor(catalog()) : null,
         botNotices: { lastPoll: lastPoll ? new Date(lastPoll).toISOString() : null }, browser: browser.status(), phone: phone.status(), apps: apps.status(), routines: routines.all().filter(item => kept.has(item.botId)), timeZone: routines.timeZone(),
-        initiative: initiative.status(), style: styleLines(db),
+        initiative: initiative.status(), goals: listGoals(db), style: styleLines(db),
         pendingItems: db.all('SELECT * FROM pending_items ORDER BY created_at DESC').map(row => items.row(row)).filter(row => kept.has(row.botId)),
         negotiations: negotiations.list(),
         budgets: db.budgets(),
@@ -928,6 +929,8 @@ export async function createSupervisor({ directory = join(homedir(), '.mybots'),
         case 'routine.run': return routines.runNow(params.id);
         // The Chefe's initiative from the app: switches of the morning summary, rounds and quiet hours, and taking a watch out.
         // "O seu jeito" and the Chefe's diary in Meu bot: the person takes lines out; the latest diary is read whole.
+        case 'goal.list': case 'goal.create': case 'goal.edit': case 'goal.update': case 'goal.complete': case 'goal.delete':
+          return goalsRpc(db, method, params);
         case 'style.set': { const result = writeStyle(db, params?.lines ?? null); broadcast('activity.new'); return result; }
         case 'diary.latest': return latestDiary(db);
         case 'initiative.set': { const result = initiative.set(params || {}); broadcast('activity.new'); return result; }

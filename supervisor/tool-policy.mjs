@@ -1,3 +1,4 @@
+import { goalArguments } from './goals.mjs';
 import { validGoogleAccount } from '../mobile/local.js';
 import { routineArguments } from '../mobile/routine-text.js';
 import { safeUrl } from './browser.mjs';
@@ -18,6 +19,10 @@ export const TOOL_DEFINITIONS = [
   { name: 'team.skills', label: 'Ver as skills do computador', description: 'Mostra ao Chefe as skills (pastas com SKILL.md) instaladas no computador e quais bots usam cada uma.', readOnly: true },
   { name: 'team.enable_skill', label: 'Ligar skills nos bots', description: 'O Chefe liga ou desliga, num bot, uma skill que já está instalada no computador.' },
   { name: 'team.install_skill', label: 'Instalar skills do GitHub', description: 'O Chefe propõe instalar no computador uma skill de um repositório do GitHub; a pessoa aprova antes.' },
+  { name: 'goal.list', label: 'Consultar metas', description: 'O Chefe consulta as metas e a situação de cada uma.', readOnly: true, internal: true },
+  { name: 'goal.create', label: 'Criar meta', description: 'O Chefe registra uma meta a pedido da pessoa.', internal: true },
+  { name: 'goal.update', label: 'Atualizar situação da meta', description: 'O Chefe registra o que mudou e o próximo passo de uma meta.', internal: true },
+  { name: 'goal.complete', label: 'Concluir meta', description: 'O Chefe marca uma meta como concluída.', internal: true },
   { name: 'style.write', label: 'Aprender o seu jeito', description: 'O Chefe anota como a pessoa fala, para todos os bots acompanharem o tom dela.', internal: true },
   { name: 'message.react', label: 'Reagir com emoji', description: 'O bot reage com um emoji à mensagem da pessoa.', internal: true, defaultAllowed: true },
   { name: 'initiative.watch', label: 'Vigiar para você', description: 'O Chefe anota o que vigiar nos e-mails e notificações e o que ignorar.', internal: true },
@@ -177,6 +182,7 @@ export function validateProfile(data) {
 }
 export function toolArguments(tool, args) {
   if (!args || typeof args !== 'object' || Array.isArray(args)) throw new Error('Argumentos inválidos.');
+  if (tool.startsWith('goal.')) return goalArguments(tool, args);
   const fields = { 'delivery.write': ['topic','text','project'], 'shared.index_read': [], 'shared.note_read': ['path','list','prefix'],
     'shared.note_write': ['path','text','overwrite'], 'shared.archive': ['path','summary'], 'memory.read': ['key','query','list'], 'memory.write': ['key','text'], 'memory.delete': ['key'], 'task.create_item': ['title','details','course','due','source'], 'task.list_items': ['state','limit'],
     'task.update_item': ['id','title','details','course','due','source','done'], 'notify.user': ['title','body'],

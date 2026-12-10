@@ -64,14 +64,14 @@ export function Group({ rows, style }) {
 }
 
 export function Pill({ title, onPress, ghost, icon, disabled, style, color }) {
-  return <Pressable accessibilityRole="button" disabled={disabled} onPress={onPress} style={({ pressed }) => [s.pill, ghost && s.pillGhost, disabled && { opacity: 0.4 }, pressed && { opacity: 0.75 }, style]}>
+  return <Pressable accessibilityRole="button" accessibilityLabel={title} disabled={disabled} onPress={onPress} style={({ pressed }) => [s.pill, ghost && s.pillGhost, disabled && { opacity: 0.4 }, pressed && { opacity: 0.75 }, style]}>
     {icon ? <Icon name={icon} size={18} color={ghost ? (color || C.text) : C.accentInk} stroke={2.2} /> : null}
     <Text style={[s.pillText, ghost && { color: color || C.text }]}>{title}</Text>
   </Pressable>;
 }
 
 export function Chip({ title, onPress, icon }) {
-  return <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => [s.chip, pressed && { opacity: 0.65 }]}>
+  return <Pressable accessibilityRole="button" accessibilityLabel={title} onPress={onPress} style={({ pressed }) => [s.chip, pressed && { opacity: 0.65 }]}>
     {icon ? <Icon name={icon} size={16} color={C.accent} /> : null}<Text style={s.chipText}>{title}</Text></Pressable>;
 }
 

@@ -1,3 +1,4 @@
+import { GOALS_FILTER, listGoals, readGoal } from './goals.mjs';
 import { uuid } from './validation.mjs';
 import { checkNote, saveNote, PERSON_NOTE, PERSON_TITLE, writePersonNote } from './notes.mjs';
 import { PROVIDER_NAMES, PROVIDERS as PROVIDER_IDS } from '../lib/models.mjs';
@@ -57,7 +58,7 @@ export const SYNCED = {
   canvas_items: { key: 'id', at: 'updated_at' },
   attachments: { key: 'id', at: 'created_at' },
   // The person's own settings; limits, models, queue pauses and link data are per device.
-  metadata: { key: 'key', where: "(key IN ('person.name','person.theme','person.chief','person.profile','google.accounts','time_zone') OR key LIKE 'chat.session.%' OR key LIKE 'budget.%' OR key LIKE 'table.access.%' OR key LIKE 'team.checklist.%' OR key='initiative.config')" }
+  metadata: { key: 'key', where: `(${GOALS_FILTER} OR key IN ('person.name','person.theme','person.chief','person.profile','google.accounts','time_zone') OR key LIKE 'chat.session.%' OR key LIKE 'budget.%' OR key LIKE 'table.access.%' OR key LIKE 'team.checklist.%' OR key='initiative.config')` }
 };
 const EPOCH = '1970-01-01T00:00:00.000Z';
 export const SCHEMA = 25;
@@ -286,6 +287,9 @@ export class Database {
       this.installSyncLog('metadata', SYNCED.metadata);
       this.db.exec('PRAGMA user_version=25;');
     });
+    // Existing databases already at schema 25 need the expanded metadata filter too.
+    if (!this.get("SELECT sql FROM sqlite_master WHERE name='metadata_log_insert'")?.sql.includes(GOALS_FILTER.replace('key', 'new.key')))
+      this.transaction(() => this.installSyncLog('metadata', SYNCED.metadata));
   }
   installSyncLog(table, spec) {
     const filter = spec.where ? ` AND ${spec.where}` : '';
@@ -347,6 +351,9 @@ export class Database {
           const spec = SYNCED[change?.table];
           if (!spec || change.table === 'grants' || typeof change.key !== 'string' || !change.key || change.key.length > 200 || !Number.isSafeInteger(change.lamport) || typeof change.at !== 'string' || change.at.length > 40 || typeof change.origin !== 'string' || !change.origin || change.origin.length > 64) { result.skipped++; continue; }
           if (change.table === 'metadata' && change.key === 'person.chief' && !change.deleted && !uuid(change.data?.value)) { result.skipped++; continue; }
+          if (change.table === 'metadata' && change.key.startsWith('goal.') && !change.deleted) {
+            try { readGoal(change.data?.value, change.key.slice(5)); } catch { result.skipped++; continue; }
+          }
           if (change.table === 'notes' && !change.deleted) {
             try { checkNote(change.data); } catch { result.skipped++; continue; }
           }
@@ -864,12 +871,21 @@ export class Database {
   }
   /** Everything, with every message: backups and export. The app's state is lighter (see the supervisor's state()). */
   snapshot() { return { schema: 1, googleAccounts: this.googleAccounts(), mode: 'phone', supervisorMigrated: true, bots: this.bots().map(bot => ({ ...bot, messages: this.messages(bot.id) })), roomsState: { schema: 1, rooms: this.rooms().map(room => ({ ...room, messages: this.roomMessages(room.id) })) }, skillsState: { schema: 1, skills: this.all('SELECT * FROM skills') }, toolsState: {
-    schema: 1, notes: this.all('SELECT * FROM notes'), memory: this.all('SELECT * FROM memory'), pendingItems: this.all('SELECT * FROM pending_items'), grants: this.all('SELECT * FROM grants')
+    schema: 1, goals: listGoals(this), notes: this.all('SELECT * FROM notes'), memory: this.all('SELECT * FROM memory'), pendingItems: this.all('SELECT * FROM pending_items'), grants: this.all('SELECT * FROM grants')
   } }; }
   validateTools(snapshot) {
     if (snapshot.toolsState === undefined) return;
     const state = snapshot.toolsState; const ids = new Set(snapshot.bots.map(bot => bot.id));
     if (state?.schema !== 1 || !['memory','pendingItems','grants'].every(key => Array.isArray(state[key]) && state[key].length <= 20000)) throw new Error('Backup de ferramentas inválido.');
+    if (state.goals !== undefined) {
+      if (!Array.isArray(state.goals) || state.goals.length > 20000) throw new Error('Lista de metas inválida no backup.');
+      const ids = new Set();
+      for (const goal of state.goals) {
+        readGoal(JSON.stringify(goal), goal?.id);
+        if (ids.has(goal.id)) throw new Error('Meta duplicada no backup.');
+        ids.add(goal.id);
+      }
+    }
     if (state.notes !== undefined) {
       if (!Array.isArray(state.notes) || state.notes.length > 20000) throw new Error('Lista de notas inválida no backup.');
       const paths = new Set();
@@ -930,6 +946,11 @@ export class Database {
     this.backup();
     this.transaction(() => {
       if (snapshot.googleAccounts) this.run("INSERT INTO metadata VALUES('google.accounts',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", JSON.stringify(snapshot.googleAccounts));
+      if (snapshot.toolsState?.goals !== undefined) {
+        this.run(`DELETE FROM metadata WHERE ${GOALS_FILTER}`);
+        for (const goal of snapshot.toolsState.goals)
+          this.run('INSERT INTO metadata VALUES(?,?)', 'goal.' + goal.id, JSON.stringify(goal));
+      }
       const stamp = now();
       const restored = new Set(snapshot.bots.map(bot => bot.id));
       for (const bot of this.bots()) if (!restored.has(bot.id)) { this.putBot({ ...bot, deletedAt: stamp, updatedAt: stamp, codexSessionId: undefined }); this.replaceMessages(bot.id, []); }

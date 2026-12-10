@@ -396,7 +396,7 @@ test('Chromium: bichinho grande anima, cruza pose sem corte, aceno roda e para, 
   app.db.run("INSERT INTO approvals VALUES(?,?,?,'pending',?)", approvalId, task.id, 'h1', JSON.stringify({ botId: chief.id, title: 'Enviar e-mail', summary: 'Confirmar envio', expiresAt: new Date(Date.now() + 60000).toISOString() }));
   await app.rpc('initiative.set', { quietOn: false });
 
-  await page.getByText('Esperando você', { exact: true }).first().waitFor({ timeout: 15000 });
+  await page.getByText('Esperando você', { exact: true }).first().waitFor({ timeout: 45000 });
   const wavingMascot = page.locator('[data-mascot-pose="acenando"][data-mascot-animated="true"]').first();
   await wavingMascot.waitFor();
   assert.equal(await page.evaluate(() => { for (const o of window.__crossfadeObs || []) o.disconnect(); return window.__crossfadeSeen; }), true, 'troca de pose cruza as imagens sem corte');

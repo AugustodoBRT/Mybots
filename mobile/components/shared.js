@@ -12,6 +12,7 @@ import { SvgXml, Svg, Defs, LinearGradient, Stop, Rect as SvgRect, Circle as Svg
 import { useCameraPermissions, CameraView } from 'expo-camera';
 import { desktop, pwa } from '../desktop';
 import { accountChoices, DEFAULT_ACCOUNT } from '../ai-accounts';
+import { VoiceSheet } from './VoiceSheet';
 
 
 export const COLORS = HUES;
@@ -860,18 +861,32 @@ export function ShareSheet({ share, bots: ignored, phone, onPick, onClose }) {
   </Modal>;
 }
 
-export function useDictation({ phone, call, setValue, onError }) {
+export function useDictation({ phone, call, value = '', setValue, onSend, onError }) {
   const [voice, setVoice] = useState(null); const [, tick] = useState(0);
+  const sendOnFinal = useRef(false);
+  const draftRef = useRef(value); draftRef.current = value;
+  const sendRef = useRef(onSend); sendRef.current = onSend;
   // The iPhone's web app has no dictation of its own (the keyboard's microphone does it).
   const available = !pwa && (phone || Boolean(desktop && call));
+  const combine = text => {
+    const clean = String(text || '').trim();
+    const base = String(draftRef.current || '').trim();
+    return base && clean ? `${base} ${clean}` : clean || base;
+  };
   const add = text => { if (text) setValue(old => old.trim() ? `${old.trim()} ${text}` : text); };
   useEffect(() => {
     if (!phone || pwa) return undefined;
     const subscription = onSpeech(event => {
       if (event.type === 'level') setVoice(old => old && { ...old, level: event.level });
       else if (event.type === 'partial') setVoice(old => old && { ...old, text: event.text });
-      else if (event.type === 'final') { add(event.text); setVoice(null); }
-      else if (event.type === 'error') { setVoice(null); onError(event.message); }
+      else if (event.type === 'final') {
+        const shouldSend = sendOnFinal.current;
+        sendOnFinal.current = false;
+        setVoice(null);
+        if (shouldSend && sendRef.current) { const next = combine(event.text); if (next) sendRef.current(next); }
+        else add(event.text);
+      }
+      else if (event.type === 'error') { sendOnFinal.current = false; setVoice(null); onError(event.message); }
     });
     return () => { subscription.remove(); stopListening(true).catch(() => {}); };
   }, [phone]);
@@ -879,6 +894,7 @@ export function useDictation({ phone, call, setValue, onError }) {
   useEffect(() => () => { if (!phone && desktop && call) call('desktop.dictate', { action: 'cancel' }).catch(() => {}); }, []);
   const start = async () => {
     onError('');
+    sendOnFinal.current = false;
     try {
       if (phone) {
         const permission = await microphonePermission();
@@ -888,14 +904,25 @@ export function useDictation({ phone, call, setValue, onError }) {
     } catch (e) { setVoice(null); onError(nativeMessage(e)); }
   };
   const stop = async () => {
-    if (phone) { stopListening(false).catch(() => {}); return; }
+    sendOnFinal.current = false;
+    if (phone) { setVoice(old => old && { ...old, busy: true }); stopListening(false).catch(() => {}); return; }
     setVoice(old => old && { ...old, busy: true });
     try { add((await call('desktop.dictate', { action: 'stop' }))?.text); } catch (e) { onError(nativeMessage(e)); } finally { setVoice(null); }
   };
-  const cancel = () => { if (phone) stopListening(true).catch(() => {}); else call('desktop.dictate', { action: 'cancel' }).catch(() => {}); setVoice(null); };
+  const send = async () => {
+    if (phone) { sendOnFinal.current = true; setVoice(old => old && { ...old, busy: true }); stopListening(false).catch(() => {}); return; }
+    setVoice(old => old && { ...old, busy: true });
+    try {
+      const spoken = (await call('desktop.dictate', { action: 'stop' }))?.text;
+      const next = combine(spoken);
+      if (next && sendRef.current) await sendRef.current(next);
+      else add(spoken);
+    } catch (e) { onError(nativeMessage(e)); } finally { setVoice(null); }
+  };
+  const cancel = () => { sendOnFinal.current = false; if (phone) stopListening(true).catch(() => {}); else call('desktop.dictate', { action: 'cancel' }).catch(() => {}); setVoice(null); };
   const seconds = voice?.since ? Math.floor((Date.now() - voice.since) / 1000) : 0;
   const label = voice?.busy ? 'Transcrevendo…' : voice?.text || (voice?.since ? `Gravando · ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}` : 'Ouvindo… pode fazer pausas.');
-  return { voice, available, start, stop, cancel, label };
+  return { voice, available, start, stop, send, cancel, label };
 }
 
 // The chat's slash commands, offered as soon as a "/" is typed (and narrowed as the name is written), like in Claude.
@@ -906,9 +933,9 @@ export const commandsFor = text => {
   const typed = fold(text);
   return COMMANDS.filter(item => [item.name, ...item.aliases].some(name => name.startsWith(typed)));
 };
-export function Composer({ value, setValue, onSend, onStop, canSend, placeholder, editable = true, inputRef, onAttach, attachDisabled, phone, call, onError, accessibilityLabel }) {
+export function Composer({ value, setValue, onSend, onStop, canSend, placeholder, editable = true, inputRef, onAttach, attachDisabled, phone, call, onError, accessibilityLabel, bot }) {
   const [compact, setCompact] = useState(false);
-  const dictation = useDictation({ phone, call, setValue, onError });
+  const dictation = useDictation({ phone, call, value, setValue, onSend, onError });
   const { voice } = dictation;
   const commands = voice ? [] : commandsFor(value || '');
   const complete = commands.length && !commands.some(item => [item.name, ...item.aliases].includes((value || '').toLowerCase()));
@@ -917,30 +944,24 @@ export function Composer({ value, setValue, onSend, onStop, canSend, placeholder
       // On the computer, Enter sends and Shift+Enter breaks the line.
       onKeyPress={desktop ? event => { if ((event.nativeEvent.key === 'Enter' || event.nativeEvent.key === 'Tab') && !event.nativeEvent.shiftKey && complete) { event.preventDefault(); setValue(commands[0].name); } else if (event.nativeEvent.key === 'Enter' && !event.nativeEvent.shiftKey) { event.preventDefault(); if (canSend) onSend(); } } : undefined} />;
   // One line on the phone; the computer's window uses it too when it is wide enough.
-  const oneRow = !voice && (!desktop || !compact);
-  const attachTool = <>{voice ? <Pressable accessibilityRole="button" accessibilityLabel="Cancelar ditado" disabled={voice.busy} onPress={dictation.cancel} style={({ pressed }) => [styles.composerTool, pressed && styles.pressed]}><Icon name="close" size={20} color={C.text2} /></Pressable>
-        : onAttach ? <Pressable accessibilityRole="button" accessibilityLabel="Anexar arquivo ou foto" disabled={attachDisabled} onPress={onAttach} style={({ pressed }) => [styles.composerTool, attachDisabled && styles.sendDisabled, pressed && styles.pressed]}><Icon name="plus" size={21} color={C.text2} stroke={2} /></Pressable> : null}</>;
-  const actions = <>{voice ? <Pressable accessibilityRole="button" accessibilityLabel="Parar ditado e colocar o texto na mensagem" disabled={voice.busy} onPress={dictation.stop} style={({ pressed }) => [styles.sendButton, voice.busy && styles.sendDisabled, pressed && styles.pressed]}><Icon name="check" size={20} color={C.accentInk} stroke={2.6} /></Pressable>
-        : <>
-          {dictation.available ? <Pressable accessibilityRole="button" accessibilityLabel="Ditar mensagem por voz" disabled={!editable} onPress={dictation.start} style={({ pressed }) => [styles.composerTool, !editable && styles.sendDisabled, pressed && styles.pressed]}><Icon name="mic" size={20} color={C.text} /></Pressable> : null}
-          <Pressable accessibilityRole="button" accessibilityLabel={onStop && !canSend ? 'Parar resposta' : 'Enviar mensagem'} disabled={!canSend && !onStop} onPress={canSend ? onSend : onStop} style={({ pressed }) => [styles.sendButton, !canSend && styles.sendIdle, pressed && styles.pressed]}><Icon name={onStop && !canSend ? 'stop' : 'send'} size={19} color={canSend ? C.accentInk : C.muted} stroke={2.6} /></Pressable>
-        </>}</>;
-  return <View onLayout={event => setCompact(event.nativeEvent.layout.width < 360)} dataSet={desktop ? { desktopComposer: "true" } : undefined} style={[styles.composerBox, voice && styles.composerListening]}>
+  const oneRow = !desktop || !compact;
+  const attachTool = onAttach ? <Pressable accessibilityRole="button" accessibilityLabel="Anexar arquivo ou foto" disabled={attachDisabled} onPress={onAttach} style={({ pressed }) => [styles.composerTool, attachDisabled && styles.sendDisabled, pressed && styles.pressed]}><Icon name="plus" size={21} color={C.text2} stroke={2} /></Pressable> : null;
+  const actions = <>
+    {dictation.available ? <Pressable accessibilityRole="button" accessibilityLabel="Ditar mensagem por voz" disabled={!editable} onPress={dictation.start} style={({ pressed }) => [styles.composerTool, !editable && styles.sendDisabled, pressed && styles.pressed]}><Icon name="mic" size={20} color={C.text} /></Pressable> : null}
+    <Pressable accessibilityRole="button" accessibilityLabel={onStop && !canSend ? 'Parar resposta' : 'Enviar mensagem'} disabled={!canSend && !onStop} onPress={canSend ? onSend : onStop} style={({ pressed }) => [styles.sendButton, !canSend && styles.sendIdle, pressed && styles.pressed]}><Icon name={onStop && !canSend ? 'stop' : 'send'} size={19} color={canSend ? C.accentInk : C.muted} stroke={2.6} /></Pressable>
+  </>;
+  return <View onLayout={event => setCompact(event.nativeEvent.layout.width < 360)} dataSet={desktop ? { desktopComposer: "true" } : undefined} style={styles.composerBox}>
     {commands.length ? <View accessibilityRole="menu" style={{ position: 'absolute', left: 0, right: 0, bottom: '100%', marginBottom: 6, backgroundColor: C.surface2, borderWidth: 1, borderColor: C.line, borderRadius: 12, padding: 4, zIndex: 20 }}>
       {commands.map(item => <Pressable key={item.name} accessibilityRole="menuitem" onPress={() => setValue(item.name)} style={({ pressed, hovered }) => [{ flexDirection: 'row', alignItems: 'baseline', gap: 10, paddingVertical: 9, paddingHorizontal: 10, borderRadius: 8 }, (pressed || hovered) && { backgroundColor: C.accent + '16' }]}>
         <Text style={{ color: C.accent, fontFamily: F.b, fontSize: 14 }}>{item.name}</Text><Text style={{ color: C.muted, fontFamily: F.m, fontSize: 13, flexShrink: 1 }}>{item.hint}</Text></Pressable>)}
     </View> : null}
-    {voice ? <View style={styles.voiceLive}>
-      <View style={styles.voiceLevels}>{[0.5, 0.8, 1, 0.7, 0.4].map((weight, index) => <View key={index} style={[styles.voiceLevel, { height: 4 + Math.round(18 * Math.max(0.15, (voice.level || 0) * weight)) }]} />)}</View>
-      <Text style={[styles.voiceText, !voice.text && { color: C.muted }]} numberOfLines={4}>{dictation.label}</Text>
-    </View>
-    : oneRow ? null : field}
     {oneRow ? <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 6 }}>{attachTool}{field}{actions}</View>
-    : <View style={styles.composerRow}>
+    : <><View style={{ flex: 0 }}>{field}</View><View style={styles.composerRow}>
       {attachTool}
       <View style={{ flex: 1 }} />
       {actions}
-    </View>}
+    </View></>}
+    <VoiceSheet voice={voice} bot={bot} label={dictation.label} onEdit={dictation.stop} onSend={dictation.send} onCancel={dictation.cancel} />
   </View>;
 }
 

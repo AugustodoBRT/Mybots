@@ -681,7 +681,7 @@ export async function createSupervisor({ directory = join(homedir(), '.mybots'),
         case 'canvas.browserImage': { db.requireBot(params.botId); const step = db.get('SELECT id,url,title,width,height,created_at FROM browser_steps WHERE bot_id=? AND image IS NOT NULL ORDER BY rowid DESC LIMIT 1', params.botId); if (!step) return { image: null }; return { image: db.browserStepImage(step.id)?.image || null, url: step.url, title: step.title, width: step.width, height: step.height, at: step.created_at }; }
         case 'decision.answer': return decisions.answer(params.id, { option: params.option, text: params.text });
         case 'bots.list': return state().bots;
-        case 'bot.create': await refresh(); { const bot = db.create(params, selectionFor(catalog(), params)); tools.setAccountApps(bot.id, []); broadcast('activity.new'); return bot; }
+        case 'bot.create': await refresh(); { const list = catalog(); const selection = list.length || params.model || params.provider || !params.isChief ? selectionFor(list, params) : {}; const bot = db.create(params, selection); tools.setAccountApps(bot.id, []); broadcast('activity.new'); return bot; }
         case 'google.accounts.add': { const accounts = db.addGoogleAccount(params.account); broadcast('connection.changed'); return accounts; }
         case 'google.login': {
           const bot = db.requireBot(params.botId);

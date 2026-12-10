@@ -53,6 +53,7 @@ import Canvas, { canvasEvent } from './components/Canvas';
 import { WhatsNew } from './components/WhatsNew';
 import { EmbeddedConnect } from './components/EmbeddedConnect';
 import { Guide, useFirstUse } from './components/Guide';
+import { Onboarding } from './components/Onboarding';
 import { FileBadge, formatSize } from './RichMessage';
 
 const UPLOAD_PART = 3 * 1024 * 1024;
@@ -900,7 +901,8 @@ function AppMain() {
   const memoryView = deskPage === 'memory' && <PersonMemoryScreen call={callNotes} version={notesVersion} onClose={() => setDeskPage(null)} onOpenChief={id => {
     setDeskPage(null); if (desktop) openDesktopBot(id); else { setRoomId(null); setSelected(id); }
   }} />;
-  useFirstUse(!initialLoading && Boolean(data), () => setDeskPage('guide'));
+  const showOnboarding = Boolean(data?.supervisorConnected) && !(data?.bots || []).some(item => !item.deletedAt);
+  useFirstUse(!initialLoading && Boolean(data) && !showOnboarding, () => setDeskPage('guide'));
   useEffect(() => desktopBus.on('open-guide', () => { setMaintenanceVisible(false); setDeskPage('guide'); }), []);
   // The phone's own AIs (inside the app) connect right in the guide.
   const guidePage = deskPage === 'guide' && <Guide onClose={() => setDeskPage(null)} onChanged={checkConnection}
@@ -964,6 +966,10 @@ function AppMain() {
     {initialLoading && !data ? <View style={styles.loading}><Avatar bot={{ name: 'MyBots', color: 'green', avatar: 'orbit' }} size={110} state="working" /><Text style={styles.loadingTitle}>mybots</Text><Text style={styles.loadingText}>Acordando seu time…</Text></View>
       : !data && setup ? <SetupScreen onScanned={pairPc} onEmbedded={embeddedSupported() ? enableEmbedded : null} busy={setupBusy} error={setupError} />
       : !data ? <View style={styles.loading}><Avatar bot={{ name: 'MyBots', color: 'orange', avatar: 'cat' }} size={96} state="waiting" /><Text style={styles.loadingTitle}>Não consegui conectar</Text><Text style={styles.loadingText}>{loadError}</Text><PrimaryButton icon="refresh" title={connectionBusy ? 'Conectando…' : 'Tentar novamente'} disabled={connectionBusy} onPress={() => refresh().catch(error => setLoadError(error.message))} style={{ alignSelf: 'stretch' }} />{openLogs ? <Pressable accessibilityRole="button" onPress={openLogs} style={styles.changeModeButton}><Text style={styles.changeModeText}>Ver detalhes do erro</Text></Pressable> : null}{desktop ? <DesktopPair compact call={(method, params) => supervisor.current.call(method, params)} /> : <Pressable accessibilityRole="button" onPress={() => { setLoadError(''); setSetup(true); }} style={styles.changeModeButton}><Text style={styles.changeModeText}>Conectar de outro jeito</Text></Pressable>}</View>
+      : showOnboarding ? <Onboarding key={data.reset || 'initial'} data={data} remote={backend === 'pc'} call={callNotes} reload={loadSupervisorState}
+          onCheckConnection={checkConnection}
+          onSetupPair={!desktop && backend !== 'pc' ? () => { supervisor.current.close(); backendRef.current = null; setBackend(null); setData(null); setSetup(true); } : null}
+          onFinished={() => { setDeskPage(null); setDraft(''); navigate({ kind: 'home' }); }} />
       : desktop ? <DesktopShell key={data.reset || 'initial'} onSendTo={canvasSend} fileKey={fileSheet} onFile={openConversationFile} profileOpen={Boolean(profileId)} profilePanel={profileSheet} onProfileClose={() => { setCreateVisible(false); setProfileId(null); }} onBrowserControl={async (botId, who) => { await supervisor.current.call('browser.control', { botId, who }); await loadSupervisorState(); }} onSend={send} fileOpen={!inLibrary && Boolean(fileSheet)} onFileClose={() => { setFileSheet(null); setFileNote(''); }}
           filePanel={fileSheet ? <FilePreview file={fileSheet} call={(method, params) => supervisor.current.call(method, params)} onClose={() => { setFileSheet(null); setFileNote(''); }} onAction={fileAct} busy={fileBusy} note={fileNote} /> : null} page={deskPage} onPage={setDeskPage} pages={deskPages} data={data} error={loadError} selected={room ? null : selected} roomId={roomId} onConnection={checkConnection}
           onOpen={openDesktopBot} onRoom={openDesktopRoom} team={team} onTeam={openTeam} onCreateChief={canCreateChief ? startChief : null} onHome={goHome} onSearch={() => setSearchVisible(true)} onCreate={() => setCreateVisible(true)} onNewRoom={() => setRoomSheet({})}
@@ -1048,7 +1054,7 @@ function AppMain() {
     </Modal>
     {data && !share?.botId ? <ShareSheet share={share} bots={data.bots || []} phone={mode === 'phone'} onPick={pickShare} onClose={() => setShare(null)} /> : null}
     <RunLogModal visible={logsVisible} log={runLog} copied={logsCopied} onClose={() => setLogsVisible(false)} onCopy={copyLogs} />
-    <WhatsNew ready={!initialLoading && Boolean(data)} />
+    <WhatsNew ready={!initialLoading && Boolean(data) && !showOnboarding} />
     {desktop ? null : <Splash bot={data?.bots?.find(item => item.isChief && !item.deletedAt) || null} ready={!initialLoading && !String(data?.connection?.message || '').startsWith('Preparando')} note={String(data?.connection?.message || '').startsWith('Preparando') ? data.connection.message : ''} />}
   </View>;
 }

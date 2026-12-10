@@ -22,7 +22,7 @@ const steps = () => [
 ];
 
 // On the computer's window: each AI with its state and one button that opens a terminal already doing the next step.
-function ComputerAis({ onChanged }) {
+export function ComputerAis({ onChanged }) {
   const [ais, setAis] = useState(null); const [note, setNote] = useState(''); const [busy, setBusy] = useState(false);
   const checking = useRef(false); const watching = useRef(null); const ready = useRef(0);
   const check = useCallback(async () => {

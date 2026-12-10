@@ -199,7 +199,11 @@ const addUsage = (app, botId, daysAgo, input, cached, output, model = 'gpt-6.1-s
   const spend = await page.getByText(/^US\$ \d/).allInnerTexts(); assert.ok(spend.length >= 3, 'valores em dólar na página');
   const box = await page.getByText('Gasto nos últimos 7 dias', { exact: true }).first().boundingBox(); const side = await page.getByText('Precisa de você', { exact: true }).first().boundingBox();
   assert.ok(box.x < side.x && side.x > 700, 'o gasto ocupa a área principal e as listas ficam ao lado');
-  await page.getByLabel('Rotinas', { exact: true }).first().click(); await seen('Nenhuma rotina ainda'); await page.getByLabel('Criar rotina com Atlas').waitFor(); await railStays();
+  await app.rpc('bot.create', { name: 'Chefe', isChief: true, ...selection });
+  await page.getByLabel('Rotinas', { exact: true }).first().click(); await seen('Nenhuma rotina ainda'); await railStays();
+  await page.getByLabel('Nova rotina', { exact: true }).click();
+  await page.waitForFunction(() => [...document.querySelectorAll('textarea')].some(input =>
+    input.getBoundingClientRect().width > 0 && input.value === 'Crie uma rotina: '));
   await page.getByLabel('Carteira', { exact: true }).first().click(); await seen('Carteira no celular'); await page.getByText(/^Nenhuma negociação aberta\./).first().waitFor(); await railStays();
   for (const [area, label] of [['Ideias', 'Ideias'], ['Metas', 'Metas'], ['Biblioteca', 'Biblioteca']]) { await page.getByLabel(area, { exact: true }).first().click(); await seen(label); await railStays(); }
   // Outside conversations, the usage of each IA stays at the top: a ring around its mark, the details on hover.

@@ -995,7 +995,7 @@ export function Composer({ value, setValue, onSend, onStop, canSend, placeholder
         <Text style={{ color: C.accent, fontFamily: F.b, fontSize: 14 }}>{item.name}</Text><Text style={{ color: C.muted, fontFamily: F.m, fontSize: 13, flexShrink: 1 }}>{item.hint}</Text></Pressable>)}
     </View> : null}
     {oneRow ? <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 6 }}>{attachTool}{field}{actions}</View>
-    : <><View style={{ flex: 0 }}>{field}</View><View style={styles.composerRow}>
+    : <><View style={{ flexGrow: 0, flexShrink: 0, flexBasis: 'auto', minHeight: 44 }}>{field}</View><View style={styles.composerRow}>
       {attachTool}
       <View style={{ flex: 1 }} />
       {actions}

@@ -224,7 +224,6 @@ internal object BotNotifier {
       .setStyle(Notification.BigTextStyle().bigText(text)).setAutoCancel(true).setColor(0xFF34C9A8.toInt())
     if (silent) {
       builder.setOnlyAlertOnce(true)
-      if (Build.VERSION.SDK_INT >= 30) builder.setSilent(true)
     }
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) builder.setGroup(groupKey)
     if (tap != null) builder.setContentIntent(tap)
@@ -278,7 +277,6 @@ internal object BotNotifier {
         .setAutoCancel(true)
         .setColor(0xFF34C9A8.toInt())
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) summaryBuilder.setGroupAlertBehavior(Notification.GROUP_ALERT_CHILDREN)
-      if (Build.VERSION.SDK_INT >= 30 && silent) summaryBuilder.setSilent(true)
       largeIcon?.let { summaryBuilder.setLargeIcon(it) }
       if (tap != null) summaryBuilder.setContentIntent(tap)
       manager.notify(summaryId, summaryBuilder.build())

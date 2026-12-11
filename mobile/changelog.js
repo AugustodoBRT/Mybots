@@ -2,6 +2,9 @@
 // ainda não viu. A primeira entrada precisa ser a versão do app (versionName): um teste confere a cada entrega.
 // kind: 'novo' (algo que não existia), 'melhoria' (algo que ficou melhor) ou 'correcao' (algo que estava errado).
 export const CHANGELOG = [
+  { version: '0.94.48', date: '2026-12-10', items: [
+    ['correcao', 'No computador, o MyBots voltou a iniciar depois de atualizar: a 0.94.47 do PC ficava em "ainda está iniciando" porque faltava um arquivo das notificações novas no instalador.']
+  ] },
   { version: '0.94.47', date: '2026-12-10', items: [
     ['novo', 'Notificações com o bichinho do bot: cada aviso diz quem mandou e o que aconteceu, avisos parecidos se juntam, o horário de silêncio é respeitado e dá para aprovar direto da notificação. A tela Notificações guarda o histórico.'],
     ['novo', 'Widget novo na tela inicial do Android, com o bichinho do Chefe, o que ele está fazendo e atalhos para conversar e falar por voz.'],

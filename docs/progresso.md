@@ -2623,3 +2623,8 @@ Plano em `docs/planos/paridade-muse-duet.md`. Rodada 1 com os dois agentes no PC
 - Rodada 6: tour de recursos e Feed, falhas da rodada 4 (Codex); notificações com histórico, silêncio e agrupamento, widget com o bichinho (Antigravity).
 - Rodada 7: desempenho (`state.get` com `view: 'startup'`, 8,4 KB em vez de 18,5 KB; listas com janela menor; cópia local depois das interações) e sincronização nos casos de borda (Codex, `scripts/medir-desempenho.mjs`, `tests/desempenho.test.mjs`, `tests/sincronizacao-bordas.test.mjs`). O sandbox do Codex não deixou commitar; o Claude commitou a worktree. O Antigravity ficou sem cota no começo do acabamento (rodada 7 dele), que segue para a próxima entrega.
 - Junções (Claude, `agentes/r7-agy-acabamento`): props dos dois lados em `Message.js`, `Chat.js`, `Room.js` e `App.js`; `DESKTOP_METHODS` e `DESKTOP_EVENTS` unidos; testes ajustados à Atividade em abas, ao feed no painel, à espera do gráfico de uso e ao `device` na página de sincronização. `npm test`: 722 testes, 719 passam, 1 pulado; o teste da conversa contínua no navegador oscila só com a suíte cheia (passa sozinho).
+
+## 10/12/2026 — 0.94.48 (v240): o supervisor do PC voltava a cair ao iniciar
+
+- Na 0.94.47 do PC, `supervisor/notifications.mjs` importa `mobile/mascot-state.js`, que `scripts/stage-desktop.mjs` não copiava: o supervisor parava ao iniciar e a janela mostrava "ainda está iniciando". O pacote do celular já levava o arquivo.
+- `scripts/stage-desktop.mjs` leva `mascot-state.js`; `tests/pacotes-importam.test.mjs` confere que as listas do instalador do PC e do pacote do celular cobrem todo `../mobile/*.js` importado pelo supervisor, pelo nó do PC e por `lib` (falha com a lista antiga).

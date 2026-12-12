@@ -8,6 +8,7 @@ import { TopBar, RoundButton, Heading, Group, Chip, Pill, Page, Note } from '../
 import { DocumentOpenView, FilesView, BrowserView, JobsView, PasswordsView, PairView } from '../components/ComputerViews';
 import { C, F, Icon, themed } from '../theme';
 import { desktop } from '../desktop';
+import { nativeAvailable } from '../native';
 
 const s = themed(() => ({
   screen: { flex: 1, backgroundColor: C.bg },
@@ -72,7 +73,8 @@ export function ComputerScreen({ onMenu, onNotifications, bellCount = 0, call, r
 
   const computer = data.computer;
   const node = (data.nodes || []).find(item => item.id === computer?.id);
-  const onDesktop = Boolean(desktop || data.deviceKind === 'computer');
+  const onDesktop = Boolean(desktop || (!remote && data.deviceKind === 'computer'));
+  const canVault = Boolean(nativeAvailable || desktop);
   const paired = onDesktop || remote || computer?.paired;
   const online = onDesktop ? true : remote ? data.supervisorConnected !== false : computer?.state === 'online';
   const connecting = !onDesktop && !remote && computer?.state === 'connecting';
@@ -110,7 +112,7 @@ export function ComputerScreen({ onMenu, onNotifications, bellCount = 0, call, r
   if (view === 'jobs') {
     return <JobsView data={data} chiefName={chiefName} call={call} reload={reload} onBack={() => setView(null)} />;
   }
-  if (view === 'passwords') {
+  if (view === 'passwords' && canVault) {
     return <PasswordsView bots={(data.bots || []).filter(b => !b.deletedAt)} onBack={() => setView(null)} />;
   }
   if (view === 'pair') {
@@ -122,7 +124,7 @@ export function ComputerScreen({ onMenu, onNotifications, bellCount = 0, call, r
     ['files', 'folder', 'Arquivos', summary.files !== null ? (summary.files ? `${summary.files} recentes` : 'Nenhum ainda') : 'Buscar e enviar'],
     ['browser', 'globe', 'Navegador', browserTabs ? `${browserTabs} ${browserTabs === 1 ? 'aba do bot' : 'abas do bot'}` : 'Nenhuma aba aberta'],
     ['jobs', 'term', 'Trabalhos', runningJobs ? `${runningJobs} rodando` : 'Nenhum rodando'],
-    ['passwords', 'key', 'Senhas', 'Protegidas']
+    ...(canVault ? [['passwords', 'key', 'Senhas', 'Protegidas']] : [])
   ];
 
   return <View style={s.screen}>
@@ -157,7 +159,7 @@ export function ComputerScreen({ onMenu, onNotifications, bellCount = 0, call, r
         <Heading>Peça direto</Heading>
         <View style={s.chips}>{ASKS.map(([label, prompt]) => <Chip key={label} title={label} onPress={() => onAsk?.(prompt)} />)}</View>
       </> : !paired ? <Note style={{ marginTop: 12 }}>Conecte o computador para os bots abrirem sites, lerem arquivos e executarem comandos por lá.</Note>
-        : <Note style={{ marginTop: 12 }}>Com o computador desligado, você ainda pode consultar arquivos já enviados e senhas salvas.</Note>}
+        : <Note style={{ marginTop: 12 }}>Com o computador desligado, você ainda pode consultar arquivos já enviados{canVault ? ' e senhas salvas' : ''}.</Note>}
 
       {bots.length ? <>
         <Heading>Bots no computador</Heading>

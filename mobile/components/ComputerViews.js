@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { View, Text, Pressable, TextInput, ActivityIndicator, Modal, ScrollView } from 'react-native';
 import { TopBar, RoundButton, Heading, Card, Group, LoadingCard, Pill, Chip, Note, Page } from './kit';
 import { C, F, Icon, themed } from '../theme';
-import { desktop } from '../desktop';
+import { desktop, pwa } from '../desktop';
 import { nativeAvailable } from '../native';
 import { QrScanner } from './Setup';
 import { DesktopPair, Avatar } from './shared';
@@ -31,10 +31,8 @@ const s = themed(() => ({
   jobSub: { color: C.muted, fontFamily: F.m, fontSize: 13, marginTop: 1 },
   barTrack: { height: 5, borderRadius: 3, backgroundColor: C.surface2, overflow: 'hidden', marginTop: 7 },
   barFill: { height: 5, borderRadius: 3, backgroundColor: C.accent },
-  qrCenter: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 26, paddingVertical: 20, gap: 14 },
-  qrBox: { width: 196, height: 196, padding: 14, borderRadius: 22, backgroundColor: '#FFFFFF', justifyContent: 'space-between' },
-  qrRow: { flexDirection: 'row', flex: 1, gap: 2 },
-  qrCell: { flex: 1, borderRadius: 1 },
+  qrCenter: { alignItems: 'center', justifyContent: 'center', paddingHorizontal: 26, paddingVertical: 24, gap: 12 },
+  qrBadge: { width: 76, height: 76, borderRadius: 24, backgroundColor: C.surface, alignItems: 'center', justifyContent: 'center' },
   qrTitle: { color: C.text, fontFamily: F.b, fontSize: 18, textAlign: 'center', marginTop: 4 },
   qrHint: { color: C.muted, fontFamily: F.m, fontSize: 14, lineHeight: 20, textAlign: 'center' },
   inputBox: { backgroundColor: C.surface, borderRadius: 18, color: C.text, fontFamily: F.m, fontSize: 14.5, paddingHorizontal: 14, paddingVertical: 12, minHeight: 48 },
@@ -157,6 +155,7 @@ export function BrowserView({ data, call, reload, onBack, onAsk, onOpenFile }) {
   const [botId, setBotId] = useState(defaultBot?.id || null);
   const [steps, setSteps] = useState([]);
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
 
   const bot = bots.find(b => b.id === botId) || defaultBot;
   const activeTask = bot ? (data.tasks || []).find(t => t.bot_id === bot.id && ['queued', 'running', 'waiting_approval'].includes(t.state)) : null;
@@ -174,16 +173,18 @@ export function BrowserView({ data, call, reload, onBack, onAsk, onOpenFile }) {
 
   const toggleControl = async () => {
     if (!bot || busy) return;
-    setBusy(true);
+    setBusy(true); setError('');
     try { await call('browser.control', { botId: bot.id, who: assumed ? 'bot' : 'person' }); await reload(); }
-    catch {} finally { setBusy(false); }
+    catch (e) { setError(e?.message || 'Não consegui mudar o controle do navegador.'); }
+    finally { setBusy(false); }
   };
 
   const stopTask = async () => {
     if (!activeTask || busy) return;
-    setBusy(true);
+    setBusy(true); setError('');
     try { await call('task.cancel', { taskId: activeTask.id }); await reload(); }
-    catch {} finally { setBusy(false); }
+    catch (e) { setError(e?.message || 'Não consegui parar a tarefa.'); }
+    finally { setBusy(false); }
   };
 
   return <View style={s.screen}>
@@ -214,6 +215,7 @@ export function BrowserView({ data, call, reload, onBack, onAsk, onOpenFile }) {
         <Icon name="lock" size={20} color={C.accent} />
         <Text style={[s.stepText, { color: C.muted }]}>Você digita a senha. O {bot?.name || 'bot'} não vê.</Text>
       </View></Card>
+      {error ? <Note style={{ color: C.red }}>{error}</Note> : null}
     </Page>
     {bot ? <View style={s.footer}>
       <View style={{ flexDirection: 'row', gap: 10 }}>
@@ -347,24 +349,10 @@ export function PasswordsView({ bots, onBack }) {
   </View>;
 }
 
-const QR_PATTERN = [
-  1,1,1,1,1,1,1,0,1,0,1,
-  1,0,0,0,0,0,1,0,0,1,0,
-  1,0,1,1,1,0,1,0,1,1,1,
-  1,0,1,1,1,0,1,0,1,0,0,
-  1,0,0,0,0,0,1,0,0,1,1,
-  1,1,1,1,1,1,1,0,1,0,1,
-  0,0,0,0,0,0,0,0,1,1,0,
-  1,0,1,1,0,1,1,0,0,1,1,
-  1,1,1,1,1,1,1,0,1,0,1,
-  1,0,1,1,1,0,1,0,0,1,0,
-  1,1,1,1,1,1,1,0,1,1,1
-];
-
 /** Maquete 36: Conectar computador (no celular) ou parear celular (na janela do PC). */
 export function PairView({ computer, sync, remote, pcLink, call, reload, pairPc, forgetPc, useComputerOnly, onBack }) {
   const [scanning, setScanning] = useState(false);
-  const [manual, setManual] = useState(false);
+  const [manual, setManual] = useState(!nativeAvailable && !pwa);
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState('');
@@ -396,24 +384,23 @@ export function PairView({ computer, sync, remote, pcLink, call, reload, pairPc,
   };
 
   const paired = remote || computer?.paired;
+  const canCamera = nativeAvailable && !pwa;
   return <View style={s.screen}>
     <TopBar title="Conectar computador" left={<RoundButton icon="back" label="Voltar" onPress={onBack} />} />
     <Page tabs={false} style={{ flexGrow: 1 }}>
       <View style={s.qrCenter}>
-        <View style={s.qrBox} accessible accessibilityLabel="Código QR de exemplo para parear">
-          {Array.from({ length: 11 }).map((_, r) => <View key={r} style={s.qrRow}>
-            {Array.from({ length: 11 }).map((__, c) => <View key={c} style={[s.qrCell, { backgroundColor: QR_PATTERN[r * 11 + c] ? '#0C0D0E' : '#FFFFFF' }]} />)}
-          </View>)}
-        </View>
-        <Text style={s.qrTitle}>Aponte para o código no PC</Text>
-        <Text style={s.qrHint}>Instale o MyBots no computador e abra “Conectar celular”. Funciona no Linux, Windows e Mac.</Text>
+        <View style={s.qrBadge}><Icon name="laptop" size={34} color={C.accent} /></View>
+        <Text style={s.qrTitle}>{canCamera ? 'Aponte para o código no PC' : 'Conecte pelo link do PC'}</Text>
+        <Text style={s.qrHint}>{pwa
+          ? 'No MyBots do computador, abra Ajustes → Dispositivos → Mostrar QR (iPhone) e copie o link.'
+          : 'No MyBots do computador, abra Ajustes → Dispositivos ou “Conectar celular”. Funciona no Linux, Windows e Mac.'}</Text>
       </View>
 
       {paired ? <Card style={{ marginBottom: 12, paddingVertical: 12, gap: 8 }}>
         <Text style={s.jobTitle}>{remote ? pcLink?.target?.name || 'Seu computador' : computer?.name}</Text>
         <Text style={s.jobSub}>{computer?.state === 'online' ? 'Conectado' : sync?.online ? 'Sincronizado' : 'Desligado ou fora de alcance'}</Text>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 4 }}>
-          {!remote && computer?.state !== 'online' ? <Chip title="Tentar agora" icon="refresh" onPress={() => call('computer.retry', {}).then(reload).catch(() => {})} /> : null}
+          {!remote && computer?.state !== 'online' ? <Chip title="Tentar agora" icon="refresh" onPress={() => call('computer.retry', {}).then(reload).catch(e => setNote(e?.message || 'Não consegui tentar agora.'))} /> : null}
           <Chip title="Esquecer computador" icon="trash" onPress={forget} />
           {pcLink && !remote ? <Chip title="Usar só o computador" icon="laptop" onPress={useComputerOnly} /> : null}
         </View>
@@ -422,17 +409,17 @@ export function PairView({ computer, sync, remote, pcLink, call, reload, pairPc,
       {manual ? <Card style={{ marginBottom: 12, paddingVertical: 12, gap: 10 }}>
         <TextInput accessibilityLabel="Código do computador" value={code} onChangeText={setCode} placeholder="mybots://computador?…" placeholderTextColor={C.faint} autoCapitalize="none" autoCorrect={false} style={s.inputBox} />
         <View style={{ flexDirection: 'row', gap: 8 }}>
-          <Pill title="Cancelar" ghost disabled={busy} onPress={() => setManual(false)} style={{ flex: 1 }} />
+          {canCamera || pwa ? <Pill title="Cancelar" ghost disabled={busy} onPress={() => setManual(false)} style={{ flex: 1 }} /> : null}
           <Pill title={busy ? 'Conectando…' : 'Conectar'} disabled={busy || !code.trim()} onPress={() => pair(code.trim())} style={{ flex: 1.3 }} />
         </View>
       </Card> : null}
 
-      {note ? <Note>{note}</Note> : null}
+      {note ? <Note style={/conectado/i.test(note) || /Conectando/.test(note) ? undefined : { color: C.red }}>{note}</Note> : null}
     </Page>
-    <View style={s.footer}>
-      <Pill title={busy ? 'Conectando…' : 'Ler o código'} disabled={busy} onPress={() => setScanning(true)} />
+    {canCamera || pwa ? <View style={s.footer}>
+      <Pill title={busy ? 'Conectando…' : pwa ? 'Colar o link do computador' : 'Ler o código'} disabled={busy} onPress={() => setScanning(true)} />
       <Pill title="Digitar o código" ghost disabled={busy} onPress={() => setManual(v => !v)} />
-    </View>
-    <QrScanner visible={scanning} onClose={() => setScanning(false)} onRead={data => { setScanning(false); pair(data); }} />
+    </View> : null}
+    {canCamera || pwa ? <QrScanner visible={scanning} onClose={() => setScanning(false)} onRead={data => { setScanning(false); pair(data); }} /> : null}
   </View>;
 }

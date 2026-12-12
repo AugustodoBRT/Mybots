@@ -305,9 +305,7 @@ export function SettingsSheet({ visible, inline, onClose, a }) {
     if (key === 'connectors') return <>
       <Heading>Serviços pelo navegador</Heading>
       {group([
-        { icon: 'mail', title: 'Gmail', sub: 'Ler e organizar mensagens', onPress: () => setPage('browser') },
-        { icon: 'calendar', title: 'Agenda Google', sub: 'Consultar compromissos', onPress: () => setPage('browser') },
-        { icon: 'folder', title: 'Google Drive', sub: 'Acessar arquivos da sua conta', onPress: () => setPage('browser') }
+        { icon: 'globe', title: 'Contas no navegador do bot', sub: 'Entre no Gmail, Agenda Google, Drive e outros sites para os bots usarem', onPress: () => setPage('browser') }
       ])}
       {data?.email?.configured || data?.apps?.some(app => app.status === 'connected') ? <>
         <Heading>Conectados neste aparelho</Heading>
@@ -316,7 +314,7 @@ export function SettingsSheet({ visible, inline, onClose, a }) {
           ...(data.apps || []).filter(app => app.status === 'connected').map(app => ({ key: app.id, icon: 'apps', title: app.name, sub: 'Conectado' }))
         ])}
       </> : null}
-      <Note style={s.note}>Entre pelo navegador da conta para que os bots possam usar os serviços autorizados.</Note>
+      <Note style={s.note}>Os bots acessam esses serviços direto pelo navegador com a conta que você escolher.</Note>
     </>;
     if (key === 'browser') return <>
       <GoogleAccounts accounts={data?.googleAccounts || []} bots={bots} busy={a.busy}
@@ -335,13 +333,15 @@ export function SettingsSheet({ visible, inline, onClose, a }) {
           onRetry={async () => { await a.call('computer.retry', {}); await a.reload(); }} /> : null}
       {!desktop && computers ? <PcUpdate call={a.call} /> : null}
       {desktop ? null : <>
-        <Heading>Neste celular</Heading>
-        {group([
-          nativeAvailable && { icon: 'phone', title: 'Tudo só no celular', sub: 'Passo a passo da instalação e das permissões', onPress: () => setPage('setup') },
-          !remote && a.pcLink && { icon: 'laptop', title: 'Voltar a usar só o computador', onPress: a.useComputerOnly }
-        ])}
-        {embeddedSupported() && data?.device !== 'Neste celular' ?
-          <Pill title={a.setupBusy ? 'Preparando…' : 'Usar neste celular'} icon="phone" onPress={a.enableEmbedded} disabled={a.setupBusy} style={{ marginTop: 10 }} /> : null}
+        {(nativeAvailable || (!remote && a.pcLink) || (embeddedSupported() && data?.device !== 'Neste celular')) ? <>
+          <Heading>Neste celular</Heading>
+          {group([
+            nativeAvailable && { icon: 'phone', title: 'Tudo só no celular', sub: 'Passo a passo da instalação e das permissões', onPress: () => setPage('setup') },
+            !remote && a.pcLink && { icon: 'laptop', title: 'Voltar a usar só o computador', onPress: a.useComputerOnly }
+          ])}
+          {embeddedSupported() && data?.device !== 'Neste celular' ?
+            <Pill title={a.setupBusy ? 'Preparando…' : 'Usar neste celular'} icon="phone" onPress={a.enableEmbedded} disabled={a.setupBusy} style={{ marginTop: 10 }} /> : null}
+        </> : null}
         {a.setupError ? <Note style={{ color: C.red }}>{a.setupError}</Note> : null}
         {remote || !nativeAvailable ? null : <><ScreenOff heartbeat={data?.heartbeat} nextRoutineAt={data?.nextRoutineAt} /><WidgetRow /></>}
         {remote ? <Note style={s.note}>Com o app aberto, os avisos dos bots aparecem no celular.</Note> : null}

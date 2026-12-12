@@ -180,11 +180,10 @@ const addUsage = (app, botId, daysAgo, input, cached, output, model = 'gpt-6.1-s
   await page.getByLabel('Ajustes', { exact: true }).first().click(); await seen('Geral', { state: 'visible' }); await railStays();
   assert.equal(await page.getByLabel('Conversar com Atlas').count(), 0, 'a lista de conversas sai da frente');
   assert.equal(await page.getByLabel('Fechar os ajustes').count(), 0, 'não é um diálogo com botão de fechar');
-  assert.equal(await page.getByText('Senhas e carteira').count(), 0, 'a carteira (cartões) é só do celular');
-  await page.getByLabel(/^Senhas\./).first().waitFor();   // as senhas de sites também são do computador (v137)
-  for (const label of ['Iniciativa e avisos', 'Dispositivos', 'Carteira', 'Novidades', 'Ajuda']) await page.getByLabel(new RegExp(`^${label}\\.`)).first().waitFor();
-  await page.getByLabel(/^Carteira\./).first().click(); await seen('Carteira no celular'); await page.getByText(/^Nenhuma negociação aberta\./).first().waitFor();
-  await page.getByLabel(/^Ajuda\./).first().click(); await seen('Como usar o MyBots'); await seen('Atalhos do teclado');
+  assert.equal(await page.getByText('Novidades').count(), 0, 'Novidades e Ajuda ficaram em uma categoria só');
+  for (const label of ['Geral', 'Aparência', 'Iniciativa e avisos', 'Permissões', 'Carteira e senhas', 'Dispositivos', 'Dados e backup', 'Ajuda']) await page.getByLabel(new RegExp(`^${label}\\.`)).first().waitFor();
+  await page.getByLabel(/^Carteira e senhas\./).first().click(); await seen('Senhas guardadas'); await seen('Carteira no celular'); await page.getByText(/^Nenhuma negociação aberta\./).first().waitFor();
+  await page.getByLabel(/^Ajuda\./).first().click(); await seen('Como usar o MyBots'); await seen('Atalhos do teclado'); await seen('Privacidade');
   await page.getByLabel(/^Aparência\./).first().click();
   await seen('Conversa');
   const settingsBox = await page.getByText('Conversa', { exact: true }).last().boundingBox(); assert.ok(settingsBox.x > 300, 'o conteúdo ocupa o espaço ao lado das categorias');

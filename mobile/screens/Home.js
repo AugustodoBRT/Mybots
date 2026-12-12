@@ -93,7 +93,7 @@ function RoomRow({ room, bots, data, onPress }) {
   </Pressable>;
 }
 
-function HomeView({ tabs = false, onRoutines, onWeekly, onCanvas, onMemory, team, onHome, onCreateChief, data, error, onRetry, onLogs, onCreate, onOpen, onConnection, mode, onProfile, onMaintenance, onWallet, onActivity, onRespond, approvalBusy, update, onUpdate, onUpdateDismiss, onRoom, onNewRoom, onSearch, remote = false }) {
+function HomeView({ tabs = false, onRoutines, onWeekly, onMemory, team, onHome, onCreateChief, data, error, onRetry, onLogs, onCreate, onOpen, onConnection, mode, onProfile, onMaintenance, onWallet, onActivity, onRespond, approvalBusy, update, onUpdate, onUpdateDismiss, onRoom, onNewRoom, onSearch, remote = false }) {
   const [weekly, setWeekly] = useState({ state: 'idle', error: '' }); const [hidden, setHidden] = useState({});
   const hide = key => setHidden(value => ({ ...value, [key]: true }));
   const activateWeekly = async () => {
@@ -117,7 +117,6 @@ function HomeView({ tabs = false, onRoutines, onWeekly, onCanvas, onMemory, team
   const summary = [working ? `${working} trabalhando` : '', waiting ? `${waiting} ${waiting > 1 ? 'esperam' : 'espera'} você` : '', openItems ? `${openItems} ${openItems > 1 ? 'pendências' : 'pendência'}` : ''].filter(Boolean).join(' · ');
   const menuItems = [
     { key: 'chats', label: 'Conversas', icon: 'bots', on: true },
-    ...(onCanvas && !tabs ? [{ key: 'canvas', label: 'Canvas', icon: 'canvas', onPress: onCanvas }] : []),
     ...(phone ? [{ key: 'activity', label: 'Atividade', icon: 'activity', dot: waiting > 0, onPress: onActivity }] : [{ key: 'activity', label: 'Conexão', icon: 'activity', onPress: onConnection }]),
     ...(onWallet ? [{ key: 'wallet', label: 'Carteira', icon: 'wallet', onPress: onWallet }] : []),
     ...(phone && onRoutines ? [{ key: 'routines', label: 'Rotinas', icon: 'bolt', count: routines || null, onPress: onRoutines }] : []),
@@ -131,7 +130,6 @@ function HomeView({ tabs = false, onRoutines, onWeekly, onCanvas, onMemory, team
           {waiting ? <View style={{ position: 'absolute', top: 2, right: 2, width: 11, height: 11, borderRadius: 6, backgroundColor: C.accent, borderWidth: 2, borderColor: C.bg }} /> : null}</View>
         {onHome && team && !tabs ? <IconButton icon="back" label="Voltar ao início" onPress={onHome} size={40} /> : null}
         <View style={s.wordmark}><Text style={s.wordmarkText}>{team && !tabs ? 'Equipe' : 'mybots'}</Text><View style={s.wordmarkDot} /></View>
-        {onCanvas && !tabs ? <IconButton icon="canvas" label="Canvas" onPress={onCanvas} size={42} /> : null}
         {onMemory && !tabs ? <IconButton icon="memory" label="Memória" onPress={onMemory} size={42} /> : null}
         <IconButton icon="refresh" label="Atualizar conexão" onPress={onConnection} size={42} />
       </View>

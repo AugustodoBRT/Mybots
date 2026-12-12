@@ -411,7 +411,6 @@ test('Meu bot renderiza estado vazio, bichinho animado com botStateInfo e todas 
     onProfile: () => {},
     onMemory: () => { memOpened++; },
     onOpenMap: () => { mapOpened++; },
-    onCanvas: () => {},
     onTeam: () => {},
     onUsage: () => {},
     onSettings: () => {},
@@ -520,6 +519,7 @@ test('Chromium: navega por todas as abas e sub-telas de Computador e Meu bot nos
   };
 
   const app = await createSupervisor({ directory: join(directory, 'sup'), port: 0, codex, execute: async () => ({ text: 'Oi!', ...selection }) });
+  await app.rpc('initiative.set', { quietOn: false });
   let browser, web;
   t.after(async () => {
     if (browser) await browser.close();

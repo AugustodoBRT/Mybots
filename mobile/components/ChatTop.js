@@ -25,7 +25,7 @@ const s = themed(() => ({
 
 /**
  * The phone's conversation header: the bot in the middle, with what it is doing under it only when there is something to say.
- * With the Chefe, the left button is the menu (Início, Canvas, Memória, Ajustes and the bots); with any other bot it is back.
+ * With the Chefe, the left button is the menu (Início, Memória, Ajustes and the bots); with any other bot it is back.
  */
 export function ChatTop({ bot, avatarState, state, stateColor, onProfile, onBack, nav, bell, modelsOpen, onModels, browser, faceless }) {
   const [menu, setMenu] = useState(false);
@@ -34,7 +34,6 @@ export function ChatTop({ bot, avatarState, state, stateColor, onProfile, onBack
   // The app's own menu (redesign): one for every tab, opened by App; the old list stays for anything that passes the pages instead.
   const items = !nav || nav.menu ? [] : [
     { key: 'home', label: 'Início', icon: 'home', onPress: nav.home, dot: waiting },
-    ...(nav.canvas ? [{ key: 'canvas', label: 'Canvas', icon: 'canvas', onPress: nav.canvas }] : []),
     ...(nav.memory ? [{ key: 'memory', label: 'Memória', icon: 'memory', onPress: nav.memory }] : []),
     { key: 'settings', label: 'Ajustes', icon: 'settings', onPress: nav.settings },
     { key: 'rule', rule: true },

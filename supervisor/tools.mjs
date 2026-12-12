@@ -2,7 +2,6 @@ import { publicFeedUrl } from './feed.mjs';
 import { describeAction } from './activity.mjs';
 import { forgetMemory, forgetSubject, matchingSubject, memoryForTask, memoryGeneration, memoryRisk, memoryView, saveMemory } from './person-memory.mjs';
 import { goalsRpc } from './goals.mjs';
-import { VIEWPORTS } from './canvas.mjs';
 import { localDevUrl } from './browser.mjs';
 import { noteTool } from './notes.mjs';
 import { randomBytes, randomUUID, createHash } from 'node:crypto';
@@ -22,6 +21,12 @@ import { describeTrigger, routineArguments } from '../mobile/routine-text.js';
 import { skillProposal, SKILL_NOTICE } from './skills.mjs';
 import agentSkills from '../lib/agent-skills.cjs';
 const { defaultSkills, commandInside, insideSkill, githubSource, validSkills } = agentSkills;
+
+const BROWSER_VIEWPORTS = {
+  celular: { width: 390, height: 844, mobile: true },
+  tablet: { width: 820, height: 1180, mobile: true },
+  computador: { width: 1280, height: 800, mobile: false }
+};
 
 // The bot's own data: available on every level, without asking (creating a routine still asks).
 const OWN_TOOLS = new Set(['memory.read', 'memory.write', 'memory.delete', 'task.create_item', 'task.list_items', 'task.update_item', 'attachment.read', 'file.list', 'file.create', 'file.send', 'routine.list', 'routine.create', 'routine.update', 'skill.list', 'skill.run', 'skill.propose', 'negotiation.status', 'negotiation.offer', 'negotiation.close', 'user.decide', 'user.decisions', 'message.react', 'job.start', 'job.list', 'job.log', 'job.stop']);
@@ -422,12 +427,6 @@ export class Tools {
       this.requireGrant(run, tool);
       let result;
       if (tool === 'team.status') result = this.db.teamStatus();
-      else if (tool.startsWith('canvas.')) {
-        if (!this.canvas) throw new Error('O canvas não está disponível.');
-        result = tool === 'canvas.read' ? this.canvas.read(args, run.botId) : tool === 'canvas.add' ? this.canvas.add(run.botId, args) : tool === 'canvas.update' ? this.canvas.update(run.botId, args)
-          : tool === 'canvas.link' ? this.canvas.link(run.botId, args) : this.canvas.remove(args.id);
-        if (tool !== 'canvas.read') this.db.record('canvas_changed', `${label}${args.title ? `: ${String(args.title).slice(0, 60)}` : ''}.`, run.botId, run.taskId);
-      }
       else if (tool.startsWith('table.')) {
         if (!this.tables) throw new Error('As tabelas compartilhadas não estão disponíveis.');
         result = tool === 'table.list' ? this.tables.list(run.botId) : tool === 'table.read' ? this.tables.read(args, run.botId) : tool === 'table.add' ? this.tables.add(run.botId, args)
@@ -936,7 +935,7 @@ export class Tools {
         result = { mcpContent: [{ type: 'text', text: `${IMAGE_HINT}\n${BROWSER_NOTICE}\n${shot.title || ''} · ${shot.url || ''} · ${shot.width} × ${shot.height}` }, { type: 'image', data: shot.image, mimeType: 'image/jpeg' }] };
       } else if (tool === 'browser.viewport') {
         if (!viaPc) throw new Error('Mudar o tamanho da página só funciona no navegador do computador, e este bot está navegando no celular.');
-        const size = args.size ? VIEWPORTS[args.size] : { width: args.width, height: args.height, mobile: args.width < 900 };
+        const size = args.size ? BROWSER_VIEWPORTS[args.size] : { width: args.width, height: args.height, mobile: args.width < 900 };
         result = { ...await command(run.botId, 'viewport', size), size: args.size || `${args.width}×${args.height}`, next: 'Use browser_read ou browser_screenshot para ver a página nesse tamanho.' };
       } else result = { untrusted: true, notice: BROWSER_NOTICE, ...await command(run.botId, tool.slice(8), args) };
       if (tool === 'browser.read' && this.feed?.canPublish(run.taskId)) {
@@ -945,8 +944,6 @@ export class Tools {
       }
       if (submitted) this.recordAction(run, describeAction('browser.submit', { fields: target.fields, label: target.label }, result, target));
       if (tool !== 'browser.ask_user') await this.browserStep(run, tool, args, result, target, command);
-      // The bot's browser card on the canvas follows it: the page it is on and the size it is testing.
-      if (tool !== 'browser.ask_user') try { const page = this.browser.pages.get(run.botId) || {}; this.canvas?.browser(run.botId, { url: result?.url || page.url || '', title: result?.title || page.title || '', viewport: tool === 'browser.viewport' ? (args.size || (args.width < 900 ? 'celular' : 'computador')) : undefined }); } catch {}
       if (result?.download && !result.download.error) {
         this.changed('browser.download', { botId: run.botId });
         // The file the bot just downloaded on the computer becomes one of its files, so it can read it or send it (before, only the person could).

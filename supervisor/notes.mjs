@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { fold, uuid } from './validation.mjs';
 import { nextStepsFor } from '../mobile/next-step.js';
 
@@ -115,6 +116,71 @@ export function saveNote(db, row) {
   db.run('INSERT INTO notes(path,bot_id,kind,title,body,created_at,updated_at) VALUES(?,?,?,?,?,?,?)',
     row.path, row.bot_id, row.kind, row.title, row.body, row.created_at, row.updated_at);
   db.notify('notes.changed', { path: row.path });
+}
+
+const CANVAS_ARCHIVE = 'arquivo/importado-privado/canvas-antigo.md';
+const CANVAS_CARDS = 'arquivo/importado-privado/canvas-antigo/';
+const cardPath = id => CANVAS_CARDS + createHash('sha256').update(id).digest('hex').slice(0, 32);
+const cardKinds = { note: 'Nota', table: 'Tabela', chart: 'Gráfico', html: 'Página HTML', image: 'Imagem', video: 'Vídeo', browser: 'Navegador', link: 'Ligação' };
+const archiveLabel = title => title.replace(/[\[\]|#\r\n]/g, ' ').trim();
+const literal = value => '\x60\x60\x60\n' + value.replace(/^(\s*)(\x60\x60\x60)(?=\s*$)/gm, '$1\u200b$2') + '\n\x60\x60\x60';
+
+function legacyCard(row) {
+  let card;
+  try { card = JSON.parse(row.body) || {}; }
+  catch { card = { text: row.body }; }
+  const kind = cardKinds[row.kind] || 'Cartão';
+  const title = archiveLabel(String(card.title || card.label || kind)).slice(0, 80) || kind;
+  const content = [
+    '**Tipo** · ' + kind,
+    card.area && '**Área** · ' + card.area,
+    card.text,
+    card.file && `**Arquivo na Biblioteca** · ${card.file.name} (${card.file.id})`,
+    card.url && `**Endereço** · ${card.url}`,
+    card.source && `**Tabela compartilhada** · ${card.source}`,
+    card.by && `**Agrupado por** · ${card.by}`,
+    card.sum && `**Soma de** · ${card.sum}`,
+    row.kind === 'link' && [card.from, card.to].filter(id => typeof id === 'string').map(id => `- [[${cardPath(id)}.md|Ver cartão]]`).join('\n')
+  ].filter(Boolean);
+  const source = [card.html, card.chart && JSON.stringify(card.chart, null, 2),
+    Array.isArray(card.columns) && JSON.stringify([card.columns, card.rows], null, 2)].filter(Boolean).join('\n\n');
+  return { title, body: content.join('\n\n'), source };
+}
+
+// Stable card paths make the archive converge even when each device upgraded offline.
+// Continuation pages carry a content hash so different versions cannot mix when syncing.
+export function archiveCanvas(db, rows) {
+  if (!rows.length) return;
+  const index = db.get("SELECT deleted FROM changes WHERE tbl='notes' AND key=?", CANVAS_ARCHIVE);
+  if (index?.deleted) return;
+  for (const row of rows) {
+    const stem = cardPath(row.id);
+    const { title, body, source } = legacyCard(row);
+    const full = body + (source ? '\n\n' + source : '');
+    const parts = [];
+    for (let start = 0, end; start < full.length; start = end) {
+      end = Math.min(full.length, start + 7400);
+      if (full.charCodeAt(end - 1) >= 0xd800 && full.charCodeAt(end - 1) <= 0xdbff && end < full.length) end--;
+      parts.push(full.slice(start, end));
+    }
+    const hash = parts.length > 1 && createHash('sha256').update(full).digest('hex').slice(0, 16);
+    const pathAt = i => i === 0 ? stem + '.md' : `${stem}-${hash}-${i}.md`;
+    for (const [i, part] of parts.entries()) {
+      const path = pathAt(i);
+      const logged = db.get("SELECT at,deleted FROM changes WHERE tbl='notes' AND key=?", path);
+      if (logged && (logged.deleted || logged.at >= row.updated_at)) continue;
+      const next = i + 1 < parts.length ? `\n\n[[${pathAt(i + 1)}|Continuar leitura]]` : '';
+      const text = parts.length > 1 ? literal(part) : source ? body + '\n\n' + literal(source) : body;
+      db.run('DELETE FROM notes WHERE path=?', path);
+      saveNote(db, { path, kind: 'arquivo', bot_id: row.bot_id, title, body: text + next, created_at: row.created_at, updated_at: row.updated_at });
+      db.run("UPDATE changes SET at=? WHERE tbl='notes' AND key=?", row.updated_at, path);
+    }
+  }
+  if (!db.get('SELECT 1 FROM notes WHERE path=?', CANVAS_ARCHIVE)) {
+    const at = new Date().toISOString();
+    saveNote(db, { path: CANVAS_ARCHIVE, kind: 'arquivo', bot_id: null, title: 'Canvas antigo',
+      body: 'Cartões e ligações guardados antes da atualização.', created_at: at, updated_at: at });
+  }
 }
 
 function keepHistory(db, previous, at) {
@@ -310,7 +376,7 @@ function readNotes(records, method, p) {
         snippet: mention(byPath.get(path).body, names.get(path).get(row.path)) })) };
   }
   const since = p.since && new Date(p.since).toISOString();
-  const kept = row => !((p.prefix && !row.path.startsWith(p.prefix)) || (p.kind && row.kind !== p.kind) ||
+  const kept = row => !(row.path.startsWith(CANVAS_CARDS) || (p.prefix && !row.path.startsWith(p.prefix)) || (p.kind && row.kind !== p.kind) ||
     (p.botId && row.bot_id !== p.botId) || (since && row.updated_at < since));
   if (method === 'notes.graph') return graph(rows.filter(kept), byPath, outgoing, incoming, missing, p.limit || GRAPH_LIMIT);
   const query = p.query && fold(p.query.trim()), limit = p.limit || 50, notes = [];
@@ -341,6 +407,12 @@ export function notesRpc(db, method, params = {}) {
   validate(method, params);
   if (['notes.list', 'notes.read', 'notes.search', 'notes.graph'].includes(method)) {
     const records = db.all("SELECT n.*,json_extract(b.body,'$.name') AS botName FROM notes n LEFT JOIN bots b ON b.id=n.bot_id");
+    if (method === 'notes.read' && params.path === CANVAS_ARCHIVE) {
+      const index = records.find(row => row.path === CANVAS_ARCHIVE);
+      const cards = records.filter(row => row.path.startsWith(CANVAS_CARDS) && !row.path.slice(CANVAS_CARDS.length).includes('-'))
+        .sort((a, b) => a.created_at.localeCompare(b.created_at) || a.path.localeCompare(b.path));
+      if (index && cards.length) index.body += '\n\n' + cards.map(row => `- [[${row.path}|${archiveLabel(row.title)}]]`).join('\n');
+    }
     return readNotes(records, method, params);
   }
   if (method === 'notes.prune') return pruneNotes(db);
@@ -370,6 +442,7 @@ export function notesRpc(db, method, params = {}) {
         action = 'note_archived'; detail = 'Você arquivou a nota';
       } else {
         if (kind !== 'arquivo') throw new Error('Arquive a nota antes de apagar para sempre.');
+        if (path === CANVAS_ARCHIVE) db.run('DELETE FROM notes WHERE instr(path,?)=1', CANVAS_CARDS);
         db.run('DELETE FROM notes WHERE path=?', path);
         db.notify('notes.changed', { path });
         action = 'note_removed'; detail = 'Você apagou permanentemente a nota';

@@ -12,7 +12,7 @@ import { mergeNextStepDraft, nextStepDraft } from '../next-step';
 import { useState, useEffect, useRef } from 'react';
 import { nativeAvailable, pickFile } from '../native';
 import { reportOpen } from '../components/Report';
-import { desktop, native, pwa, desktopBus, readingColumn, pendingBrowser } from '../desktop';
+import { desktop, native, pwa, desktopBus, readingColumn } from '../desktop';
 import { FlatList, View, Pressable, Text, ScrollView } from 'react-native';
 import { styles, BOTTOM } from '../styles';
 import { C, F, Icon } from '../theme';
@@ -114,7 +114,7 @@ export function ChatView({ tourTip, onNewRoutine, onDeliveryStep, memoryVersion,
   const [browserOpen, setBrowserOpen] = useState(false); const [browserKey, setBrowserKey] = useState(0);
   const help = data.browser?.help?.[bot.id];
   const assumed = data.browser?.control?.[bot.id] === 'person';
-  useEffect(() => { if (!savedFiles) setFiles([]); setComposerError(''); const asked = !desktop && pendingBrowser.botId === bot.id; pendingBrowser.botId = null; setBrowserOpen(asked); }, [bot.id]);
+  useEffect(() => { if (!savedFiles) setFiles([]); setComposerError(''); setBrowserOpen(false); }, [bot.id]);
   // Files shared from another app land in the tray, ready to send with a message.
   useEffect(() => {
     if (!incoming) return;

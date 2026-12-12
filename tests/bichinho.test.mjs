@@ -332,6 +332,8 @@ test('Chromium: bichinho grande anima, cruza pose sem corte, aceno roda e para, 
   });
   const chief = await app.rpc('bot.create', { name: 'Pipo', isChief: true, ...selection });
   await app.rpc('person.update', { name: 'Augusto' });
+  await app.rpc('device.timezone', { timeZone: 'UTC' });
+  await app.rpc('initiative.set', { quietOn: false });
 
   const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.webp': 'image/webp', '.json': 'application/json', '.svg': 'image/svg+xml' };
   const web = createServer(async (request, response) => {
@@ -393,7 +395,8 @@ test('Chromium: bichinho grande anima, cruza pose sem corte, aceno roda e para, 
 
   const task = app.db.enqueue(chief.id, crypto.randomUUID(), 'Enviar', selection);
   const approvalId = crypto.randomUUID();
-  app.db.run("INSERT INTO approvals VALUES(?,?,?,'pending',?)", approvalId, task.id, 'h1', JSON.stringify({ botId: chief.id, title: 'Enviar e-mail', summary: 'Confirmar envio', expiresAt: new Date(Date.now() + 60000).toISOString() }));
+  app.db.run("INSERT INTO approvals VALUES(?,?,?,'pending',?)", approvalId, task.id, 'h1', JSON.stringify({ botId: chief.id, title: 'Enviar e-mail', summary: 'Confirmar envio', expiresAt: new Date(Date.now() + 300000).toISOString() }));
+  // Written straight to the database: this makes the window read the state again, with the approval in it.
   await app.rpc('initiative.set', { quietOn: false });
 
   await page.getByText('Esperando você', { exact: true }).first().waitFor({ timeout: 45000 });
@@ -433,12 +436,9 @@ test('Chromium: bichinho grande anima, cruza pose sem corte, aceno roda e para, 
   // 3. Resolve approval -> quiet hours sleeping ('dormindo até ...' + 'z') -> visibility hidden stops -> reduced motion stops
   app.db.run("UPDATE approvals SET state='approved' WHERE id=?", approvalId);
   app.db.run("UPDATE tasks SET state='done' WHERE id=?", task.id);
-  const nowHour = new Date().getHours();
-  const startH = `${String((nowHour + 23) % 24).padStart(2, '0')}:00`;
-  const endHour = (nowHour + 12) % 24;
-  const endH = `${String(endHour).padStart(2, '0')}:00`;
-  await app.rpc('initiative.set', { quietOn: true, quiet: [startH, endH] });
-  await page.getByText(`dormindo até ${endHour}h`, { exact: true }).first().waitFor({ timeout: 15000 });
+  await page.clock.setFixedTime(new Date('2026-12-12T03:00:00Z'));
+  await app.rpc('initiative.set', { quietOn: true, quiet: ['22:00', '07:00'] });
+  await page.getByText('dormindo até 7h', { exact: true }).first().waitFor({ timeout: 15000 });
   const sleepMascot = page.locator('[data-mascot-pose="dormindo"][data-mascot-animated="true"]').first();
   await sleepMascot.waitFor();
   assert.ok((await sleepMascot.innerText()).includes('z'), 'bichinho dormindo mostra z discreto');

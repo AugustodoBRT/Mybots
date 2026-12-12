@@ -159,7 +159,7 @@ test('Biblioteca renderiza vazia e com arquivos reais e reaproveita a entrada da
   const call = async () => ({ files: [], nextCursor: null });
   const props = { data: {}, version: 0, call, onBack() {}, onCreateChief() {}, onFile: item => opened.push(item) };
   await ui.render(props);
-  assert.match(await ui.render(props), /Biblioteca.*Canvas.*Notas e arquivo.*O seu jeito.*Diários.*O que ele vigia.*Criar o Chefe/s);
+  assert.match(await ui.render(props), /Biblioteca.*Notas e arquivo.*O seu jeito.*Diários.*O que ele vigia.*Criar o Chefe/s);
   const item = { id: 'a', name: 'Resumo.pdf', createdAt: '2026-12-10T12:00:00Z', botName: 'Lua', available: true };
   props.call = async () => ({ files: [item], nextCursor: null });
   await ui.render(props);

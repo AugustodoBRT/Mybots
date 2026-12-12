@@ -274,6 +274,24 @@ test('reduzir movimento: animações da conversa respeitam AccessibilityInfo', (
   assert.equal(fade, '');
 });
 
+test('pedir as mensagens anteriores durante uma atualização da conversa espera e carrega as antigas', async () => {
+  const source = readFileSync(new URL('../mobile/App.js', import.meta.url), 'utf8');
+  const start = source.indexOf('const loadChat = useCallback('), end = source.indexOf('}, []);', start) + 7;
+  const calls = [], answers = [], pages = [];
+  const chats = { bot: { messages: [], before: 30, more: true } };
+  const loadChat = new Function('useCallback', 'loadingPages', 'chatsRef', 'appStore', 'supervisor', 'setData', `${source.slice(start, end)} return loadChat;`)(
+    fn => fn, { current: new Map() }, { current: chats },
+    { getSnapshot: () => ({ chats, data: {} }), page: (key, page, older) => pages.push([page.name, older]) },
+    { current: { call: (method, params) => { calls.push(params); return new Promise(resolve => answers.push(resolve)); } } }, () => {});
+  const latest = loadChat({ botId: 'bot' }), older = loadChat({ botId: 'bot' }, true), again = loadChat({ botId: 'bot' });
+  assert.equal(calls.length, 1, 'uma página por vez');
+  answers[0]({ name: 'últimas' }); await latest; await again;
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(calls[1], { botId: 'bot', before: 30 });
+  answers[1]({ name: 'antigas' }); await older;
+  assert.deepEqual(pages, [['últimas', false], ['antigas', true]]);
+});
+
 test('conversa contínua no navegador real: abre na última mensagem, carrega anteriores e não chama notes.graph', { skip: !hasChrome, timeout: 600000 }, async t => {
   const directory = await mkdtemp(join(tmpdir(), 'mybots-continua-'));
   const ui = join(directory, 'ui');
@@ -345,8 +363,12 @@ test('conversa contínua no navegador real: abre na última mensagem, carrega an
         await page.getByText('Ontem', { exact: true }).first().waitFor();
         const earlierBtn = page.getByRole('button', { name: 'Ver mensagens anteriores' }).first();
         await earlierBtn.waitFor();
-        await earlierBtn.click();
-        await earlierBtn.waitFor({ state: 'hidden', timeout: 15000 });
+        // The list is still laying itself out: on a busy computer the button can move between the press and the release.
+        for (let tap = 0; tap < 5; tap++) {
+          await earlierBtn.click({ timeout: 10000 }).catch(() => {});
+          if (await earlierBtn.waitFor({ state: 'hidden', timeout: 4000 }).then(() => true, () => false)) break;
+        }
+        await earlierBtn.waitFor({ state: 'hidden', timeout: 5000 });
         const scrollToEdge = async toEnd => {
           await page.evaluate(end => {
             const msg = [...document.querySelectorAll('[data-desktop-message]')].find(Boolean);

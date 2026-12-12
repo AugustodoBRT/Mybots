@@ -36,7 +36,7 @@ function stamp(at, timeZone, near = true) {
   return `${date.format(value)}, ${clock}`;
 }
 
-function Switch({ value, label, disabled, onPress }) {
+export function RoutineSwitch({ value, label, disabled, onPress }) {
   return <Pressable accessibilityRole="switch" accessibilityLabel={label} accessibilityState={{ checked: value, disabled }} disabled={disabled} onPress={onPress}
     style={({ pressed }) => [s.switch, (pressed || disabled) && { opacity: 0.65 }]}>
     <View style={[s.rail, value && { backgroundColor: C.accent, borderColor: C.accent, alignItems: 'flex-end' }]}><View style={[s.knob, value && { backgroundColor: C.accentInk }]} /></View>
@@ -80,12 +80,12 @@ function RoutineDetail({ item, bot, timeZone, onBack, onDraft, call, mutate, bus
     <Page tabs={false} style={s.content}>
       <Note>{item.label}</Note>
       <Group rows={[
-        { icon: 'check', title: finished ? 'Encerrada' : item.enabled ? 'Ligada' : 'Pausada', end: finished ? null : <Switch label={`Ativar ${item.title}`} value={item.enabled} disabled={busy} onPress={() => mutate('routine.update', item.id, { enabled: !item.enabled })} /> },
+        { icon: 'check', title: finished ? 'Encerrada' : item.enabled ? 'Ligada' : 'Pausada', end: finished ? null : <RoutineSwitch label={`Ativar ${item.title}`} value={item.enabled} disabled={busy} onPress={() => mutate('routine.update', item.id, { enabled: !item.enabled })} /> },
         { icon: reminder ? 'bell' : 'bolt', title: bot?.name || 'Bot', sub: [reminder ? 'Lembrete sem IA' : item.skill ? 'Habilidade sem IA' : 'Tarefa do bot',
           item.executor === 'phone' ? 'Celular' : item.executor === 'computer' ? 'Computador' : null].filter(Boolean).join(' · ') },
         { icon: 'shield', title: 'Aprovações', sub: reminder ? 'Só entrega o lembrete' : 'O bot segue as permissões de cada ação' },
-        { icon: 'bell', title: 'Notificar', end: <Switch label="Notificar" value={item.notify !== false} disabled={busy} onPress={() => mutate('routine.preferences', item.id, { notify: item.notify === false })} /> },
-        { icon: 'moon', title: 'Mesmo no silêncio', sub: reminder ? 'Entrega o lembrete no horário' : 'Permite avisos no horário de silêncio', end: <Switch label="Mesmo no silêncio" value={Boolean(item.evenQuiet)} disabled={busy} onPress={() => mutate('routine.preferences', item.id, { evenQuiet: !item.evenQuiet })} /> }
+        { icon: 'bell', title: 'Notificar', end: <RoutineSwitch label="Notificar" value={item.notify !== false} disabled={busy} onPress={() => mutate('routine.preferences', item.id, { notify: item.notify === false })} /> },
+        { icon: 'moon', title: 'Mesmo no silêncio', sub: reminder ? 'Entrega o lembrete no horário' : 'Permite avisos no horário de silêncio', end: <RoutineSwitch label="Mesmo no silêncio" value={Boolean(item.evenQuiet)} disabled={busy} onPress={() => mutate('routine.preferences', item.id, { evenQuiet: !item.evenQuiet })} /> }
       ]} />
       <Heading>{reminder ? 'O que lembrar' : 'O que ele faz'}</Heading>
       <Card><Text selectable style={s.comment}>{item.instructions}</Text></Card>
@@ -148,7 +148,7 @@ export function RoutinesScreen({ routines = [], bots = [], timeZone, selected, o
           const summary = `${item.label} · ${botOf(item).name}${item.lastRunAt ? `\nÚltima: ${stamp(item.lastRunAt, timeZone, false)}` : ''}${item.lastResult ? ` · ${item.lastResult}` : ''}`;
           return <View key={item.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, borderTopWidth: index ? 1 : 0, borderTopColor: C.line }}>
             <View style={{ flex: 1 }}><Row first icon={item.kind === 'reminder' ? 'bell' : 'bolt'} title={item.title} sub={summary} subLines={3} onPress={() => open(item.id)} end={null} /></View>
-            {finished ? <Icon name="check" size={18} color={C.good} /> : <Switch value={item.enabled} label={`Ativar ${item.title}`} disabled={Boolean(pending)} onPress={() => mutate('routine.update', item.id, { enabled: !item.enabled })} />}
+            {finished ? <Icon name="check" size={18} color={C.good} /> : <RoutineSwitch value={item.enabled} label={`Ativar ${item.title}`} disabled={Boolean(pending)} onPress={() => mutate('routine.update', item.id, { enabled: !item.enabled })} />}
           </View>;
         })}</Card></View>;
       })}

@@ -209,11 +209,6 @@ class MyBotsNativeModule : Module() {
       Prop("bot") { view: Bot3dView, value: String? -> view.setBot(value) }
       Prop("mood") { view: Bot3dView, value: String? -> view.setMood(value) }
     }
-    // A bot's small HTML page on the canvas, isolated (HtmlCardView).
-    View(HtmlCardView::class) {
-      Prop("html") { view: HtmlCardView, value: String? -> view.setHtml(value) }
-      Prop("interactive") { view: HtmlCardView, value: Boolean? -> view.setInteractive(value) }
-    }
     // 3D bots (Avatar3d): one picture of a bot at a size and moment, as a data URL; and a few settings that survive restarts.
     AsyncFunction("avatar3dRender") { json: String, promise: Promise -> Avatar3d.render(appContext.currentActivity, json) { promise.resolve(it) } }
     Function("avatar3dAvailable") { appContext.reactContext?.let { Avatar3d.available(it) } ?: false }

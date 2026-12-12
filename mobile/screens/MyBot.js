@@ -33,7 +33,7 @@ function initiativeSummary(initiative) {
  * Meu bot (maquetes 37, 38, 41–43 e 58): o Chefe no centro com o bichinho animado e estado escrito,
  * seguido de Visual, Jeito de ser, Cérebro, Memória (tópicos + atalho), Diário, Iniciativa, Conectores e Uso.
  */
-export function MyBotScreen({ onStyleSave, loadDiary, onMenu, menuDot, onNotifications, bellCount = 0, onProfile, onMemory, onOpenMap, onCanvas, onTeam, onUsage, onSettings, onCreateChief, call, reload, onAsk, onRefreshLimits, initialView = null }) {
+export function MyBotScreen({ onStyleSave, loadDiary, onMenu, menuDot, onNotifications, bellCount = 0, onProfile, onMemory, onOpenMap, onTeam, onUsage, onSettings, onCreateChief, call, reload, onAsk, onRefreshLimits, initialView = null }) {
   const data = useStore(selectHome);
   const [view, setView] = useState(initialView);
   const [meta, setMeta] = useState({ memoryCount: null, memoryPaused: false, diaryDay: undefined });
@@ -145,7 +145,6 @@ export function MyBotScreen({ onStyleSave, loadDiary, onMenu, menuDot, onNotific
       { icon: 'activity', title: 'Uso e limites', sub: 'Quanto as IAs gastaram e limites da conta', onPress: () => setView('usage') },
       { icon: 'bolt', title: 'Rotinas', sub: routines ? `${routines} ${routines > 1 ? 'ligadas' : 'ligada'}` : 'Nenhuma ainda', onPress: () => onProfile(chief, 'routines') },
       { icon: 'users', title: 'Seus bots', sub: others ? `${others} além do ${chief.name}` : 'Crie especialistas para cada assunto', onPress: onTeam },
-      onCanvas ? { icon: 'canvas', title: 'Canvas', sub: 'Cartões e arquivos que os bots montam', onPress: onCanvas } : null,
       { icon: 'settings', title: 'Ajustes', onPress: onSettings }
     ]} />
   </Page></View>;

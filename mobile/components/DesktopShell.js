@@ -212,13 +212,13 @@ function Welcome({ onCreateChief, data, error, onRespond, approvalBusy, onCreate
  * The computer's window: a narrow bar of icons, the list of conversations (one line each), the open conversation in the middle
  * with tabs on top, and a side panel that stays closed until asked. Ctrl+K searches, Ctrl+N creates a bot, Esc closes.
  */
-export function DesktopShell({ team, onTeam, onCreateChief, data: fallback, error, selected, roomId, onOpen, onRoom, onHome, onCreate, onNewRoom, onProfile, onActivity, onMaintenance, onSearch, onRespond, approvalBusy, onComplete, onConnection, call, page = null, onPage, pages = {}, filePanel, fileOpen, onFileClose, profilePanel, profileOpen, fileKey, onProfileClose, onBrowserControl, onSend, onSendTo, onFile, children }) {
+export function DesktopShell({ team, onTeam, onCreateChief, data: fallback, error, selected, roomId, onOpen, onRoom, onHome, onCreate, onNewRoom, onProfile, onActivity, onMaintenance, onSearch, onRespond, approvalBusy, onComplete, onConnection, call, page = null, onPage, pages = {}, filePanel, fileOpen, onFileClose, profilePanel, profileOpen, fileKey, onProfileClose, onBrowserControl, onSend, onFile, children }) {
   const data = useStore(selectHome) || fallback;
   const { width } = useWindowDimensions(); const [collapsed, setCollapsed] = useState(false); const compact = collapsed;
   const [listWidth, setListWidth] = useState(244); const [palette, setPalette] = useState(false); const [help, setHelp] = useState(false); const [report, setReport] = useState(false);
   const [menu, setMenu] = useState(null);
   // The right bot panel (Muse web style): collapsible, defaults open in a conversation; can switch temporarily to browser, profile or file.
-  const [side, setSide] = useState({ open: true, view: 'bot' }); const [wide, setWide] = useState(false); const [full, setFull] = useState(false); const [fullBotId, setFullBotId] = useState(null);
+  const [side, setSide] = useState({ open: true, view: 'bot' }); const [wide, setWide] = useState(false); const [full, setFull] = useState(false);
   const [rooms, setRooms] = useState(true); const [tabs, setTabs] = useState([]);
   const bots = useMemo(() => [...(data.bots || [])].filter(bot => !bot.deletedAt).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)), [data.bots]);
   const roomList = data.rooms || [];
@@ -251,16 +251,9 @@ export function DesktopShell({ team, onTeam, onCreateChief, data: fallback, erro
   }, [fileOpen, fileKey]);
   useEffect(() => desktopBus.on('browser-open', () => setSide({ open: true, view: 'browser' })), []);
   useEffect(() => desktopBus.on('open-help', () => setHelp(true)), []);
-  // A browser card on the canvas: that bot's browser in full, on the tab it is using (the window's tabs know their bot).
-  useEffect(() => desktopBus.on('browser-full', async ({ botId } = {}) => {
-    if (!botId) return;
-    if (native) { try { const state = await native.tabs(); const own = (state?.tabs || []).filter(tab => tab.owner === botId); if (own.length) await native.activate(own[own.length - 1].id); } catch {} }
-    setFullBotId(botId); setFull(true);
-  }), []);
-  useEffect(() => { if (!full) setFullBotId(null); }, [full]);
   const browserTab = side.open && side.view === 'browser';
   useEffect(() => { if (selected) desktopBus.emit('browser-state', { botId: selected, open: browserTab }); }, [browserTab, selected]);
-  useEffect(() => { if (!browserTab && !fullBotId) setFull(false); }, [browserTab]);
+  useEffect(() => { if (!browserTab) setFull(false); }, [browserTab]);
   // Keyboard: Ctrl+K searches bots, Ctrl+Shift+F searches everything, Ctrl+N creates a bot, Ctrl+1 goes to Chefe (capture so TextInput stopPropagation cannot swallow them), Esc closes what is open.
   useEffect(() => {
     const shortcuts = event => {
@@ -422,7 +415,7 @@ export function DesktopShell({ team, onTeam, onCreateChief, data: fallback, erro
           : <DesktopBotPanel bot={bot} room={room} data={data} call={call} onClose={() => setSide(old => ({ ...old, open: false }))} onProfile={target => onProfile?.(target)} onBrowser={() => setSide(old => ({ ...old, view: 'browser' }))} onPage={openPage} onRespond={onRespond} approvalBusy={approvalBusy} onRoom={targetId => { onPage(null); onRoom?.(targetId); }} onOpen={targetId => { onPage(null); onOpen?.(targetId); }} />}
       </SideFrame>
     </DesktopReveal>
-    {(() => { const shown = (fullBotId && bots.find(item => item.id === fullBotId)) || bot; return full && (shown || native) ? <BrowserFull bot={shown} data={data} call={call} onControl={who => onBrowserControl(shown.id, who)} onFile={onFile} onClose={() => setFull(false)} onSend={shown && shown.id !== bot?.id && onSendTo ? text => onSendTo(shown.id, text) : onSend} /> : null; })()}
+    {full && (bot || native) ? <BrowserFull bot={bot} data={data} call={call} onControl={who => onBrowserControl(bot?.id, who)} onFile={onFile} onClose={() => setFull(false)} onSend={onSend} /> : null}
     <Palette visible={palette} onClose={() => setPalette(false)} bots={bots} rooms={roomList} onOpen={id => { onPage(null); onOpen(id); }} onRoom={id => { onPage(null); onRoom(id); }} onSearch={onSearch} onCreate={onCreate} onNewRoom={onNewRoom} onPage={openPage} onHelp={() => setHelp(true)} onReport={() => setReport(true)} />
     <Help visible={help} onClose={() => setHelp(false)} onGuide={() => { setHelp(false); onPage('guide'); }} />
     <ReportSheet visible={report} onClose={() => setReport(false)} />

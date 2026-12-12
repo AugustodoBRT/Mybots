@@ -8,8 +8,7 @@ import { MemoryScreen } from './Memory';
 const kinds = {
   documents: ['Arquivos', 'Documentos e outros anexos', 'file'],
   images: ['Imagens', 'Fotos e ilustrações', 'sun'],
-  deliveries: ['Entregas', 'Resultados anotados pelos bots', 'folder'],
-  canvas: ['Canvas', 'Quadro de trabalho da equipe', 'canvas']
+  deliveries: ['Entregas', 'Resultados anotados pelos bots', 'folder']
 };
 const chiefFiles = [
   ['style', 'O seu jeito', 'Preferências de conversa do Chefe.', 'chat'],
@@ -36,7 +35,7 @@ function Empty({ text, title, action }) {
   </Card>;
 }
 
-export function LibraryScreen({ data, call, version, initialArea = null, initialPath = null, onBack, onDraft, onOpenChief, onCreateChief, onFile, renderCanvas, filePreview, onCloseFile }) {
+export function LibraryScreen({ data, call, version, initialArea = null, initialPath = null, onBack, onDraft, onOpenChief, onCreateChief, onFile, filePreview, onCloseFile }) {
   const [area, setArea] = useState(initialArea);
   const [note, setNote] = useState(initialPath);
   useEffect(() => { if (initialPath) setNote(initialPath); }, [initialPath]);
@@ -96,7 +95,7 @@ export function LibraryScreen({ data, call, version, initialArea = null, initial
     else onBack();
   };
   useEffect(() => {
-    if (note || ['memory', 'deliveries', 'canvas', 'map'].includes(area)) return;
+    if (note || ['memory', 'deliveries', 'map'].includes(area)) return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => { back(); return true; });
     return () => sub.remove();
   });
@@ -111,7 +110,6 @@ export function LibraryScreen({ data, call, version, initialArea = null, initial
   if (note || ['memory', 'deliveries', 'map'].includes(area)) return <MemoryScreen documents bots={data.bots || []} call={call} version={version}
     initialPath={note || undefined} initialKind={area === 'deliveries' ? 'entrega' : undefined} initialView={area === 'map' ? 'graph' : undefined}
     onOpenChief={onOpenChief} onClose={note ? () => { setNote(null); if (initialPath) onBack(); } : () => open(null)} />;
-  if (area === 'canvas') return renderCanvas(() => open(null));
 
   const ask = text => onDraft ? () => onDraft(text) : onCreateChief;
   const files = (rows || []).map(row => {

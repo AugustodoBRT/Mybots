@@ -39,11 +39,10 @@ function compile(rel) {
   }).code;
 }
 
-test('barra do PC tem exatamente os 8 itens e esconde Canvas sem apagar código', () => {
+test('barra do PC tem exatamente os 8 itens e não tem Canvas', () => {
   const shellSrc = readFileSync(join(ROOT, 'mobile/components/DesktopShell.js'), 'utf8');
   const appSrc = readFileSync(join(ROOT, 'mobile/App.js'), 'utf8');
-  assert.ok(existsSync(join(ROOT, 'mobile/components/Canvas.js')), 'Canvas.js não foi apagado');
-  assert.ok(existsSync(join(ROOT, 'mobile/state/canvas-layout.js')), 'canvas-layout.js não foi apagado');
+  assert.ok(!existsSync(join(ROOT, 'mobile/components/Canvas.js')), 'o Canvas saiu do app');
   assert.doesNotMatch(shellSrc, /mainRail\s*=\s*\[[^\]]*Canvas/);
   assert.doesNotMatch(shellSrc, /menuRail\s*=\s*\[[^\]]*(Canvas|Buscar|Bots|Salas|Memória|Atividade|Aprovações|Feed|Ideias|Metas|Carteira)/);
   assert.doesNotMatch(appSrc, /menuItems\s*=\s*data\s*\?\s*\[[\s\S]*?key:\s*'(canvas|goals|ideas|feed|memory|notifications|activity|approvals|wallet|search)'[\s\S]*?\]\s*:\s*\[\]/);

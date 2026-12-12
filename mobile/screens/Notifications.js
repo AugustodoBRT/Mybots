@@ -4,8 +4,8 @@ import { desktop } from '../desktop';
 import { C, F, Icon, themed } from '../theme';
 import { ApprovalCard, Avatar } from '../components/shared';
 import { DecisionCard } from '../components/Message';
-import { ActivityFeed } from '../components/Activity';
-import { Card, Heading, LoadingCard, Note, Page, RoundButton, TopBar } from '../components/kit';
+import { ActivityFeed, ApprovalHistory } from '../components/Activity';
+import { Card, Heading, LoadingCard, Note, Page, Pill, RoundButton, TopBar } from '../components/kit';
 
 const s = themed(() => ({
   screen: { flex: 1, backgroundColor: C.bg },
@@ -57,6 +57,9 @@ export function filterNotices(items = [], botId = null) {
   return items.filter(item => item.botId === botId);
 }
 
+// Older notices wait behind a button, so "O que foi feito" is never at the end of a long list.
+const NOTICES_SHOWN = 8;
+
 /**
  * Sino único (maquete 25 + Aprovações + Atividade):
  * "Precisa de você" (aprovações e decisões) primeiro, depois "Avisos" e "O que foi feito".
@@ -69,6 +72,7 @@ export function NotificationsScreen({ data = {}, call, version = 0, onBack, onOp
   const [replyOpen, setReplyOpen] = useState(null);
   const [replyText, setReplyText] = useState('');
   const [error, setError] = useState('');
+  const [allNotices, setAllNotices] = useState(false);
 
   useEffect(() => {
     if (!call || initialItems) return undefined;
@@ -188,6 +192,7 @@ export function NotificationsScreen({ data = {}, call, version = 0, onBack, onOp
     }
   };
 
+  const answered = (data?.approvalHistory || []).filter(item => !filter || item.botId === filter).slice(0, 10);
   const activeFilterName = botFilters.find(entry => entry.id === filter)?.name;
   const hasWaiting = decisions.length > 0 || approvals.length > 0 || pendingApprovalNotices.length > 0;
   const waitingTotal = decisions.length + approvals.length + pendingApprovalNotices.length;
@@ -322,13 +327,15 @@ export function NotificationsScreen({ data = {}, call, version = 0, onBack, onOp
 
       {!loading && noticeList.length ? <>
         <Heading>Avisos</Heading>
-        {noticeList.map(renderNoticeCard)}
+        {(allNotices ? noticeList : noticeList.slice(0, NOTICES_SHOWN)).map(renderNoticeCard)}
+        {!allNotices && noticeList.length > NOTICES_SHOWN ? <Pill ghost title={`Ver os ${noticeList.length} avisos`} onPress={() => setAllNotices(true)} /> : null}
       </> : null}
 
-      {!initialItems && call ? <ActivityFeed call={call} revision={data?.activity?.[0]?.id} bots={bots} onOrigin={onOrigin}
+      {!initialItems && call ? <ActivityFeed call={call} revision={data?.activity?.[0]?.id} onOrigin={onOrigin}
         filterBotId={filter || ''} emptyNote={false} heading="O que foi feito"
         empty={!loading && !hasWaiting && !noticeList.length ? emptyCard : null} />
         : (!loading && !hasWaiting && !noticeList.length ? emptyCard : null)}
+      {answered.length ? <ApprovalHistory heading="Aprovações respondidas" items={answered} bots={bots} onOrigin={onOrigin} /> : null}
     </Page>
   </View>;
 }

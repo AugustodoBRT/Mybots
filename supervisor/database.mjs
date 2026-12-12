@@ -2,7 +2,7 @@ import { validFeedSetting } from './feed.mjs';
 import { validMemorySetting, memoryRisk } from './person-memory.mjs';
 import { GOALS_FILTER, listGoals, readGoal } from './goals.mjs';
 import { uuid } from './validation.mjs';
-import { checkNote, saveNote, PERSON_NOTE, PERSON_TITLE, writePersonNote } from './notes.mjs';
+import { archiveCanvas, checkNote, saveNote, PERSON_NOTE, PERSON_TITLE, writePersonNote } from './notes.mjs';
 import { PROVIDER_NAMES, PROVIDERS as PROVIDER_IDS } from '../lib/models.mjs';
 import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync, chmodSync, readFileSync, writeFileSync, renameSync } from 'node:fs';
@@ -56,18 +56,19 @@ export const SYNCED = {
   // The tables every bot reads and writes, and the person's decisions (shared-data.mjs).
   shared_rows: { key: 'id', at: 'updated_at' },
   decisions: { key: 'id', at: 'updated_at' },
-  // The team's canvas: cards and the links between them (canvas.mjs).
-  canvas_items: { key: 'id', at: 'updated_at' },
   attachments: { key: 'id', at: 'created_at' },
   // The person's own settings; limits, models, queue pauses and link data are per device.
   metadata: { key: 'key', where: `(${GOALS_FILTER} OR key IN ('person.name','person.theme','person.chief','person.profile','google.accounts','time_zone') OR key GLOB 'person.memory.*' OR key GLOB 'chat.memoryless.*' OR key LIKE 'chat.session.%' OR key LIKE 'budget.%' OR key LIKE 'table.access.%' OR key LIKE 'team.checklist.%' OR key='initiative.config' OR key GLOB 'tour.seen.*' OR key GLOB 'feed.*' OR key GLOB 'routine.history.*' OR key GLOB 'routine.manual.*')` }
 };
 const EPOCH = '1970-01-01T00:00:00.000Z';
-export const SCHEMA = 25;
+export const SCHEMA = 26;
+// Peers on the previous release require equality. The wire format is still schema 25.
+export const SYNC_SCHEMA = 25;
+const retiredCanvasGrant = tool => /^canvas\.(read|add|update|link|remove)$/.test(tool);
 const RESET_TABLES = [
   'task_events', 'approvals', 'routine_runs', 'room_turns', 'room_sessions', 'codex_sessions',
   'tasks', 'room_files', 'room_messages', 'rooms', 'messages', 'memory', 'notes', 'grants',
-  'routines', 'pending_items', 'shared_rows', 'decisions', 'canvas_items', 'attachments',
+  'routines', 'pending_items', 'shared_rows', 'decisions', 'attachments',
   'browser_steps', 'browser_downloads', 'negotiation_offers', 'negotiations', 'skills', 'usage', 'events', 'activity'
 ];
 const RESET_METADATA = `key IN ('person.chief','person.profile','initiative.config','initiative.local')
@@ -223,7 +224,7 @@ export class Database {
         CREATE INDEX IF NOT EXISTS changes_seq ON changes(seq);`);
       this.run('INSERT OR IGNORE INTO sync_state(id,device,counter,applying) VALUES(1,?,0,0)', randomUUID());
       for (const [table, spec] of Object.entries(SYNCED)) {
-        if (!['notes', 'shared_rows', 'decisions', 'canvas_items'].includes(table)) this.installSyncLog(table, spec);   // these are made (and logged) by later versions
+        if (!['notes', 'shared_rows', 'decisions'].includes(table)) this.installSyncLog(table, spec);   // these are made (and logged) by later versions
       }
       this.db.exec('PRAGMA user_version=14;');
     });
@@ -262,12 +263,6 @@ export class Database {
       this.installSyncLog('metadata', SYNCED.metadata);
       this.db.exec('PRAGMA user_version=20;');
     });
-    // The team's canvas (it replaces the 3D office): cards the bots leave and the links between them, synced.
-    if (version < 21) this.transaction(() => {
-      this.db.exec(`CREATE TABLE IF NOT EXISTS canvas_items (id TEXT PRIMARY KEY, kind TEXT NOT NULL, body TEXT NOT NULL, bot_id TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);`);
-      this.installSyncLog('canvas_items', SYNCED.canvas_items);
-      this.db.exec('PRAGMA user_version=21;');
-    });
     // The person's profile leaves the settings and becomes the note "Você" (chefe/voce.md) at the center of the memory map.
     if (version < 22) this.transaction(() => {
       const profile = this.get("SELECT value FROM metadata WHERE key='person.profile'")?.value;
@@ -303,6 +298,14 @@ export class Database {
     if (version < 25) this.transaction(() => {
       this.installSyncLog('metadata', SYNCED.metadata);
       this.db.exec('PRAGMA user_version=25;');
+    });
+    if (version < 26) this.transaction(() => {
+      if (this.get("SELECT 1 FROM sqlite_master WHERE type='table' AND name='canvas_items'")) {
+        archiveCanvas(this, this.all('SELECT * FROM canvas_items ORDER BY created_at,id'));
+        this.db.exec('DROP TABLE canvas_items;');
+      }
+      this.withoutLogging(() => this.run("DELETE FROM grants WHERE tool GLOB 'canvas.*'"));
+      this.db.exec("DELETE FROM changes WHERE tbl='canvas_items' OR (tbl='grants' AND instr(key, ':canvas.') > 0); PRAGMA user_version=26;");
     });
     // Existing databases already at schema 25 need the expanded metadata filter too.
     if (![GOALS_FILTER.replace('key', 'new.key'), "new.key GLOB 'person.memory.*'", "new.key GLOB 'routine.history.*'", "new.key GLOB 'tour.seen.*'", "new.key GLOB 'feed.*'"].every(filter =>
@@ -367,7 +370,7 @@ export class Database {
     });
     const state = this.syncState(); const more = rows.length > size;
     // Past the last page everything up to the counter has been seen (what was left out belongs to the asker), so the cursor can jump there.
-    return { ...state, schema: SCHEMA, reset, changes: page, next: more ? page.at(-1).seq : Math.max(start, state.counter), more };
+    return { ...state, schema: SYNC_SCHEMA, reset, changes: page, next: more ? page.at(-1).seq : Math.max(start, state.counter), more };
   }
   /**
    * Applies changes that came from the other device. Each record keeps whichever version is newer (time, then Lamport
@@ -470,7 +473,6 @@ export class Database {
           if (change.table === 'metadata' && /^feed\.(?:instructions|post\.)/.test(change.key)) this.notify('feed.changed', {});
           if (change.table === 'metadata' && /^tour\.seen\./.test(change.key)) this.notify('tour.changed', {});
           if (change.table === 'notes') this.notify('notes.changed', { path: change.key });
-          if (change.table === 'canvas_items') result.canvas = true;
           result.applied++;
           if (change.table === 'metadata' && change.key === 'person.chief') {
             for (const id of [existing?.value, change.deleted ? null : change.data.value]) {
@@ -486,7 +488,6 @@ export class Database {
     // Open screens reload what changed.
     for (const botId of result.chats) this.notify('chat.reset', { botId });
     for (const roomId of result.rooms) this.notify('chat.reset', { roomId });
-    if (result.canvas) this.notify('canvas.changed', {});
     for (const botId of result.bots) if (!result.chats.includes(botId)) this.notify('bot.updated', { botId });
     if (result.applied) this.notify('connection.changed', {});
     return result;
@@ -1016,7 +1017,7 @@ export class Database {
         if (key === 'grants') {
           // account.apps keeps the list of account apps the bot loads; every other grant is true or false.
           const apps = row.tool === 'account.apps' && (() => { try { const list = JSON.parse(row.body); return Array.isArray(list) && list.length <= 30 && list.every(name => typeof name === 'string' && name.length <= 60); } catch { return false; } })();
-          if (!(apps || ((TOOL_DEFINITIONS.some(tool => tool.name === row.tool) || /^(mcp:[0-9a-f]{8}|account\.connectors|browser)(\/write)?$|^computer\/(shell|write|read)$/.test(row.tool)) && ['true','false'].includes(row.body))) || row.id !== row.bot_id + ':' + row.tool) throw new Error('Permissão inválida no backup.');
+          if (!(apps || ((retiredCanvasGrant(row.tool) || TOOL_DEFINITIONS.some(tool => tool.name === row.tool) || /^(mcp:[0-9a-f]{8}|account\.connectors|browser)(\/write)?$|^computer\/(shell|write|read)$/.test(row.tool)) && ['true','false'].includes(row.body))) || row.id !== row.bot_id + ':' + row.tool) throw new Error('Permissão inválida no backup.');
         } else {
           // Items also keep their dedupe key and when their deadline notice went out.
           const { key: itemKey, remindedAt, ...args } = JSON.parse(row.body);
@@ -1096,7 +1097,7 @@ export class Database {
       }
       for (const row of snapshot.toolsState?.memory || []) this.run('INSERT INTO memory VALUES(?,?,?,?)', row.id, row.bot_id, row.body, row.updated_at);
       for (const row of snapshot.toolsState?.pendingItems || []) this.run('INSERT INTO pending_items VALUES(?,?,?,?,?)', row.id, row.bot_id, row.body, row.state, row.created_at);
-      for (const row of snapshot.toolsState?.grants || []) this.run('INSERT INTO grants VALUES(?,?,?,?)', row.id, row.bot_id, row.tool, row.body);
+      for (const row of snapshot.toolsState?.grants || []) if (!retiredCanvasGrant(row.tool)) this.run('INSERT INTO grants VALUES(?,?,?,?)', row.id, row.bot_id, row.tool, row.body);
       const chief = snapshot.bots.find(bot => bot.isChief && !bot.deletedAt);
       if (chief || snapshot.bots.some(bot => bot.isChief !== undefined) || !this.bots().some(bot => bot.isChief)) this.setChief(chief?.id || null);
       this.record('restore', 'Backup restaurado.');

@@ -419,7 +419,7 @@ test('primeiro acesso no Chromium: PC centralizado, cria Chefe, cai na conversa,
   await noAiPage.getByRole('button', { name: 'Pular' }).click();
   await noAiPage.getByText('Só o necessário', { exact: true }).first().waitFor();
   await noAiPage.getByRole('button', { name: 'Pular' }).click();
-  await noAiPage.getByText('Diga o que precisa: Pipo cuida ou chama quem sabe.', { exact: true }).first().waitFor({ timeout: 20000 });
+  await noAiPage.getByText(/^(Bom dia|Boa tarde|Boa noite)/).first().waitFor({ timeout: 20000 });
   assert.equal(supNoAi.state().bots.find(b => b.isChief)?.name, 'Pipo');
 
   // 3. PC paired with a device that already completed first access does NOT show onboarding

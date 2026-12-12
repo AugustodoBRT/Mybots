@@ -13,18 +13,6 @@ import { formatSize } from '../RichMessage';
 
 const s = themed(() => ({
   screen: { flex: 1, backgroundColor: C.bg },
-  preview: { height: 190, borderRadius: 16, backgroundColor: '#1D2F47', overflow: 'hidden', position: 'relative' },
-  previewBig: { height: 240, borderRadius: 16, backgroundColor: '#1D2F47', overflow: 'hidden', position: 'relative' },
-  winInner: { position: 'absolute', left: 26, right: 26, top: 18, bottom: 18, backgroundColor: '#E9EBEE', borderRadius: 8, overflow: 'hidden' },
-  winBar: { height: 16, backgroundColor: '#CFD3D9' },
-  winTiles: { flexDirection: 'row', gap: 10, padding: 14 },
-  winTile: { flex: 1, height: 48, borderRadius: 5, backgroundColor: '#AAB4C3' },
-  badge: { position: 'absolute', right: 8, top: 8, backgroundColor: '#C4262E', borderRadius: 8, paddingHorizontal: 8, paddingVertical: 2 },
-  badgeMuted: { backgroundColor: '#0C0D0EAA' },
-  badgeText: { color: '#FFFFFF', fontFamily: F.b, fontSize: 11 },
-  touchpad: { flex: 1, minHeight: 160, borderRadius: 22, borderWidth: 1.5, borderStyle: 'dashed', borderColor: C.line, alignItems: 'center', justifyContent: 'center', padding: 20, marginTop: 12 },
-  touchpadText: { color: C.muted, fontFamily: F.m, fontSize: 14, lineHeight: 21, textAlign: 'center' },
-  toolRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 14 },
   footer: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 16, gap: 10, ...(desktop ? { width: '100%', maxWidth: 720, alignSelf: 'center' } : {}) },
   searchPill: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: C.surface, borderRadius: 24, paddingHorizontal: 14, minHeight: 46, marginBottom: 10 },
   searchInput: { flex: 1, minWidth: 0, color: C.text, fontFamily: F.m, fontSize: 14.5, paddingVertical: 8 },
@@ -79,82 +67,6 @@ const dayText = iso => {
   if (d.toDateString() === yest.toDateString()) return 'ontem';
   return d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
 };
-
-/** Decorative preview of the computer screen (31 / 32), showing live badge when online. */
-export function ScreenArtwork({ online, badge = 'Agora', tall = false }) {
-  return <View style={tall ? s.previewBig : s.preview}>
-    <View style={[s.winInner, !online && { opacity: 0.45 }]}>
-      <View style={s.winBar} />
-      <View style={s.winTiles}>
-        <View style={s.winTile} />
-        <View style={[s.winTile, online && { backgroundColor: '#4A8DF6' }]} />
-        <View style={s.winTile} />
-        <View style={s.winTile} />
-      </View>
-      {tall ? <View style={[s.winTiles, { paddingTop: 0 }]}>
-        <View style={s.winTile} />
-        <View style={s.winTile} />
-        <View style={s.winTile} />
-        <View style={s.winTile} />
-      </View> : null}
-    </View>
-    <View style={[s.badge, !online && s.badgeMuted]}><Text style={s.badgeText}>{online ? badge : 'Desligado'}</Text></View>
-  </View>;
-}
-
-/** Maquete 32: Controle remoto do computador. */
-export function ControlView({ computerName, online, chiefName, hasBrowser, onBack, onOpenBrowser, onAsk }) {
-  const [assuming, setAssuming] = useState(online);
-  const [notice, setNotice] = useState('');
-  const [askOpen, setAskOpen] = useState(false);
-  const [text, setText] = useState('');
-
-  const inform = what => setNotice(!online
-    ? 'O computador está desligado. Ligue e conecte para controlar.'
-    : `${what}: o controle direto da tela inteira do PC ainda não está disponível por aqui. Peça ao ${chiefName} na conversa ou abra o Navegador do bot.`);
-
-  const sendText = () => {
-    const clean = text.trim();
-    if (!clean || !onAsk) return;
-    setText('');
-    setAskOpen(false);
-    onAsk(`No computador: ${clean}`);
-  };
-
-  return <View style={s.screen}>
-    <TopBar title={computerName} sub={!online ? 'computador desligado' : assuming ? 'você está no controle' : 'visualização'} left={<RoundButton icon="back" label="Voltar" onPress={onBack} />} />
-    <Page tabs={false} style={{ flexGrow: 1 }}>
-      <ScreenArtwork online={online} badge={assuming ? 'Ao vivo' : 'Pronto'} tall />
-      <Pressable accessibilityRole="button" accessibilityLabel="Área do mouse no computador" onPress={() => inform('Toque')} style={s.touchpad}>
-        <Text style={s.touchpadText}>{'Arraste para mover o mouse\nToque para clicar · dois dedos para rolar'}</Text>
-      </Pressable>
-      {notice ? <Card style={{ marginTop: 12, paddingVertical: 12, gap: 10 }}>
-        <Note style={{ textAlign: 'left', paddingHorizontal: 0, paddingVertical: 0 }}>{notice}</Note>
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-          {hasBrowser ? <Chip title="Abrir Navegador" icon="globe" onPress={onOpenBrowser} /> : null}
-          {onAsk ? <Chip title={`Pedir ao ${chiefName}`} icon="chat" onPress={() => onAsk('Controle a tela do computador para mim: ')} /> : null}
-        </View>
-      </Card> : null}
-      {askOpen ? <Card style={{ marginTop: 12, paddingVertical: 12, gap: 10 }}>
-        <TextInput accessibilityLabel="O que pedir no computador" value={text} onChangeText={setText} placeholder="Ex.: abra o relatório de física" placeholderTextColor={C.faint} style={s.inputBox} />
-        <View style={{ flexDirection: 'row', gap: 8 }}>
-          <Pill title="Cancelar" ghost onPress={() => setAskOpen(false)} style={{ flex: 1 }} />
-          <Pill title="Pedir na conversa" disabled={!text.trim() || !onAsk} onPress={sendText} style={{ flex: 1.3 }} />
-        </View>
-      </Card> : null}
-      <View style={s.toolRow}>
-        <RoundButton icon="edit" label="Teclado" onPress={() => { setAskOpen(v => !v); setNotice(''); }} />
-        <RoundButton icon="copy" label="Copiar" onPress={() => inform('Copiar')} />
-        <RoundButton icon="search" label="Zoom" onPress={() => inform('Zoom')} />
-        <RoundButton icon="apps" label="Janelas" onPress={() => inform('Janelas')} />
-        <RoundButton icon="close" label="Sair" onPress={onBack} />
-      </View>
-    </Page>
-    <View style={s.footer}>
-      <Pill title={assuming ? `Devolver para o ${chiefName}` : 'Assumir controle'} onPress={() => { if (!online) { inform('Controle'); return; } setAssuming(v => !v); }} />
-    </View>
-  </View>;
-}
 
 /** Maquete 30: Documento aberto com FilePreview e compositor "Peça uma mudança". */
 export function DocumentOpenView({ file, call, onBack, onAsk, onFileAction, fileBusy, fileNote, allowShare }) {

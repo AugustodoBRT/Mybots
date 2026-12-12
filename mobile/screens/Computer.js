@@ -5,7 +5,7 @@ import { selectHome } from '../state/store';
 import { Avatar, offline, seenText } from '../components/shared';
 import { PcUpdate } from '../components/PcUpdate';
 import { TopBar, RoundButton, Heading, Group, Chip, Pill, Page, Note } from '../components/kit';
-import { ScreenArtwork, ControlView, DocumentOpenView, FilesView, BrowserView, JobsView, PasswordsView, PairView } from '../components/ComputerViews';
+import { DocumentOpenView, FilesView, BrowserView, JobsView, PasswordsView, PairView } from '../components/ComputerViews';
 import { C, F, Icon, themed } from '../theme';
 import { desktop } from '../desktop';
 
@@ -32,8 +32,8 @@ const ASKS = [
 ];
 
 /**
- * Computador (maquetes 30–36 e 57): visão geral do PC pareado (ou da própria janela do PC), prévia, controle,
- * documentos/arquivos, navegador dos bots, trabalhos em segundo plano, senhas e pareamento.
+ * Computador: visão geral do PC pareado (ou da própria janela do PC), navegador ao vivo dos bots,
+ * documentos/arquivos, trabalhos em segundo plano, senhas e pareamento.
  */
 export function ComputerScreen({ onMenu, onNotifications, bellCount = 0, call, reload, remote, pcLink, pcVia, setupBusy, setupError, pairPc, forgetPc, useComputerOnly, onAsk, onOpenBot, onFileAction, fileBusy, fileNote, allowShare = false }) {
   const data = useStore(selectHome);
@@ -100,10 +100,6 @@ export function ComputerScreen({ onMenu, onNotifications, bellCount = 0, call, r
     return <DocumentOpenView file={openFile} call={call} onBack={() => { setOpenFile(null); setView('files'); }} onAsk={onAsk}
       onFileAction={onFileAction} fileBusy={fileBusy} fileNote={fileNote} allowShare={allowShare} />;
   }
-  if (view === 'control') {
-    return <ControlView computerName={computerName} online={online} chiefName={chiefName} hasBrowser={browserTabs > 0}
-      onBack={() => setView(null)} onOpenBrowser={() => setView('browser')} onAsk={onAsk} />;
-  }
   if (view === 'files') {
     return <FilesView computerName={computerName} chiefName={chiefName} call={call} onBack={() => setView(null)}
       onOpenFile={openDocument} onAsk={onAsk} />;
@@ -143,16 +139,9 @@ export function ComputerScreen({ onMenu, onNotifications, bellCount = 0, call, r
         <Text style={s.pcState}>{stateLabel}</Text>
       </View>
 
-      <Pressable accessibilityRole="button" accessibilityLabel={paired ? 'Abrir controle do computador' : 'Conectar computador'} onPress={() => setView(paired ? 'control' : 'pair')}>
-        <ScreenArtwork online={paired && online} badge={paired && online ? 'Agora' : paired ? 'Desligado' : 'Sem PC'} />
-      </Pressable>
-
       <View style={s.actions}>
-        {!paired ? <Pill title="Conectar computador" onPress={() => setView('pair')} style={{ flex: 1 }} />
-          : <>
-            <Pill title="Assumir controle" onPress={() => setView('control')} style={{ flex: 1 }} />
-            <Pill title="Ver ao vivo" ghost onPress={() => setView(browserTabs ? 'browser' : 'control')} style={{ flex: 1 }} />
-          </>}
+        {!paired ? <Pill icon="laptop" title="Conectar computador" onPress={() => setView('pair')} style={{ flex: 1 }} />
+          : <Pill icon="globe" title="Ver navegador ao vivo" onPress={() => setView('browser')} style={{ flex: 1 }} />}
       </View>
 
       <View style={s.grid}>

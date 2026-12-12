@@ -101,6 +101,7 @@ test('Hoje: Metas, Feed e Ideias somem quando vazios e mostram no máximo 3 iten
     '../state/useStore': { useStore: selector => selector({ data: storeData }) },
     '../state/store': { selectHome: x => x.data },
     '../state/ideas': { canDraftWithChief, canOfferWeekly, ideaCatalog, offersFor },
+    '../state/dismissals': { WEEK_MS: 604800000, endOfLocalDay: () => Date.now() + 86400000, isDismissed: (m, k) => Boolean(m?.[k]), readDismissals: () => ({}), saveDismissal: () => ({}) },
     '../components/Message': { DecisionCard: () => null },
     '../components/shared': {
       Avatar: () => null, ApprovalCard: () => null, Notice: () => null, UpdateCard: () => null,

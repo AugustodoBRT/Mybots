@@ -187,7 +187,8 @@ test('phone Home: the Chefe pinned at the top of the list, no Equipe title, no M
   const { exports, presses, render } = await loadMobile('screens/Home.js', { ...THEMED,
     '../state/useStore': { useStore: () => data }, '../state/store': { selectHome: x => x }, '../components/shared': shared,
     '../components/Message': { DecisionCard: stub('decision') }, '../components/Drawer': { Drawer: stub('drawer') }, '../components/CommandBar': { CommandBar: stub('command') },
-    '../components/Lists': { RoutinesSheet: stub('r'), NegotiationsSheet: stub('n') }, '../desktop': { desktop: null }
+    '../components/Lists': { RoutinesSheet: stub('r'), NegotiationsSheet: stub('n') }, '../desktop': { desktop: null },
+    '../state/dismissals': { WEEK_MS: 604800000, endOfLocalDay: () => Date.now() + 86400000, isDismissed: (m, k) => Boolean(m?.[k]), readDismissals: () => ({}), saveDismissal: () => ({}) }
   });
   const opened = [];
   const props = { team: true, mode: 'phone', onOpen: id => opened.push(id), onProfile() {}, onMemory() {}, onHome() {}, onSearch() {} };

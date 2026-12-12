@@ -4,6 +4,7 @@ import { desktop } from '../desktop';
 import { useStore } from '../state/useStore';
 import { selectHome } from '../state/store';
 import { canDraftWithChief, canOfferWeekly, ideaCatalog, offersFor } from '../state/ideas';
+import { WEEK_MS, endOfLocalDay, isDismissed, readDismissals, saveDismissal } from '../state/dismissals';
 import { Avatar, ApprovalCard, Notice, UpdateCard, ItemsByDeadline, greeting, offline } from '../components/shared';
 import { DecisionCard } from '../components/Message';
 import { TopBar, RoundButton, Heading, Card, Group, Pill, Note, Page } from '../components/kit';
@@ -78,7 +79,8 @@ function SectionHead({ title, onAll, label }) {
  */
 export function TodayScreen({ onInitiative, onUnwatch, onMenu, onNotifications, bellCount = 0, unreadNotices = 0, onRespond, approvalBusy, onCancelTask, onComplete, onRoutines, onGoals, onFeed, onIdeas, onDraft, onWeekly, onOpenChat, call, feedVersion = 0, initialFeed = null, error, onRetry, onLogs, onConnection, update, onUpdate, onUpdateDismiss }) {
   const data = useStore(selectHome);
-  const [weekly, setWeekly] = useState(''); const [hidden, setHidden] = useState({});
+  const [weekly, setWeekly] = useState(''); const [hidden, setHidden] = useState(() => readDismissals());
+  const dismiss = (key, until) => setHidden(() => saveDismissal(key, until));
   const [feed, setFeed] = useState(initialFeed);
   useEffect(() => {
     if (initialFeed) { setFeed(initialFeed); return undefined; }
@@ -102,7 +104,7 @@ export function TodayScreen({ onInitiative, onUnwatch, onMenu, onNotifications, 
   const name = data.person?.name;
   const line = waiting ? `${waiting} ${waiting > 1 ? 'coisas esperam' : 'coisa espera'} você.` : tasks.length ? `${tasks.length} ${tasks.length > 1 ? 'trabalhos' : 'trabalho'} em andamento.` : items.length ? `${items.length} ${items.length > 1 ? 'pendências' : 'pendência'} na lista.` : 'Tudo em dia por aqui.';
   const activateWeekly = async () => { setWeekly('busy'); try { await onWeekly(); setWeekly('done'); } catch (e) { setWeekly(e?.message || 'Não consegui ativar.'); } };
-  const showWeekly = onWeekly && chief && !hidden.weekly && canOfferWeekly(data);
+  const showWeekly = onWeekly && chief && !isDismissed(hidden, 'weekly') && canOfferWeekly(data);
   const bellTotal = bellCount || unreadNotices;
   const hasAnything = waiting || tasks.length || items.length || routines.length || activeGoals.length || feedPosts.length || ideaItems.length;
   return <View style={{ flex: 1, backgroundColor: C.bg }}>
@@ -114,7 +116,7 @@ export function TodayScreen({ onInitiative, onUnwatch, onMenu, onNotifications, 
         <View style={{ flex: 1 }}><Text style={s.helloText}>{greeting()}{name ? `, ${name}` : ''}!</Text><Text style={s.helloSub}>{line}</Text></View>
       </Pressable>
       {error ? <Notice text={error} onRetry={onRetry} onLogs={onLogs} /> : null}
-      {!data.connection?.loggedIn && !error && !hidden.login ? <Notice text={data.connection?.message || 'Verificando as IAs…'} onRetry={onConnection} onDismiss={() => setHidden(old => ({ ...old, login: true }))} /> : null}
+      {!data.connection?.loggedIn && !error && !isDismissed(hidden, 'login') ? <Notice text={data.connection?.message || 'Verificando as IAs…'} onRetry={onConnection} onDismiss={() => dismiss('login', endOfLocalDay())} /> : null}
       {update?.info?.available && !update.dismissed ? <UpdateCard update={update} onInstall={onUpdate} onDismiss={onUpdateDismiss} /> : null}
 
       {waiting ? <Heading>Esperando você</Heading> : null}
@@ -172,7 +174,7 @@ export function TodayScreen({ onInitiative, onUnwatch, onMenu, onNotifications, 
           <Text style={[s.helloSub, { fontSize: 13.5, marginTop: 6 }]}>{weekly && !['busy', 'done'].includes(weekly) ? weekly : `${chief.name} conta o que cada bot fez, o que está pendente e o que precisa de você.`}</Text>
           {weekly === 'done' ? null : <View style={{ flexDirection: 'row', gap: 10, marginTop: 12 }}>
             <Pill title={weekly === 'busy' ? 'Ativando…' : 'Ativar'} disabled={weekly === 'busy'} onPress={activateWeekly} style={{ flex: 1 }} />
-            <Pill ghost title="Agora não" onPress={() => setHidden(old => ({ ...old, weekly: true }))} style={{ flex: 1 }} /></View>}
+            <Pill ghost title="Agora não" onPress={() => dismiss('weekly', Date.now() + WEEK_MS)} style={{ flex: 1 }} /></View>}
         </Card></> : null}
 
       {chief && data.initiative ? <Initiative chief={chief} value={data.initiative} onSet={onInitiative} onUnwatch={onUnwatch} canAskChief={canDraftWithChief(data)} /> : null}

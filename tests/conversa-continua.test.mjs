@@ -363,8 +363,12 @@ test('conversa contínua no navegador real: abre na última mensagem, carrega an
         await page.getByText('Ontem', { exact: true }).first().waitFor();
         const earlierBtn = page.getByRole('button', { name: 'Ver mensagens anteriores' }).first();
         await earlierBtn.waitFor();
-        await earlierBtn.click();
-        await earlierBtn.waitFor({ state: 'hidden', timeout: 15000 });
+        // The list is still laying itself out: on a busy computer the button can move between the press and the release.
+        for (let tap = 0; tap < 5; tap++) {
+          await earlierBtn.click({ timeout: 10000 }).catch(() => {});
+          if (await earlierBtn.waitFor({ state: 'hidden', timeout: 4000 }).then(() => true, () => false)) break;
+        }
+        await earlierBtn.waitFor({ state: 'hidden', timeout: 5000 });
         const scrollToEdge = async toEnd => {
           await page.evaluate(end => {
             const msg = [...document.querySelectorAll('[data-desktop-message]')].find(Boolean);

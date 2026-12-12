@@ -395,7 +395,9 @@ test('Chromium: bichinho grande anima, cruza pose sem corte, aceno roda e para, 
 
   const task = app.db.enqueue(chief.id, crypto.randomUUID(), 'Enviar', selection);
   const approvalId = crypto.randomUUID();
-  app.db.run("INSERT INTO approvals VALUES(?,?,?,'pending',?)", approvalId, task.id, 'h1', JSON.stringify({ botId: chief.id, title: 'Enviar e-mail', summary: 'Confirmar envio', expiresAt: new Date(Date.now() + 60000).toISOString() }));
+  app.db.run("INSERT INTO approvals VALUES(?,?,?,'pending',?)", approvalId, task.id, 'h1', JSON.stringify({ botId: chief.id, title: 'Enviar e-mail', summary: 'Confirmar envio', expiresAt: new Date(Date.now() + 300000).toISOString() }));
+  // Written straight to the database: this makes the window read the state again, with the approval in it.
+  await app.rpc('initiative.set', { quietOn: false });
 
   await page.getByText('Esperando você', { exact: true }).first().waitFor({ timeout: 45000 });
   const wavingMascot = page.locator('[data-mascot-pose="acenando"][data-mascot-animated="true"]').first();

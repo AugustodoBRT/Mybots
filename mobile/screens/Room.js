@@ -11,7 +11,7 @@ import { pickFile } from '../native';
 import { reportOpen } from '../components/Report';
 import { FlatList, View, Text, ScrollView, Pressable } from 'react-native';
 import { styles, BOTTOM } from '../styles';
-import { C, Icon } from '../theme';
+import { C, F, Icon } from '../theme';
 import { Message } from '../components/Message';
 import { FileChip } from '../RichMessage';
 import { Actionable, MessageActionSheet, quoteOf } from '../components/MessageActions';
@@ -121,7 +121,7 @@ function RoomView({ memoryVersion, savedDraft, savedFiles, drafts, draftKeys, on
         ? <Pressable accessibilityRole="button" accessibilityLabel={`Voltar à principal${owner ? ` (${owner.name})` : ''}`} onPress={onBack}
             style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 44, paddingHorizontal: 10, borderRadius: 22, backgroundColor: C.surface }, pressed && styles.pressed]}>
             <Icon name="back" size={18} color={C.text} />
-            <Text style={{ color: C.text, fontSize: 13, fontWeight: '600' }}>Principal</Text>
+            <Text style={{ color: C.text, fontFamily: F.s, fontSize: 13 }}>Principal</Text>
           </Pressable>
         : <IconButton icon="back" label="Voltar" onPress={onBack} size={40} />) : null}
       {isSide && owner ? <Avatar bot={owner} size={desktop ? 32 : 40} animated={false} /> : <RoomFaces bots={members} size={desktop ? 30 : 40} />}

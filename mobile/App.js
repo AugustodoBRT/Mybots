@@ -59,7 +59,7 @@ import { Guide, useFirstUse } from './components/Guide';
 import { Onboarding } from './components/Onboarding';
 import { FileBadge, formatSize } from './RichMessage';
 import { SideChatCreateModal, SideChatMenuModal, SideChatRenameModal } from './components/SideChats';
-import { regularRooms, sideChatsOf, sideDeleteCopy, createSideChat, renameSideChat, deleteSideChat, mergeSimulatedSideChats, isSimulatedSideChat, sendSimulatedSideMessage, resetSimulatedSideChats } from './state/side-chats';
+import { regularRooms, sideChatsOf, sideDeleteCopy, createSideChat, renameSideChat, deleteSideChat } from './state/side-chats';
 
 const UPLOAD_PART = 3 * 1024 * 1024;
 const blobBase64 = blob => new Promise((resolve, reject) => {
@@ -217,7 +217,6 @@ function AppMain() {
     setDraft(''); setConversationDrafts({}); setIncoming(null); setShare(null);
     setFileSheet(null); setProfileId(null); setRoomSheet(null); setCreateVisible(false);
     setSideCreateBot(null); setSideMenuRoom(null); setSideRenameRoom(null); setDrawerSideAll({});
-    resetSimulatedSideChats();
     setMenuOpen(false); setSearchVisible(false); setRoutinesOpen(false); setRoutineId(null); routineEditId.current = null;
     setMaintenanceVisible(false); setDeskReturn(null); setDeskPage(null); navigate({ kind: 'home' });
     setNotesVersion(version => version + 1);
@@ -292,8 +291,7 @@ function AppMain() {
     if (request !== stateRequest.current) return appStore.getSnapshot().data || next;
     // The conversation on screen is being read: its new messages are not unseen.
     const seen = item => item.id === openChat.current ? { ...item, unread: 0 } : item;
-    const merged = mergeSimulatedSideChats({ ...next, bots: next.bots.map(seen), rooms: (next.rooms || []).map(seen) });
-    const applied = appStore.snapshot(merged); setLoadError('');
+    const applied = appStore.snapshot({ ...next, bots: next.bots.map(seen), rooms: (next.rooms || []).map(seen) }); setLoadError('');
     // An event passed this answer on the way, so it was left out: read again, or what changed (an approval) would wait for the next event.
     if (!applied) { clearTimeout(eventRefresh.current); eventRefresh.current = setTimeout(() => { if (phoneMode.current === 'phone') loadSupervisorState().catch(error => setLoadError(error.message)); }, 300); }
     return applied ? next : appStore.getSnapshot().data || next;
@@ -795,7 +793,6 @@ function AppMain() {
   useEffect(() => {
     openChat.current = openKey;
     if (!openKey) return undefined;
-    if (openRoom && isSimulatedSideChat(room)) return undefined;
     const target = openRoom ? { roomId: openKey } : { botId: openKey };
     loadChat(target).catch(error => setLoadError(nativeMessage(error)));
     return () => { supervisor.current?.call('chat.read', target).catch(() => {}); };
@@ -819,11 +816,11 @@ function AppMain() {
     if (ownerId && ownerId !== chiefId) openDesktopBot(ownerId);
     else goHome();
   };
-  const sideDelete = target => {
+  const sideDelete = async target => {
     const owner = data?.bots?.find(item => target?.botIds?.includes(item.id));
-    setConfirm({
-      title: `Apagar “${target.name}”?`,
-      message: sideDeleteCopy(target.name, owner?.name),
+    const copy = await sideDeleteCopy(callNotes, target.id, owner?.name).catch(error => { setLoadError(nativeMessage(error)); return null; });
+    if (copy) setConfirm({
+      ...copy,
       buttons: [
         { text: 'Cancelar', style: 'cancel' },
         { text: 'Apagar conversa', style: 'destructive', onPress: async () => {
@@ -933,7 +930,7 @@ function AppMain() {
   const roomFiles = room && desktop ? draftField(`room:${room.id}`, 'files', []) : null;
   const botFiles = bot && desktop ? draftField(`bot:${bot.id}`, 'files', []) : null;
   const roomView = data && room ? <RoomScreen savedDraft={roomText} savedFiles={roomFiles} onPin={pinMessage} onReact={reactMessage} onDeleteMessage={deleteMessage} focusMessage={focusMessage} room={{ ...room, messages: chatsRef.current[room.id]?.messages || [] }} data={data} phone={mode === 'phone' && nativeAvailable} call={(method, params) => supervisor.current.call(method, params)} more={Boolean(chatsRef.current[room.id]?.more)} onEarlier={() => loadChat({ roomId: room.id }, true).catch(error => setLoadError(nativeMessage(error)))} onBack={room.side ? () => openMainChatOf(room) : desktop ? null : openTeam} onEdit={() => room.side ? setSideMenuRoom(room) : setRoomSheet({ room })} onRespond={respondApproval} approvalBusy={approvalBusy} onFile={openConversationFile} fileBusy={fileBusy}
-          onDeliveryStep={deliveryStep} hasChief={Boolean(chiefId)} memoryVersion={notesVersion} onSend={async (text, files = []) => { if (isSimulatedSideChat(room)) { const owner = data.bots?.find(item => room.botIds?.includes(item.id)); sendSimulatedSideMessage(room.id, text, owner); return; } if (CLEAR.test(text.trim()) && !files.length) { await supervisor.current.call('room.newSession', { roomId: room.id }); await loadSupervisorState(); return; } const attachments = await uploadWebFiles((...args) => supervisor.current.call(...args), room.botIds[0], files); await supervisor.current.call('room.send', { roomId: room.id, requestId: createId(), text: text.trim(), ...(attachments.length ? { attachments } : {}) }); await loadSupervisorState(); }}
+          onDeliveryStep={deliveryStep} hasChief={Boolean(chiefId)} memoryVersion={notesVersion} onSend={async (text, files = []) => { if (CLEAR.test(text.trim()) && !files.length) { await supervisor.current.call('room.newSession', { roomId: room.id }); await loadSupervisorState(); return; } const attachments = await uploadWebFiles((...args) => supervisor.current.call(...args), room.botIds[0], files); await supervisor.current.call('room.send', { roomId: room.id, requestId: createId(), text: text.trim(), ...(attachments.length ? { attachments } : {}) }); await loadSupervisorState(); }}
           onCancel={botId => { const task = data.tasks?.find(item => room.activeTasks?.includes(item.id) && item.bot_id === botId); if (task) cancelTask(task.id); }} /> : null;
   const chiefCanDraft = canDraftWithChief(data);
   const bellCount = countBell(data || {});

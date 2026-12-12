@@ -17,17 +17,13 @@ import { SupervisorClient } from '../mobile/supervisor-client.js';
 import { WebSocket } from '../supervisor/node_modules/ws/wrapper.mjs';
 import { PHONE_PALETTES } from '../mobile/palettes.js';
 import { APP_VERSION } from '../mobile/changelog.js';
-import { appStore } from '../mobile/state/store.js';
 import {
   regularRooms,
   sideChatsOf,
-  defaultSideTitle,
   sideDeleteCopy,
   createSideChat,
   renameSideChat,
-  deleteSideChat,
-  sendSimulatedSideMessage,
-  resetSimulatedSideChats
+  deleteSideChat
 } from '../mobile/state/side-chats.js';
 
 const require = createRequire(new URL('../mobile/package.json', import.meta.url));
@@ -90,62 +86,42 @@ test('novos arquivos e telas alteradas seguem português, sem referências solta
   assert.doesNotMatch(computerViewsSrc, /ScreenArtwork|ControlView|Arraste para mover o mouse/);
 });
 
-test('side-chats helper separa laterais de salas, cria/renomeia/apaga em modo simulado e usa RPCs reais quando disponíveis', async () => {
-  resetSimulatedSideChats();
-  appStore.setData({
-    bots: [{ id: 'b1', name: 'Pipo', isChief: true }, { id: 'b2', name: 'Clara' }],
-    rooms: [
-      { id: 'r1', name: 'Equipe', botIds: ['b1', 'b2'], updatedAt: '2026-12-12T01:00:00Z' },
-      { id: 's1', name: 'Viagem', botIds: ['b1'], side: true, updatedAt: '2026-12-12T02:00:00Z' },
-      { id: 's2', name: 'Provas', botIds: ['b2'], side: true, updatedAt: '2026-12-12T03:00:00Z' }
-    ]
-  });
+test('laterais ficam fora das salas, e um erro do supervisor aparece em vez de fingir que deu certo', async () => {
+  const rooms = [
+    { id: 'r1', name: 'Equipe', botIds: ['b1', 'b2'], updatedAt: '2026-12-12T01:00:00Z' },
+    { id: 's1', name: 'Viagem', botIds: ['b1'], side: true, updatedAt: '2026-12-12T02:00:00Z' },
+    { id: 's2', name: 'Provas', botIds: ['b2'], side: true, updatedAt: '2026-12-12T03:00:00Z' }
+  ];
+  assert.deepEqual(regularRooms(rooms).map(r => r.id), ['r1']);
+  assert.deepEqual(sideChatsOf(rooms, 'b1').map(r => r.id), ['s1']);
 
-  const data = appStore.getSnapshot().data;
-  assert.deepEqual(regularRooms(data.rooms).map(r => r.id), ['r1']);
-  assert.deepEqual(sideChatsOf(data.rooms, 'b1').map(r => r.id), ['s1']);
-  assert.deepEqual(sideChatsOf(data.rooms, 'b2').map(r => r.id), ['s2']);
-  assert.equal(defaultSideTitle('   Planejar   férias de   julho no sul  '), 'Planejar férias de julho no sul');
-  assert.equal(defaultSideTitle(''), 'Nova conversa');
-  assert.match(sideDeleteCopy('Viagem', 'Pipo'), /todas as mensagens.*sessão da IA.*principal com Pipo continua/s);
-
-  // Fallback simulado quando o supervisor ainda não tem side.*
-  const unsupported = async () => { throw new Error('Método desconhecido'); };
-  const created = await createSideChat(unsupported, async () => {}, { botId: 'b1', title: '' });
-  assert.equal(created.side, true);
-  assert.equal(created.name, 'Nova conversa');
-  assert.equal(created.simulated, true);
-
-  sendSimulatedSideMessage(created.id, 'Quero organizar a mala para Curitiba', { id: 'b1', name: 'Pipo' });
-  const afterSend = appStore.getSnapshot().data.rooms.find(r => r.id === created.id);
-  assert.equal(afterSend.name, 'Quero organizar a mala para Curitiba');
-  assert.equal(afterSend.messageCount, 2);
-
-  await renameSideChat(unsupported, async () => {}, created.id, 'Mala para Curitiba');
-  assert.equal(appStore.getSnapshot().data.rooms.find(r => r.id === created.id).name, 'Mala para Curitiba');
-
-  await deleteSideChat(unsupported, async () => {}, created.id);
-  assert.equal(appStore.getSnapshot().data.rooms.some(r => r.id === created.id), false);
-
-  // Quando os RPCs existem no supervisor (após junção com Codex), eles são chamados direto
-  const rpcLog = [];
-  const realCall = async (method, params) => {
-    rpcLog.push([method, params]);
-    if (method === 'side.create') return { id: 'real-side-1', name: params.title || 'Assunto', botIds: [params.botId], side: true };
-    return { ok: true };
-  };
+  const calls = [];
   let reloaded = 0;
-  const real = await createSideChat(realCall, async () => { reloaded++; }, { botId: 'b1', title: 'Orçamento' });
-  assert.equal(real.id, 'real-side-1');
-  await renameSideChat(realCall, async () => { reloaded++; }, 'real-side-1', 'Orçamento 2027');
-  await deleteSideChat(realCall, async () => { reloaded++; }, 'real-side-1');
-  assert.deepEqual(rpcLog, [
+  const reload = async () => { reloaded++; };
+  const call = async (method, params) => {
+    calls.push([method, params]);
+    if (method === 'side.delete') return params.confirmation ? { deleted: true } : { confirmationRequired: true, title: 'Orçamento', messageCount: 2, activeTasks: 1 };
+    return { id: 's3', name: params.title, side: true };
+  };
+  assert.equal((await createSideChat(call, reload, { botId: 'b1', title: ' Orçamento ' })).id, 's3');
+  await renameSideChat(call, reload, 's3', 'Orçamento 2027');
+  const copy = await sideDeleteCopy(call, 's3', 'Pipo');
+  assert.equal(copy.title, 'Apagar “Orçamento”?');
+  assert.match(copy.message, /2 mensagens e a sessão da IA.*será parado.*principal com Pipo continua/s);
+  assert.equal(reloaded, 2, 'perguntar não apaga nada');
+  await deleteSideChat(call, reload, 's3');
+  assert.deepEqual(calls, [
     ['side.create', { botId: 'b1', title: 'Orçamento' }],
-    ['side.rename', { id: 'real-side-1', title: 'Orçamento 2027' }],
-    ['side.delete', { id: 'real-side-1' }]
+    ['side.rename', { id: 's3', title: 'Orçamento 2027' }],
+    ['side.delete', { id: 's3' }],
+    ['side.delete', { id: 's3', confirmation: true }]
   ]);
-  assert.equal(reloaded, 3);
-  resetSimulatedSideChats();
+
+  const refused = async () => { throw new Error('Operação não permitida.'); };
+  await assert.rejects(createSideChat(refused, reload, { botId: 'b1' }), /não permitida/);
+  await assert.rejects(renameSideChat(refused, reload, 's3', 'X'), /não permitida/);
+  await assert.rejects(deleteSideChat(refused, reload, 's3'), /não permitida/);
+  await assert.rejects(deleteSideChat(async () => ({ confirmationRequired: true }), reload, 's3'), /Não consegui apagar/);
 });
 
 test('RoomScreen renderiza conversa lateral com assunto no topo, Voltar à principal e sem barra de @', () => {
@@ -353,11 +329,13 @@ test('Chromium: conversas laterais no PC e celular (vazio, criar, 3+Ver todas, r
     await pc.getByText('Pipo · assunto separado', { exact: true }).first().waitFor();
   }
 
-  // Tela da conversa lateral: assunto no topo + voltar à principal + enviar mensagem simulada
+  // Tela da conversa lateral: assunto no topo + voltar à principal + enviar mensagem
   await pc.getByLabel('Sua mensagem').fill('Vamos planejar os passeios');
   await pc.getByLabel('Enviar mensagem').click();
   await pc.getByText('Vamos planejar os passeios').first().waitFor();
-  await pc.getByText('Conversa lateral simulada sobre “Viagem de julho”.').first().waitFor();
+  await pc.getByText('Ok!', { exact: true }).first().waitFor();
+  const saved = () => deskSup.rpc('state.get').then(state => state.rooms.filter(room => room.side && !room.deletedAt).map(room => room.name));
+  assert.ok((await saved()).includes('Viagem de julho'), 'guardada no supervisor');
 
   // Máximo 3 à vista + Ver todas (4)
   await pc.getByLabel('Ver todas as conversas de Pipo').waitFor();
@@ -389,10 +367,11 @@ test('Chromium: conversas laterais no PC e celular (vazio, criar, 3+Ver todas, r
   // Apagar conversa lateral (dizendo o que some)
   await pc.getByLabel('Opções da conversa Viagem de agosto').click();
   await pc.getByRole('button', { name: 'Apagar conversa', exact: true }).last().click();
-  await pc.getByText(/todas as mensagens dela e a sessão da IA deste assunto serão apagadas/).first().waitFor();
-  await pc.getByText(/A conversa principal com Pipo continua intacta/).first().waitFor();
+  await pc.getByText(/2 mensagens e a sessão da IA deste assunto somem/).first().waitFor();
+  await pc.getByText(/A conversa principal com Pipo continua como está/).first().waitFor();
   await pc.getByRole('button', { name: 'Apagar conversa', exact: true }).last().click();
-  assert.equal(await pc.getByLabel('Abrir assunto Viagem de agosto').count(), 0);
+  await pc.getByLabel('Abrir assunto Viagem de agosto').waitFor({ state: 'detached' });
+  assert.ok(!(await saved()).includes('Viagem de agosto'), 'apagada no supervisor');
 
   // Computador no PC: sem "Assumir controle", sem "Agora", com "Ver navegador ao vivo"
   await pc.getByLabel('Computador', { exact: true }).first().click();
@@ -446,10 +425,10 @@ test('Chromium: conversas laterais no PC e celular (vazio, criar, 3+Ver todas, r
   // Apagar pelo menu do Drawer
   await cel.getByLabel('Opções da conversa Orçamento mensal').click();
   await cel.getByRole('button', { name: 'Apagar conversa', exact: true }).last().click();
-  await cel.getByText(/todas as mensagens dela e a sessão da IA/).first().waitFor();
+  await cel.getByText(/Ela some deste aparelho e do outro/).first().waitFor();
   await cel.getByRole('button', { name: 'Apagar conversa', exact: true }).last().click();
   await cel.getByLabel('Abrir o menu', { exact: true }).first().click();
-  assert.equal(await cel.getByLabel('Orçamento mensal', { exact: true }).count(), 0);
+  await cel.getByLabel('Orçamento mensal', { exact: true }).waitFor({ state: 'detached' });
   await cel.getByLabel('Fechar o menu', { exact: true }).click();
 
   // Computador no celular: sem "Assumir controle" nem "Agora", com "Ver navegador ao vivo"

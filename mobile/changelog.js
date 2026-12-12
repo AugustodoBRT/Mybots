@@ -2,7 +2,8 @@
 // ainda não viu. A primeira entrada precisa ser a versão do app (versionName): um teste confere a cada entrega.
 // kind: 'novo' (algo que não existia), 'melhoria' (algo que ficou melhor) ou 'correcao' (algo que estava errado).
 export const CHANGELOG = [
-  { version: '0.94.50', date: '2026-12-12', items: [
+  { version: '0.94.51', date: '2026-12-12', items: [
+    ['novo', 'Conversas separadas por assunto: toque no + ao lado de um bot, no menu do celular ou na coluna Conversas do computador, e fale de um tema sem misturar com a conversa principal. Dá para renomear e apagar.'],
     ['correcao', 'A conversa aparece inteira ao abrir o app. Para quem já tinha resetado o MyBots, ela sumia da tela a cada abertura e parecia uma conversa nova; as mensagens continuavam guardadas.'],
     ['correcao', 'Mensagens que chegam do outro aparelho entram no horário em que foram escritas, e não no fim da conversa.'],
     ['correcao', 'O sino volta a mostrar o histórico de avisos no computador e no app da web, e o Feed, as dicas do Chefe e "salvar na Biblioteca" também funcionam ali.'],
@@ -10,7 +11,8 @@ export const CHANGELOG = [
     ['correcao', 'O número do sino conta cada coisa uma vez, sem esquecer avisos nem repetir o que já é um pedido esperando você.'],
     ['melhoria', 'Menos repetição: cada pendência aparece uma vez na conversa do computador, e os avisos do sino abrem com um toque, com Responder à vista e o resto no menu "…".'],
     ['melhoria', 'Meu bot ficou em três grupos (Identidade, O que ele sabe e Como trabalha) e os Ajustes em menos categorias, por ordem de uso.'],
-    ['melhoria', 'O Chefe não repete no dia seguinte um aviso igual ao que já deu, e o computador não mostra o mesmo aviso duas vezes.']
+    ['melhoria', 'O Chefe não repete no dia seguinte um aviso igual ao que já deu, e o computador não mostra o mesmo aviso duas vezes.'],
+    ['melhoria', 'A tela Computador perdeu o botão "Assumir controle", que não controlava nada. "Ver navegador ao vivo" abre o navegador de verdade.']
   ] },
   { version: '0.94.49', date: '2026-12-12', items: [
     ['melhoria', 'Menu mais limpo. No computador a barra tem 8 itens: Conversa, Hoje, Computador, Meu bot, Biblioteca, Rotinas, Notificações e Ajustes. No celular ficam as quatro abas, o sino no topo e um menu curto.'],

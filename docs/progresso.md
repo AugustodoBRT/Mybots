@@ -2644,3 +2644,12 @@ Plano em `docs/planos/paridade-muse-duet.md`. Rodada 1 com os dois agentes no PC
 - Contador do sino em `mobile/state/bell.js`, com `unreadNoticesByPending` vindo do supervisor.
 - Falta (próximas rodadas): conversas laterais por assunto, controle da tela inteira em Computador, e o ensaio em Android real.
 - A conversa sumia ao abrir em quem já tinha resetado o app: a cópia local abria sem a geração do reset, `appStore.setData` limpava `chats` quando o estado chegava, e `loadChat` descartava a página lida nesse meio. Agora `cachedState` abre com a geração, o modo "MyBots do computador" também abre com a cópia, e a página descartada é pedida de novo. Falta ver no Android real.
+
+## 12/12/2026 — 0.94.51 (243): conversas separadas por assunto (rodada 11)
+
+- Inclui tudo da 0.94.50, que foi gerada mas não publicada.
+- Conversa lateral = sala com um bot e `side: true`, sem migração. `side.create`, `side.rename` e `side.delete` (a primeira chamada só descreve o que some; `confirmation: true` para os trabalhos e apaga mensagens e sessão da IA). Rotinas, resumo da manhã e avisos seguem na conversa principal.
+- Na junção, a camada simulada das telas saiu: ela trataria uma recusa do supervisor como sucesso. Erro agora aparece para a pessoa.
+- A tela Computador perdeu o "Assumir controle" e a tela desenhada.
+- Uma 0.94.50 ou anterior mostra a lateral como sala e lê o histórico, mas não envia por ela.
+- Falta: Android real (abrir com a conversa inteira, criar e apagar lateral, Canvas antigo, lembrete com a tela apagada) e o controle da tela inteira.

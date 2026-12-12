@@ -39,11 +39,6 @@ export const TOOL_DEFINITIONS = [
   { name: 'table.add', label: 'Gravar em tabela compartilhada', description: 'Acrescenta uma linha, conferindo duplicata antes.', defaultAllowed: true },
   { name: 'table.update', label: 'Alterar linha de tabela', description: 'Muda colunas de uma linha de uma tabela compartilhada.', defaultAllowed: true },
   { name: 'table.delete', label: 'Apagar linha de tabela', description: 'Apaga uma linha de uma tabela compartilhada.', defaultAllowed: true },
-  { name: 'canvas.read', label: 'Ver o canvas', description: 'Vê os cartões, as ligações e as áreas do canvas da equipe.', readOnly: true, defaultAllowed: true },
-  { name: 'canvas.add', label: 'Pôr cartão no canvas', description: 'Põe no canvas uma nota, tabela, gráfico, página HTML (sem internet), imagem ou vídeo.', defaultAllowed: true },
-  { name: 'canvas.update', label: 'Mudar cartão do canvas', description: 'Muda o conteúdo, a posição, o tamanho ou a área de um cartão do canvas.', defaultAllowed: true },
-  { name: 'canvas.link', label: 'Ligar cartões', description: 'Liga dois cartões do canvas com um rótulo.', defaultAllowed: true },
-  { name: 'canvas.remove', label: 'Tirar do canvas', description: 'Tira um cartão ou uma ligação do canvas.', defaultAllowed: true },
   { name: 'job.start', label: 'Rodar em fundo', description: 'Começa um comando que continua rodando depois da resposta; o bot é avisado quando ele termina.', defaultAllowed: true },
   { name: 'job.list', label: 'Ver jobs em fundo', description: 'Lista os comandos em fundo deste bot.', readOnly: true, defaultAllowed: true },
   { name: 'job.log', label: 'Ver a saída de um job', description: 'Lê o fim da saída de um comando em fundo.', readOnly: true, defaultAllowed: true },
@@ -202,8 +197,7 @@ export function toolArguments(tool, args) {
     'desktop.screenshot': [], 'desktop.windows': [], 'desktop.focus': ['address'], 'desktop.launch': ['app'], 'desktop.click': ['x','y','button'], 'desktop.type': ['text'], 'desktop.key': ['keys'],
     'team.update_bot': ['bot','name','instructions','reason'], 'team.routines': ['bot'], 'team.routine_update': ['bot','id','action','title','instructions','trigger','room','kind','reason'], 'team.usage': [],
     'profile.read': [], 'profile.write': ['text','reason'], 'team.overlap': [],
-    'canvas.read': ['area'], 'canvas.add': ['kind','title','area','text','html','chart','table','columns','rows','by','sum','file','x','y','w','h','near','label'],
-    'canvas.update': ['id','title','area','text','html','chart','table','columns','rows','by','sum','file','x','y','w','h'], 'canvas.link': ['from','to','label'], 'canvas.remove': ['id'], 'browser.viewport': ['size','width','height'],
+    'browser.viewport': ['size','width','height'],
     'table.list': [], 'table.read': ['table','where','query','limit'], 'table.add': ['table','row','unique'], 'table.update': ['table','id','row'], 'table.delete': ['table','id'],
     'job.start': ['command','label','minutes'], 'job.list': [], 'job.log': ['id','bytes'], 'job.stop': ['id'],
     'user.decide': ['question','options','deadline_hours','on_timeout','replaces','new_topic'], 'user.decisions': ['state','limit','bot'],
@@ -225,8 +219,6 @@ export function toolArguments(tool, args) {
     return args[name].trim();
   };
   // Checked in full by the code that runs them (shared-data.mjs, routines, the team): here only the size.
-  // The canvas: html up to 120.000 characters; the rest is checked by canvas.mjs.
-  if (/^canvas\./.test(tool)) { if (JSON.stringify(args).length > 160000) throw new Error('Argumentos grandes demais para o canvas.'); return args; }
   if (/^(table|user|profile)\./.test(tool) || ['team.update_bot', 'team.routines', 'team.routine_update', 'team.usage', 'team.overlap', 'team.skills', 'team.enable_skill', 'team.install_skill'].includes(tool)) {
     if (JSON.stringify(args).length > 12000) throw new Error('Argumentos grandes demais.');
     return args;

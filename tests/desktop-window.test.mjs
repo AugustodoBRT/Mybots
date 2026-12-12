@@ -128,7 +128,7 @@ const addUsage = (app, botId, daysAgo, input, cached, output, model = 'gpt-6.1-s
   const reports = [];
   await page.route('https://mybots-rele.duckdns.org/relatos/enviar', route => { reports.push(JSON.parse(route.request().postData())); route.fulfill({ status: 201, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: '{"ok":true,"id":"1"}' }); });
   await page.getByLabel('Reportar um problema ou pedir uma melhoria').click();
-  await page.getByLabel('Mensagem do relato').fill('O Canvas travou ao arrastar');
+  await page.getByLabel('Mensagem do relato').fill('A janela travou ao arrastar');
   await page.evaluate(async () => {
     const canvas = document.createElement('canvas'); canvas.width = 3200; canvas.height = 1000; canvas.getContext('2d').fillRect(0, 0, 50, 50);
     const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
@@ -139,7 +139,7 @@ const addUsage = (app, botId, daysAgo, input, cached, output, model = 'gpt-6.1-s
   await page.getByLabel('Foto anexada').waitFor();
   assert.equal(await page.getByText('Solte para anexar à mensagem').count(), 0, 'a conversa não recebe a imagem do relato');
   await page.getByRole('button', { name: 'Enviar', exact: true }).click(); await seen('Recebido, obrigado!');
-  assert.equal(reports.length, 1); assert.equal(reports[0].text, 'O Canvas travou ao arrastar'); assert.equal(reports[0].platform, 'pc');
+  assert.equal(reports.length, 1); assert.equal(reports[0].text, 'A janela travou ao arrastar'); assert.equal(reports[0].platform, 'pc');
   assert.equal(reports[0].image.mime, 'image/jpeg');
   const sent = Buffer.from(reports[0].image.data, 'base64'); assert.equal(sent[0], 0xff, 'a foto vai como JPEG');
   assert.equal(sent.readUInt16BE(sent.indexOf(Buffer.from([0xff, 0xc0])) + 7), 1600, 'a foto vai com no máximo 1600 px de largura');

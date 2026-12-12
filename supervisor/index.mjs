@@ -12,7 +12,7 @@ import { join, resolve } from 'node:path';
 import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
-import { Database, SCHEMA, now, uuid, validReset } from './database.mjs';
+import { Database, SYNC_SCHEMA, now, uuid, validReset } from './database.mjs';
 import { Queue } from './queue.mjs';
 import { Tools, notifyUser } from './tools.mjs';
 import { processIdentity } from './process.mjs';
@@ -52,7 +52,6 @@ import { Link } from './link.mjs';
 import { localSources, claudeSessions, codexSessions, readExport, digest, botFolders } from './history-import.mjs';
 import { Tables, Decisions } from './shared-data.mjs';
 import { Jobs } from './jobs.mjs';
-import { Canvas } from './canvas.mjs';
 import { aiStatus, aiUpdate, missingRuntimeParts } from '../lib/ai-runtimes.mjs';
 import { Skills, describeResult } from './skills.mjs';
 import { create as createFile } from './creator.mjs';
@@ -386,8 +385,6 @@ export async function createSupervisor({ directory = join(homedir(), '.mybots'),
     { const routineTick = routines.tick.bind(routines); routines.tick = () => { if (resetPending) return; routineTick(); try { initiative.tick(); } catch (error) { db.record('initiative_failed', String(error.message).slice(0, 200)); } }; }
     // Tables every bot shares, and the person's decisions: the answer goes back to the bot as a message of the person.
     tools.tables = new Tables(db, { changed: () => broadcast('activity.new') });
-    // The team's canvas (it replaces the 3D office): the app reloads it on canvas.changed.
-    tools.canvas = new Canvas(db, { changed: () => broadcast('canvas.changed', {}), tables: tools.tables, attachments });
     decisions = new Decisions(db, { notify: tools.notify, clock, changed: () => broadcast('activity.new'),
       reply: (botId, text, origin) => { try { const bot = db.requireBot(botId); const task = db.enqueue(bot.id, randomUUID(), text, selectionFor(catalog(), bot), { origin: 'decision', ...origin }); broadcast('task.progress', { taskId: task.id }); queue.schedule(); } catch (error) { db.record('decision_reply_failed', error.message, botId); } } });
     // Monthly spending limit per bot: routines stop at the limit (conversation goes on), and the person is told at 80% and 100%, once a month.
@@ -790,13 +787,6 @@ export async function createSupervisor({ directory = join(homedir(), '.mybots'),
         case 'budget.set': { const budgets = db.setBudget(params.botId, params.usd ?? null); broadcast('activity.new'); return budgets; }
         case 'table.access': return tools.tables.setAccess(params.table, { read: params.read ?? null, write: params.write ?? null });
         case 'tables.list': return tools.tables.list();
-        // The canvas in the app: the person looks, moves, resizes, tidies and removes; the bots fill it with their tools.
-        case 'canvas.state': return tools.canvas.state();
-        case 'canvas.move': return tools.canvas.personMove(params || {});
-        case 'canvas.remove': if (typeof params.id !== 'string') throw new Error('Cartão inválido.'); return tools.canvas.remove(params.id);
-        case 'canvas.tidy': return tools.canvas.tidy();
-        case 'canvas.note': return tools.canvas.personNote(params || {});
-        case 'canvas.browserImage': { db.requireBot(params.botId); const step = db.get('SELECT id,url,title,width,height,created_at FROM browser_steps WHERE bot_id=? AND image IS NOT NULL ORDER BY rowid DESC LIMIT 1', params.botId); if (!step) return { image: null }; return { image: db.browserStepImage(step.id)?.image || null, url: step.url, title: step.title, width: step.width, height: step.height, at: step.created_at }; }
         case 'decision.answer': return decisions.answer(params.id, { option: params.option, text: params.text });
         case 'bots.list': return state().bots;
         case 'bot.create': await refresh(); { const list = catalog(); const selection = list.length || params.model || params.provider || !params.isChief ? selectionFor(list, params) : {}; const bot = db.create(params, selection); tools.setAccountApps(bot.id, []); broadcast('activity.new'); return bot; }
@@ -1073,7 +1063,7 @@ export async function createSupervisor({ directory = join(homedir(), '.mybots'),
           return browser.queue({ botId: null, op: 'passwordsSync', args: { entries: Array.isArray(params.entries) ? params.entries : [], gone: Array.isArray(params.gone) ? params.gone : [] } });
         }
         // The change log (see database.mjs): where this device's counter stands, and the changes after a given counter.
-        case 'sync.status': return { ...db.syncState(), schema: SCHEMA, reset: db.resetGeneration(), kind,
+        case 'sync.status': return { ...db.syncState(), schema: SYNC_SCHEMA, reset: db.resetGeneration(), kind,
           ...(params.basic ? {} : { tables: Object.fromEntries(db.all('SELECT tbl, count(*) AS n FROM changes GROUP BY tbl').map(row => [row.tbl, row.n])) }) };
         case 'sync.changes': return db.changesSince(params.after, params.limit, params.exclude);
         // Changes from the other device, applied (see Database.applyChanges); schedules of routines that just arrived are worked out here.

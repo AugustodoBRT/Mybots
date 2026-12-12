@@ -81,8 +81,6 @@ const ICONS = {
   mail: [['rect', { x: 3, y: 5, width: 18, height: 14, rx: 2.5 }], ['polyline', { points: '3.5 7 12 13 20.5 7' }]],
   calendar: [['rect', { x: 4, y: 5, width: 16, height: 16, rx: 2.5 }], ['path', { d: 'M8 3v4M16 3v4M4 10h16' }]],
   bolt: [['path', { d: 'M13 3L5 14h6.2L10 21l8-11h-6.2z' }]],
-  // The canvas: three cards joined by lines.
-  canvas: [['rect', { x: 3, y: 4, width: 7, height: 6, rx: 1.6 }], ['rect', { x: 14, y: 3, width: 7, height: 6, rx: 1.6 }], ['rect', { x: 9, y: 15, width: 7, height: 6, rx: 1.6 }], ['path', { d: 'M10 7h4M7.5 10l3 5M17 9l-2.5 6' }]],
   // An isometric room: two walls and a floor.
   office: [['path', { d: 'M12 3l8 4.5v9L12 21l-8-4.5v-9z' }], ['path', { d: 'M4 7.5l8 4.5 8-4.5M12 12v9' }]],
   user: [['circle', { cx: 12, cy: 8, r: 4 }], ['path', { d: 'M4.5 20.5a7.5 7.5 0 0 1 15 0' }]],

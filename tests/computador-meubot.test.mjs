@@ -411,7 +411,6 @@ test('Meu bot renderiza estado vazio, bichinho animado com botStateInfo e todas 
     onProfile: () => {},
     onMemory: () => { memOpened++; },
     onOpenMap: () => { mapOpened++; },
-    onCanvas: () => {},
     onTeam: () => {},
     onUsage: () => {},
     onSettings: () => {},

@@ -14,7 +14,7 @@ test('Message keeps the native rendering snapshot from before memoization', () =
 test('extracted screens and app have no loose references', () => {
   const parser = require('@babel/parser'), traverse = require('@babel/traverse').default;
   const globals = new Set(['undefined','require','console','setTimeout','clearTimeout','setInterval','clearInterval','fetch','AbortController','globalThis','process','window','navigator','URL','WebSocket','FileReader','requestAnimationFrame','cancelAnimationFrame','__DEV__']);
-  for (const file of ['App.js','components/PhoneTabs.js','components/ChiefHero.js','screens/Home.js','BotProfile.js','components/NewBot.js','components/ChiefTeam.js','components/Settings.js','components/GoogleAccounts.js','styles.js','components/shared.js','components/Message.js','components/MessageActions.js','components/QueuePanel.js','components/Conversation.js','components/Drawer.js','components/Canvas.js','state/canvas-layout.js','components/AiRuntimes.js','components/Search.js','screens/Chat.js','screens/Room.js','screens/Home.js','screens/Memory.js','screens/MemoryGraph.js','screens/NoteReader.js','screens/memory-look.js','RichMessage.js']) {
+  for (const file of ['App.js','components/PhoneTabs.js','components/ChiefHero.js','screens/Home.js','BotProfile.js','components/NewBot.js','components/ChiefTeam.js','components/Settings.js','components/GoogleAccounts.js','styles.js','components/shared.js','components/Message.js','components/MessageActions.js','components/QueuePanel.js','components/Conversation.js','components/Drawer.js','components/AiRuntimes.js','components/Search.js','screens/Chat.js','screens/Room.js','screens/Home.js','screens/Memory.js','screens/MemoryGraph.js','screens/NoteReader.js','screens/memory-look.js','RichMessage.js']) {
     const ast = parser.parse(readFileSync(new URL('../mobile/' + file, import.meta.url), 'utf8'), { sourceType: 'module', plugins: ['jsx'] }); const missing = new Set();
     traverse(ast, { ReferencedIdentifier(path) { if (!path.scope.hasBinding(path.node.name) && !globals.has(path.node.name)) missing.add(path.node.name); } });
     assert.deepEqual([...missing], [], file);
@@ -177,7 +177,7 @@ test('phone tabs: Conversa, Hoje, Computador and Meu bot at the bottom, the curr
   assert.deepEqual(picked, ['chat', 'today', 'pc', 'me']);
 });
 
-test('phone Home: the Chefe pinned at the top of the list, no Equipe title, no Canvas or Memória buttons in the header', async () => {
+test('phone Home: the Chefe pinned at the top of the list, no Equipe title, no Memória button in the header', async () => {
   const React = require('react');
   const stub = name => () => React.createElement('i', null, name);
   const now = new Date().toISOString();
@@ -190,16 +190,16 @@ test('phone Home: the Chefe pinned at the top of the list, no Equipe title, no C
     '../components/Lists': { RoutinesSheet: stub('r'), NegotiationsSheet: stub('n') }, '../desktop': { desktop: null }
   });
   const opened = [];
-  const props = { team: true, mode: 'phone', onOpen: id => opened.push(id), onProfile() {}, onCanvas() {}, onMemory() {}, onHome() {}, onSearch() {} };
+  const props = { team: true, mode: 'phone', onOpen: id => opened.push(id), onProfile() {}, onMemory() {}, onHome() {}, onSearch() {} };
   const html = render(exports.HomeScreen, { ...props, tabs: true });
   const chief = html.indexOf('aria-label="Conversar com chefin"'), other = html.indexOf('aria-label="Conversar com Maniaco"');
   assert.ok(chief >= 0 && other > chief, 'the Chefe comes first, above the other bots');
   presses['Conversar com chefin'](); assert.deepEqual(opened, ['c']);
-  assert.ok(!/aria-label="Canvas"/.test(html) && !/aria-label="Memória"/.test(html), 'Canvas and Memória live in the bottom tabs');
+  assert.ok(!/aria-label="Memória"/.test(html), 'Memória stays out of the header when tabs are present');
   assert.ok(!/>Equipe</.test(html) && !/aria-label="Voltar ao início"/.test(html));
   // Without the tabs (the computer's window) the list keeps its old header and leaves the Chefe to the sidebar.
   const old = render(exports.HomeScreen, props);
-  assert.ok(!old.includes('aria-label="Conversar com chefin"') && /aria-label="Canvas"/.test(old));
+  assert.ok(!old.includes('aria-label="Conversar com chefin"') && /aria-label="Memória"/.test(old));
 });
 
 // 05/12/2026 (redesign, stage 4): the conversation while the bot works, asks, and when its IA's limit runs out.

@@ -214,7 +214,7 @@ test('casca do PC renderiza nos dois temas (escuro e claro) e a barra mostra tod
     models: [{ model: 'test', displayName: 'Claude' }],
     defaultSelection: { model: 'test' }
   };
-  const areas = ['Conversa', 'Hoje', 'Computador', 'Meu bot', 'Bots', 'Salas', 'Memória', 'Canvas', 'Rotinas', 'Atividade', 'Carteira', 'Ajustes'];
+  const areas = ['Conversa', 'Hoje', 'Computador', 'Meu bot', 'Bots', 'Salas', 'Memória', 'Rotinas', 'Atividade', 'Carteira', 'Ajustes'];
   for (const [themeName, expectedBg] of [['dark', PHONE_PALETTES.dark.bg], ['light', PHONE_PALETTES.light.bg]]) {
     const { load, presses, render } = loadWithTheme(themeName, data);
     const { DesktopShell } = load('components/DesktopShell.js');

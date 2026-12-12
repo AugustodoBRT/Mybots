@@ -57,7 +57,6 @@ function seed(app, name) {
   db.run('INSERT OR REPLACE INTO notes VALUES(?,?,?,?,?,?,?)', 'chefe/jeito.md', bot.id, 'chefe', 'O seu jeito', 'Prefere café', at, at);
   db.run('INSERT INTO memory VALUES(?,?,?,?)', id, bot.id, '{"text":"Café"}', at);
   db.run('INSERT INTO pending_items VALUES(?,?,?,?,?)', id, bot.id, '{"title":"Prazo"}', 'open', at);
-  db.run('INSERT INTO canvas_items VALUES(?,?,?,?,?,?)', id, 'note', '{}', bot.id, at, at);
   db.run('INSERT INTO shared_rows VALUES(?,?,?,?,?,?)', id, 'planos', '{}', bot.id, at, at);
   db.run('INSERT INTO decisions VALUES(?,?,?,?,?,?)', id, bot.id, '{}', 'open', at, at);
   app.routines.create(bot.id, { title: 'Rotina', trigger: { type: 'daily', time: '08:00', days: [0, 1, 2, 3, 4, 5, 6] }, instructions: 'Resuma' });
@@ -70,7 +69,7 @@ function seed(app, name) {
 
 function assertClean(app) {
   for (const table of ['messages', 'messages_fts', 'rooms', 'room_messages', 'room_messages_fts', 'memory', 'notes', 'routines',
-    'pending_items', 'attachments', 'canvas_items', 'codex_sessions', 'room_sessions', 'tasks', 'task_events', 'approvals',
+    'pending_items', 'attachments', 'codex_sessions', 'room_sessions', 'tasks', 'task_events', 'approvals',
     'activity', 'shared_rows', 'decisions', 'grants', 'events', 'usage']) {
     assert.equal(app.db.get(`SELECT count(*) AS n FROM ${table}`).n, 0, table);
   }

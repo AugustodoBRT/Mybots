@@ -438,7 +438,7 @@ export function ResetSheet({ onClose, onReset }) {
           <Text style={styles.optionDetail}>Vale para este MyBots e o outro aparelho pareado. Se ele estiver desligado, o reset chega quando conectar.</Text>
           <View style={{ flexDirection: 'row', gap: 16 }}>
             {[
-              ['Vai apagar', 'Bots, conversas e salas', 'Tarefas, rotinas e metas', 'Memória, notas e arquivos', 'Canvas, aprovações e atividade'],
+              ['Vai apagar', 'Bots, conversas e salas', 'Tarefas, rotinas e metas', 'Memória, notas e arquivos', 'Aprovações e atividade'],
               ['Vai manter', 'Contas e conectores', 'Pareamento e dispositivos', 'Senhas e carteira', 'Nome, aparência e limites']
             ].map(([title, ...items]) => <View key={title} style={{ flex: 1, minWidth: 0, gap: 4 }}>
               <Text style={s.title}>{title}</Text>

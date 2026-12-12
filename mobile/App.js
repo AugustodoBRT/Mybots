@@ -285,7 +285,8 @@ function AppMain() {
     // The conversation on screen is being read: its new messages are not unseen.
     const seen = item => item.id === openChat.current ? { ...item, unread: 0 } : item;
     const applied = appStore.snapshot({ ...next, bots: next.bots.map(seen), rooms: (next.rooms || []).map(seen) }); setLoadError('');
-
+    // An event passed this answer on the way, so it was left out: read again, or what changed (an approval) would wait for the next event.
+    if (!applied) { clearTimeout(eventRefresh.current); eventRefresh.current = setTimeout(() => { if (phoneMode.current === 'phone') loadSupervisorState().catch(error => setLoadError(error.message)); }, 300); }
     return applied ? next : appStore.getSnapshot().data || next;
   }, []);
   useEffect(() => {

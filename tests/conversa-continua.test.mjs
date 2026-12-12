@@ -292,6 +292,24 @@ test('pedir as mensagens anteriores durante uma atualização da conversa espera
   assert.deepEqual(pages, [['últimas', false], ['antigas', true]]);
 });
 
+test('um estado que chegou atrasado em relação a um evento é lido de novo', async () => {
+  const source = readFileSync(new URL('../mobile/App.js', import.meta.url), 'utf8');
+  const start = source.indexOf('const loadSupervisorState = useCallback('), end = source.indexOf('}, []);', start) + 7;
+  const { createStore } = await import('../mobile/state/store.js');
+  const store = createStore(); store.snapshot({ seq: 1, bots: [], rooms: [], approvals: [] });
+  let calls = 0; const ref = current => ({ current });
+  const load = new Function('useCallback', 'stateRequest', 'supervisor', 'stateDetails', 'phoneMode', 'appStore', 'openChat', 'setLoadError', 'eventRefresh', `${source.slice(start, end)} return loadSupervisorState;`)(
+    fn => fn, ref(0), ref({ call: async () => {
+      calls++;
+      if (calls === 1) { store.event('task.progress', { seq: 2, botId: 'b', step: 'lendo' }); return { seq: 1, bots: [], rooms: [], approvals: [] }; }
+      return { seq: 2, bots: [], rooms: [], approvals: [{ id: 'a1' }] };
+    } }), ref(false), ref('phone'), store, ref(null), () => {}, ref(null));
+  await load();
+  await new Promise(resolve => setTimeout(resolve, 600));
+  assert.equal(calls, 2);
+  assert.deepEqual(store.getSnapshot().data.approvals, [{ id: 'a1' }]);
+});
+
 test('conversa contínua no navegador real: abre na última mensagem, carrega anteriores e não chama notes.graph', { skip: !hasChrome, timeout: 600000 }, async t => {
   const directory = await mkdtemp(join(tmpdir(), 'mybots-continua-'));
   const ui = join(directory, 'ui');

@@ -340,7 +340,7 @@ test('Chromium: menu enxuto no PC (768px sem rolagem) e no celular (ícones alin
     assert.equal(await rail.getByLabel(removed, { exact: true }).count(), 0, `${removed} saiu da barra lateral`);
   }
   // Sem bolinhas repetidas: só Notificações tem contador
-  assert.match(await rail.getByLabel('Notificações', { exact: true }).first().innerText(), /1/);
+  assert.match(await rail.getByLabel('Notificações', { exact: true }).first().innerText(), /2/, 'uma aprovação e um aviso sem relação');
   assert.equal(await rail.getByLabel('Hoje', { exact: true }).first().innerText(), 'Hoje');
 
   // Hoje mostra Metas e Feed com no máximo 3 itens e "Ver tudo" -> abre e volta para Hoje

@@ -15,17 +15,24 @@ const s = themed(() => ({
 }));
 
 const selectStatus = ({ data }) => data && ({ bots: data.bots.map(({ id }) => ({ id })), approvals: data.approvals, active: data.active, presence: data.presence, pendingItems: data.pendingItems, timeZone: data.timeZone });
-export function ChiefStatus({ onTeam, onApprovals }) {
+export function ChiefStatus({ excludeBotId = null, onTeam, onApprovals }) {
   const data = useStore(selectStatus);
   const [now, setNow] = useState(Date.now);
   useEffect(() => { const timer = setInterval(() => setNow(Date.now()), 60000); return () => clearInterval(timer); }, []);
   if (!data) return null;
-  const { working, waiting, soon } = teamStatus(data, now);
-  const status = [working && working + ' trabalhando', waiting && waiting + ' esperando você', soon && soon + (soon === 1 ? ' pendência' : ' pendências') + ' com prazo próximo'].filter(Boolean).join(' · ');
-  const count = data.approvals?.length || 0;
-  return status || count ? <View style={s.bar}>
-    {status ? <Pressable accessibilityRole="button" onPress={onTeam} style={s.link}><Text style={s.status}>{status}</Text><Icon name="right" size={14} color={C.muted} /></Pressable> : null}
-    {count ? <Pressable accessibilityRole="button" onPress={onApprovals || onTeam} style={s.link}><Icon name="shield" size={15} color={C.amber} /><Text style={s.approval}>Revisar {count} {count === 1 ? 'aprovação' : 'aprovações'}</Text></Pressable> : null}
+  const { working, soon } = teamStatus(data, now);
+  const otherApprovals = (data.approvals || []).filter(item => !excludeBotId || item.botId !== excludeBotId);
+  if (otherApprovals.length) {
+    return <View style={s.bar}>
+      <Pressable accessibilityRole="button" onPress={onApprovals || onTeam} style={s.link}>
+        <Icon name="shield" size={15} color={C.amber} />
+        <Text style={s.approval}>Revisar {otherApprovals.length} {otherApprovals.length === 1 ? 'aprovação' : 'aprovações'}</Text>
+      </Pressable>
+    </View>;
+  }
+  const status = [working && working + ' trabalhando', soon && soon + (soon === 1 ? ' pendência' : ' pendências') + ' com prazo próximo'].filter(Boolean).join(' · ');
+  return status ? <View style={s.bar}>
+    <Pressable accessibilityRole="button" onPress={onTeam} style={s.link}><Text style={s.status}>{status}</Text><Icon name="right" size={14} color={C.muted} /></Pressable>
   </View> : null;
 }
 

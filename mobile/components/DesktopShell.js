@@ -338,7 +338,7 @@ export function DesktopShell({ team, onTeam, onCreateChief, data: fallback, erro
             <Avatar bot={chief} size={40} state={line.state} animated={false} />
             <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}><Text style={[s.name, { fontSize: 14 }]} numberOfLines={1}>{chief.name}</Text><Text style={s.chiefTag}>Chefe</Text><View style={{ flex: 1 }} /><View style={{ flexDirection: 'row', gap: 3 }}><Kbd>Ctrl</Kbd><Kbd>1</Kbd></View></View>
-              <Text style={[s.line, line.tone && { color: line.tone }]} numberOfLines={1}>{working.length || waiting ? [working.length ? `${working.length} trabalhando` : '', waiting ? `${waiting} ${waiting > 1 ? 'esperam' : 'espera'} você` : ''].filter(Boolean).join(' · ') : 'Peça aqui; ele distribui para a equipe'}</Text></View>
+              <Text style={[s.line, line.tone && { color: line.tone }]} numberOfLines={1}>{working.length ? `${working.length} trabalhando` : 'Coordena sua equipe'}</Text></View>
           </Pressable>; })() : null}
         {roomList.length || bots.length >= 2 ? <>
           {compact ? null : <View style={s.sectionRow}>
@@ -355,7 +355,7 @@ export function DesktopShell({ team, onTeam, onCreateChief, data: fallback, erro
               line={working.length ? `${working.map(entry => entry.name).join(', ')} respondendo` : latest ? `${who || 'Bot'}: ${plain(latest.text)}` : members.map(entry => entry.name).join(', ')} tone={working.length ? C.accent : null} />; }) : null}
         </> : null}
         {compact ? null : <View style={s.section}><Text style={s.sectionText}>Bots</Text></View>}
-        {bots.filter(item => !item.isChief).map(item => { const line = botLine(item, data); return <Row key={item.id} compact={compact} selected={item.id === selected} label={`Conversar com ${item.name}`} onPress={() => onOpen(item.id)}
+        {bots.filter(item => !item.isChief).map(item => { const line = botLine(item, { ...data, approvals: [] }); return <Row key={item.id} compact={compact} selected={item.id === selected} label={`Conversar com ${item.name}`} onPress={() => onOpen(item.id)}
           onMenu={event => setMenu({ x: event.clientX || 0, y: event.clientY || 0, bot: item })} face={<Avatar bot={item} size={32} state={line.state} animated={false} />}
           title={item.isChief ? item.name + ' · Chefe' : item.name} time={latestOf(item) ? shortTime(item.updatedAt) : ''} line={line.text} tone={line.tone} unread={item.unread > 0} />; })}
         {!bots.filter(item => !item.isChief).length && !compact ? <Text style={[s.line, { padding: 16 }]}>Nenhum bot ainda. Crie o primeiro com o + acima.</Text> : null}
@@ -381,7 +381,7 @@ export function DesktopShell({ team, onTeam, onCreateChief, data: fallback, erro
         </ScrollView>
         <DesktopUpdate inline /><UsageRings data={data} />
         <Pressable accessibilityRole="button" accessibilityLabel="Painel do bot" accessibilityState={{ expanded: side.open }} onPress={() => setSide(old => ({ ...old, open: !old.open }))} style={({ hovered }) => [s.tool, hovered && s.rowHover, side.open && s.tabOn]}>
-          <Icon name="sidebar" size={18} color={waiting && !side.open ? C.accent : C.text2} />{waiting ? <View style={s.badge}><Text style={s.badgeText}>{waiting}</Text></View> : null}</Pressable>
+          <Icon name="sidebar" size={18} color={C.text2} /></Pressable>
       </View> : null}
       {/* With no conversation open there are no tabs: the usage of the IAs still sits at the top right. */}
       {current ? null : <View style={[s.tabs, { justifyContent: 'flex-end', zIndex: 5 }]}><DesktopUpdate inline /><UsageRings data={data} /></View>}

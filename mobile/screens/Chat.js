@@ -225,7 +225,7 @@ export function ChatView({ tourTip, onNewRoutine, onDeliveryStep, memoryVersion,
             <Text style={styles.chatSubtitle} numberOfLines={1}>{asleep ? `Offline · ${seenText(data.presence[bot.id], true)}` : `${bot.home === 'any' && data.presence?.[bot.id]?.where === 'pc' ? 'No computador · ' : ''}${findModel(data.models || [], selection)?.displayName || 'Escolha o modelo'} · ${EFFORT_NAMES[selection?.reasoningEffort] || 'Padrão'}`}</Text><Icon name="down" size={13} color={C.muted} /></Pressable>}
       </View>
     </View>}
-    {bot.isChief ? <ChiefStatus onTeam={onTeam} onApprovals={onApprovals} /> : null}
+    {bot.isChief ? <ChiefStatus excludeBotId={bot.id} onTeam={onTeam} onApprovals={onApprovals} /> : null}
     {tourTip}
     {status ? <View style={desktop ? null : { paddingHorizontal: 12 }}><Notice text={status} loading={connectionBusy} onRetry={onConnection} onConnect={native?.ai && (!(data.models || []).length || /não está conectad|Entre n|Instale o|Nenhuma IA/.test(status)) ? () => desktopBus.emit('open-guide') : null} onLogs={error ? onLogs : null} /></View> : null}
     {showModels && !working ? <View style={styles.modelPanel}><ModelSettings models={data.models || []} connections={remote && computer?.connections ? computer.connections : data.connections} selection={selection} disabled={busy} onChange={onSettings} aiAccounts={data.aiAccounts} home={bot.home || 'phone'} account={bot.aiAccount} /></View> : null}
@@ -282,9 +282,9 @@ export function ChatView({ tourTip, onNewRoutine, onDeliveryStep, memoryVersion,
       {mode === 'phone' ? <QueuePanel queued={(data.tasks || []).filter(task => task.bot_id === bot.id && task.state === 'queued')} running={(data.tasks || []).some(task => task.bot_id === bot.id && ['running', 'waiting_approval'].includes(task.state))} paused={Boolean(data.pausedQueues?.includes(bot.id))}
         onPause={paused => onQueuePause(bot.id, paused)} onCancel={onCancelTask} onSteer={text => onSteer(bot.id, text)} /> : null}
       {!desktop && working && !waiting && !liveText ? <Appear inverted><WorkCard steps={trail} queued={running?.state === 'queued'} color={hue} onDetails={onActivity} onStop={mode === 'phone' ? onCancel : null} /></Appear> : null}
-      {desktop && working && (!liveText || waiting) && <View style={styles.thinking}><Avatar bot={bot} size={34} state={waiting ? 'waiting' : 'working'} tile={false} />
+      {desktop && working && !waiting && !liveText && <View style={styles.thinking}><Avatar bot={bot} size={34} state="working" tile={false} />
         <View style={styles.thinkingCard}>
-          <View style={styles.botWorking}><Text style={styles.thinkingText}>{waiting ? 'Esperando sua aprovação' : running?.state === 'queued' ? 'Na fila' : 'Pensando'}</Text>{waiting ? null : <Dots color={hue} />}</View>
+          <View style={styles.botWorking}><Text style={styles.thinkingText}>{running?.state === 'queued' ? 'Na fila' : 'Pensando'}</Text><Dots color={hue} /></View>
           {running?.step || step ? <Text style={styles.thinkingStep} numberOfLines={1}>{running?.step || step.detail}</Text> : null}
           {mode === 'phone' ? <Pressable accessibilityRole="button" onPress={onCancel} hitSlop={8} style={styles.stopButton}><Icon name="stop" size={13} color={C.muted} /><Text style={styles.stopText}>Parar</Text></Pressable> : null}
         </View>
@@ -304,7 +304,7 @@ export function ChatView({ tourTip, onNewRoutine, onDeliveryStep, memoryVersion,
       <Composer inputRef={input} bot={bot} value={draft} setValue={setDraft} editable={mode === 'phone' || !typing} canSend={Boolean(canSend) && !memory.busy} phone={phone} call={browserCall} onError={setComposerError} voiceTrigger={voiceTrigger}
         onSend={async textOverride => { const body = typeof textOverride === 'string' ? textOverride : draft; haptic(); if (!desktop && pendingHere.length && body.trim()) for (const approval of pendingHere) await onRespond(approval, false, false, body.trim().slice(0, 300)); if (await onSend(body, files)) { setFiles([]); toEnd(); } }} accessibilityLabel="Sua mensagem"
         onStop={working ? onCancel : null}
-        placeholder={mode !== 'phone' && typing ? 'Aguarde a resposta…' : !desktop && pendingHere.length ? 'Ou diga o que mudar' : busy ? (desktop ? 'Mande mais, ele lê na sequência…' : 'Mande outra coisa') : !desktop ? (bot.isChief ? 'Peça qualquer coisa' : 'Mensagem') : `Converse com ${bot.name}…`}
+        placeholder={mode !== 'phone' && typing ? 'Aguarde a resposta…' : !desktop && pendingHere.length ? 'Ou diga o que mudar' : busy ? 'Mande outra coisa…' : !desktop ? (bot.isChief ? 'Peça qualquer coisa' : 'Mensagem') : `Converse com ${bot.name}…`}
         onAttach={phone || memoryItems.length ? () => setAttachOpen(true) : pwa || desktop ? pickWebFile : null} attachDisabled={memory.busy || (!memoryItems.length && (pwa || desktop) && (typing || files.length >= MAX_FILES))} />
       {phone || memoryItems.length || attachOpen ? <AttachSheet visible={attachOpen} onClose={() => setAttachOpen(false)} grid={attachGrid} list={attachList} /> : null}
     </View>

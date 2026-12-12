@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { View, Text, Pressable } from 'react-native';
 import { Avatar, IconButton } from './shared';
+import { RoundButton } from './kit';
 import { Drawer } from './Drawer';
 import { Collapse } from './Motion';
 import { useStore } from '../state/useStore';
@@ -26,7 +27,7 @@ const s = themed(() => ({
  * The phone's conversation header: the bot in the middle, with what it is doing under it only when there is something to say.
  * With the Chefe, the left button is the menu (Início, Canvas, Memória, Ajustes and the bots); with any other bot it is back.
  */
-export function ChatTop({ bot, avatarState, state, stateColor, onProfile, onBack, nav, modelsOpen, onModels, browser, faceless }) {
+export function ChatTop({ bot, avatarState, state, stateColor, onProfile, onBack, nav, bell, modelsOpen, onModels, browser, faceless }) {
   const [menu, setMenu] = useState(false);
   const bots = useStore(({ data }) => data?.bots);
   const waiting = useStore(({ data }) => Boolean(data?.approvals?.length || data?.decisions?.length));
@@ -42,9 +43,9 @@ export function ChatTop({ bot, avatarState, state, stateColor, onProfile, onBack
   ];
   return <View style={s.top}>
     <View style={s.side}>
-      {nav ? <View><IconButton icon="menu" label={waiting ? 'Abrir o menu, algo espera você' : 'Abrir o menu'} onPress={() => nav.menu ? nav.menu() : setMenu(true)} size={46} tint={C.text} />
-          {waiting ? <View style={{ position: 'absolute', top: 6, right: 6, width: 10, height: 10, borderRadius: 5, backgroundColor: C.accent, borderWidth: 2, borderColor: C.surface }} /> : null}</View>
+      {nav ? <IconButton icon="menu" label="Abrir o menu" onPress={() => nav.menu ? nav.menu() : setMenu(true)} size={46} tint={C.text} />
         : onBack ? <IconButton icon="back" label="Voltar" onPress={onBack} size={46} tint={C.text} /> : null}
+      {bell ? <RoundButton icon="bell" label={bell.count ? `Notificações, ${bell.count} ${bell.count === 1 ? 'pendência ou aviso' : 'pendências ou avisos'}` : 'Notificações'} count={bell.count} onPress={bell.onPress} /> : null}
     </View>
     <Pressable accessibilityRole="button" accessibilityLabel={`Abrir perfil de ${bot.name}`} onPress={onProfile} style={({ pressed }) => [s.who, pressed && { opacity: 0.7 }]}>
       {/* the face grows into the top once the conversation starts, instead of popping in */}

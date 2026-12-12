@@ -24,6 +24,8 @@ const s = themed(() => ({
   railItem: { width: 64, minHeight: 44, paddingVertical: 5, paddingHorizontal: 2, borderRadius: 14, alignItems: 'center', justifyContent: 'center', gap: 2 },
   railText: { color: C.muted, fontFamily: F.m, fontSize: 9, letterSpacing: -0.2 },
   railOn: { backgroundColor: C.surface2 }, railHover: { backgroundColor: C.surface },
+  railBadge: { position: 'absolute', top: 3, right: 8, minWidth: 16, height: 16, borderRadius: 8, paddingHorizontal: 4, backgroundColor: C.accent, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: C.chrome || C.bg },
+  railBadgeText: { color: C.accentInk, fontFamily: F.x, fontSize: 9.5 },
   dot: { position: 'absolute', top: 5, right: 14, width: 8, height: 8, borderRadius: 4, backgroundColor: C.accent, borderWidth: 2, borderColor: C.chrome || C.bg },
   kbd: { minWidth: 20, height: 20, paddingHorizontal: 5, borderRadius: 7, backgroundColor: C.surface2, alignItems: 'center', justifyContent: 'center' },
   kbdText: { color: C.muted, fontFamily: F.s, fontSize: 10.5 },
@@ -104,7 +106,7 @@ function Row({ face, title, line, tone, time, selected, onPress, onMenu, label, 
   </Pressable>;
 }
 
-function Palette({ visible, onClose, bots, rooms, onOpen, onRoom, onSearch, onCreate }) {
+function Palette({ visible, onClose, bots, rooms, onOpen, onRoom, onSearch, onCreate, onNewRoom, onPage, onHelp, onReport }) {
   const [query, setQuery] = useState(''); const [index, setIndex] = useState(0);
   const inputRef = useRef(null);
   useEffect(() => {
@@ -113,9 +115,37 @@ function Palette({ visible, onClose, bots, rooms, onOpen, onRoom, onSearch, onCr
   }, [visible]);
   const needle = query.trim().toLowerCase();
   const boxed = icon => <View style={s.paletteFace}>{icon}</View>;
-  const items = [...bots.filter(bot => !needle || bot.name.toLowerCase().includes(needle)).map(bot => ({ key: 'b' + bot.id, group: 'Bots', label: bot.name, note: bot.isChief ? 'Chefe' : '', face: <Avatar bot={bot} size={30} animated={false} />, go: () => onOpen(bot.id) })),
+  const screens = [
+    ['today', 'sun', 'Hoje', 'pendências rotinas metas feed ideias'],
+    ['pc', 'laptop', 'Computador', 'arquivos navegador trabalhos senhas parear'],
+    ['me', 'face', 'Meu bot', 'visual jeito cérebro memória diário uso'],
+    ['library', 'folder', 'Biblioteca', 'documentos notas arquivos imagens'],
+    ['routines', 'bolt', 'Rotinas', 'tarefas agendadas'],
+    ['notifications', 'bell', 'Notificações', 'sino avisos aprovações decisões atividade'],
+    ['goals', 'calendar', 'Metas', 'acompanhamento objetivos'],
+    ['feed', 'book', 'Feed', 'publicações notícias'],
+    ['ideas', 'spark', 'Ideias', 'sugestões ofertas'],
+    ['memory', 'memory', 'Memória', 'tópicos lembranças histórico'],
+    ['activity-usage', 'activity', 'Uso das IAs', 'limites gasto tokens'],
+    ['wallet', 'wallet', 'Carteira', 'cartões limites negociações'],
+    ['settings', 'settings', 'Ajustes', 'senhas ajuda reportar como usar']
+  ].filter(([, , label, keys]) => !needle || label.toLowerCase().includes(needle) || keys.includes(needle))
+    .map(([key, icon, label]) => ({ key: 'p-' + key, group: 'Telas', label, face: boxed(<Icon name={icon} size={18} color={C.muted} />), go: () => onPage?.(key) }));
+  const actions = [
+    ...(needle ? [{ key: 'search', group: 'Ações', label: `Buscar “${query.trim()}” em tudo`, face: boxed(<Icon name="search" size={18} color={C.muted} />), go: () => onSearch?.(query.trim()) }]
+      : [{ key: 'search-all', group: 'Ações', label: 'Pesquisar em tudo', keys: ['Ctrl', 'Shift', 'F'], face: boxed(<Icon name="search" size={18} color={C.muted} />), go: () => onSearch?.() }]),
+    ...(!needle || 'novo bot criar'.includes(needle) ? [{ key: 'new', group: 'Ações', label: 'Novo bot', keys: ['Ctrl', 'N'], face: boxed(<Icon name="plus" size={18} color={C.accent} />), go: onCreate }] : []),
+    ...(bots.length >= 2 && (!needle || 'nova sala'.includes(needle)) ? [{ key: 'new-room', group: 'Ações', label: 'Nova sala', face: boxed(<Icon name="bots" size={18} color={C.muted} />), go: onNewRoom }] : []),
+    ...(!needle || 'como usar guia ajuda'.includes(needle) ? [{ key: 'guide', group: 'Ações', label: 'Como usar o MyBots', face: boxed(<Icon name="book" size={18} color={C.muted} />), go: () => onPage?.('guide') }] : []),
+    ...(!needle || 'atalhos teclado ajuda'.includes(needle) ? [{ key: 'help', group: 'Ações', label: 'Atalhos do teclado', face: boxed(<Icon name="info" size={18} color={C.muted} />), go: onHelp }] : []),
+    ...(!needle || 'reportar problema sugestão ajuda'.includes(needle) ? [{ key: 'report', group: 'Ações', label: 'Reportar um problema', face: boxed(<Icon name="alert" size={18} color={C.muted} />), go: onReport }] : [])
+  ];
+  const items = [
+    ...bots.filter(bot => !needle || bot.name.toLowerCase().includes(needle)).map(bot => ({ key: 'b' + bot.id, group: 'Bots', label: bot.name, note: bot.isChief ? 'Chefe' : '', face: <Avatar bot={bot} size={30} animated={false} />, go: () => onOpen(bot.id) })),
     ...rooms.filter(room => !needle || room.name.toLowerCase().includes(needle)).map(room => ({ key: 'r' + room.id, group: 'Salas', label: room.name, note: `${room.botIds?.length || 0} bots`, face: boxed(<Icon name="bots" size={19} color={C.muted} />), go: () => onRoom(room.id) })),
-    ...(needle ? [{ key: 'search', group: 'Ações', label: `Buscar “${query.trim()}” em tudo`, face: boxed(<Icon name="search" size={18} color={C.muted} />), go: () => onSearch?.(query.trim()) }] : [{ key: 'new', group: 'Ações', label: 'Novo bot', keys: ['Ctrl', 'N'], face: boxed(<Icon name="plus" size={18} color={C.accent} />), go: onCreate }])];
+    ...screens,
+    ...actions
+  ];
   const pick = item => { inputRef.current?.blur?.(); onClose(); item?.go?.(); };
   const hint = (keys, text) => <View style={s.hintItem}>{keys.map(key => <Kbd key={key}>{key}</Kbd>)}<Text style={s.hintText}>{text}</Text></View>;
   return <Modal transparent visible={visible} animationType="fade" onRequestClose={onClose}>
@@ -220,6 +250,7 @@ export function DesktopShell({ team, onTeam, onCreateChief, data: fallback, erro
     else setSide(old => (old.view === 'file' ? { ...old, view: 'bot' } : old));
   }, [fileOpen, fileKey]);
   useEffect(() => desktopBus.on('browser-open', () => setSide({ open: true, view: 'browser' })), []);
+  useEffect(() => desktopBus.on('open-help', () => setHelp(true)), []);
   // A browser card on the canvas: that bot's browser in full, on the tab it is using (the window's tabs know their bot).
   useEffect(() => desktopBus.on('browser-full', async ({ botId } = {}) => {
     if (!botId) return;
@@ -265,33 +296,27 @@ export function DesktopShell({ team, onTeam, onCreateChief, data: fallback, erro
   const listWidthRef = useRef(244); listWidthRef.current = listWidth;
   const bot = selected ? bots.find(item => item.id === selected) : null; const chiefHome = Boolean(bot?.isChief); const room = roomId ? roomList.find(item => item.id === roomId) : null;
   const phoneOnline = data.supervisorConnected !== false; const waiting = (data.approvals || []).length + (data.decisions || []).length;
+  const bellCount = Math.max(waiting, data.unreadNotices || 0);
   const working = (data.active || []).filter(id => !offline(data, id));
   const openPage = key => onPage(key);
   const chief = bots.find(item => item.isChief) || null; const hasChief = Boolean(chief); chiefRef.current = hasChief;
   const mainRail = [
-    ['chat', 'Conversa', () => { onPage(null); if (team) onHome?.(); }, !page && !team, false],
-    ['sun', 'Hoje', () => openPage('today'), page === 'today', waiting > 0 && page !== 'today'],
-    ['laptop', 'Computador', () => openPage('pc'), page === 'pc', false],
-    ['face', 'Meu bot', () => openPage('me'), page === 'me', false]
+    ['chat', 'Conversa', () => { onPage(null); if (team) onHome?.(); }, !page && !team, 0],
+    ['sun', 'Hoje', () => openPage('today'), page === 'today', 0],
+    ['laptop', 'Computador', () => openPage('pc'), page === 'pc', 0],
+    ['face', 'Meu bot', () => openPage('me'), page === 'me', 0]
   ];
   const menuRail = [
-    ['search', 'Buscar', () => onSearch?.(), false, false],
-    ['users', 'Bots', () => openPage('bots'), page === 'bots' || (Boolean(team) && !page), false],
-    ['bots', 'Salas', () => openPage('rooms'), page === 'rooms', false],
-    ['memory', 'Memória', () => openPage('memory'), page === 'memory', false],
-    ['canvas', 'Canvas', () => openPage('canvas'), page === 'canvas', false],
-    ['bolt', 'Rotinas', () => openPage('routines'), page === 'routines', false],
-    ['bell', 'Notificações', () => openPage('notifications'), page === 'notifications', (data.unreadNotices || 0) > 0 && page !== 'notifications'],
-    ['activity', 'Atividade', () => openPage('activity'), ['activity', 'activity-usage'].includes(page), false],
-    ['shield', 'Aprovações', () => openPage('approvals'), page === 'approvals', Boolean(data.approvals?.length) && page !== 'approvals'],
-    ['book', 'Feed', () => openPage('feed'), page === 'feed', false],
-    ['spark', 'Ideias', () => openPage('ideas'), page === 'ideas', false],
-    ['calendar', 'Metas', () => openPage('goals'), page === 'goals', false],
-    ['folder', 'Biblioteca', () => openPage('library'), ['library', 'library-watches', 'library-style', 'library-map'].includes(page), false],
-    ['wallet', 'Carteira', () => openPage('wallet'), page === 'wallet', false]
+    ['folder', 'Biblioteca', () => openPage('library'), ['library', 'library-watches', 'library-style', 'library-map'].includes(page), 0],
+    ['bolt', 'Rotinas', () => openPage('routines'), page === 'routines', 0]
   ];
-  const railButton = (icon, label, shown, onPress, on, dot) => <Pressable key={label} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected: Boolean(on) }} onPress={onPress} style={({ hovered }) => [s.railItem, hovered && s.railHover, on && s.railOn]}>
-    <Icon name={icon} size={18} color={on ? C.accent : C.muted} /><Text style={[s.railText, on && { color: C.text, fontFamily: F.s }]} numberOfLines={1}>{shown}</Text>{dot ? <View style={s.dot} /> : null}</Pressable>;
+  const footRail = [
+    ['bell', 'Notificações', () => openPage('notifications'), ['notifications', 'activity', 'approvals'].includes(page), bellCount],
+    ['settings', 'Ajustes', () => openPage('settings'), page === 'settings', 0]
+  ];
+  const railButton = (icon, label, shown, onPress, on, count) => <Pressable key={label} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected: Boolean(on) }} onPress={onPress} style={({ hovered }) => [s.railItem, hovered && s.railHover, on && s.railOn]}>
+    <Icon name={icon} size={18} color={on ? C.accent : C.muted} /><Text style={[s.railText, on && { color: C.text, fontFamily: F.s }]} numberOfLines={1}>{shown}</Text>
+    {count > 0 ? <View style={s.railBadge}><Text style={s.railBadgeText}>{count > 99 ? '99+' : count}</Text></View> : null}</Pressable>;
   const nameOf = tab => (tab.kind === 'room' ? roomList.find(item => item.id === tab.id)?.name : bots.find(item => item.id === tab.id)?.name) || '…';
   const faceOf = tab => tab.kind === 'room' ? <Icon name="bots" size={16} color={C.muted} /> : <Avatar bot={bots.find(item => item.id === tab.id) || { name: '?' }} size={20} animated={false} />;
   const effectiveListWidth = compact ? 60 : Math.min(listWidth, Math.max(200, Math.round(width * 0.24)));
@@ -299,17 +324,13 @@ export function DesktopShell({ team, onTeam, onCreateChief, data: fallback, erro
   const panelWidth = wide && side.view === 'browser' ? Math.min(760, Math.max(400, Math.round(width * 0.45))) : Math.min(320, Math.max(260, width - 80));
   return <View style={s.desk}>
     <View style={s.rail}>
-      <ScrollView style={{ flex: 1, width: '100%' }} contentContainerStyle={{ alignItems: 'center', gap: 2, paddingBottom: 6 }} showsVerticalScrollIndicator={false}>
-        {mainRail.map(([icon, label, onPress, on, dot]) => railButton(icon, label, label, onPress, on, dot))}
+      <View style={{ flex: 1, width: '100%', alignItems: 'center', gap: 2 }}>
+        {mainRail.map(([icon, label, onPress, on, count]) => railButton(icon, label, label, onPress, on, count))}
         <View style={s.railRule} />
-        {menuRail.map(([icon, label, onPress, on, dot]) => railButton(icon, label, label, onPress, on, dot))}
-      </ScrollView>
+        {menuRail.map(([icon, label, onPress, on, count]) => railButton(icon, label, label, onPress, on, count))}
+      </View>
       <View style={{ width: '100%', alignItems: 'center', paddingTop: 4, gap: 2 }}>
-        {railButton('settings', 'Ajustes', 'Ajustes', () => openPage('settings'), page === 'settings', false)}
-        <View style={{ alignItems: 'center' }}>
-          <IconButton icon="alert" label="Reportar um problema ou pedir uma melhoria" onPress={() => setReport(true)} size={28} />
-          <IconButton icon="info" label="Ajuda e atalhos" onPress={() => setHelp(true)} size={28} />
-        </View>
+        {footRail.map(([icon, label, onPress, on, count]) => railButton(icon, label, label, onPress, on, count))}
       </View>
     </View>
     {page ? <View style={{ flex: 1, minWidth: 0 }}><View style={[s.tabs, { justifyContent: 'flex-end', minHeight: 46 }]}><DesktopUpdate inline /><UsageRings data={data} /></View><View style={[s.panel, { marginTop: 0 }]}><DesktopAreaFade areaKey={page}>{page === 'negotiations' ? <NegotiationsSheet inline negotiations={data.negotiations || []} bots={data.bots || []} onOpen={(target, tab) => onProfile(target, tab)} /> : pages[page] || null}</DesktopAreaFade></View></View> : <>
@@ -402,7 +423,7 @@ export function DesktopShell({ team, onTeam, onCreateChief, data: fallback, erro
       </SideFrame>
     </DesktopReveal>
     {(() => { const shown = (fullBotId && bots.find(item => item.id === fullBotId)) || bot; return full && (shown || native) ? <BrowserFull bot={shown} data={data} call={call} onControl={who => onBrowserControl(shown.id, who)} onFile={onFile} onClose={() => setFull(false)} onSend={shown && shown.id !== bot?.id && onSendTo ? text => onSendTo(shown.id, text) : onSend} /> : null; })()}
-    <Palette visible={palette} onClose={() => setPalette(false)} bots={bots} rooms={roomList} onOpen={id => { onPage(null); onOpen(id); }} onRoom={id => { onPage(null); onRoom(id); }} onSearch={onSearch} onCreate={onCreate} />
+    <Palette visible={palette} onClose={() => setPalette(false)} bots={bots} rooms={roomList} onOpen={id => { onPage(null); onOpen(id); }} onRoom={id => { onPage(null); onRoom(id); }} onSearch={onSearch} onCreate={onCreate} onNewRoom={onNewRoom} onPage={openPage} onHelp={() => setHelp(true)} onReport={() => setReport(true)} />
     <Help visible={help} onClose={() => setHelp(false)} onGuide={() => { setHelp(false); onPage('guide'); }} />
     <ReportSheet visible={report} onClose={() => setReport(false)} />
     {menu ? <Modal transparent visible animationType="none" onRequestClose={() => setMenu(null)}><Pressable style={{ flex: 1 }} onPress={() => setMenu(null)} onContextMenu={event => { event?.preventDefault?.(); setMenu(null); }}>

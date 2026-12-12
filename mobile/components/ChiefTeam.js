@@ -15,7 +15,7 @@ const s = themed(() => ({
 }));
 
 const selectStatus = ({ data }) => data && ({ bots: data.bots.map(({ id }) => ({ id })), approvals: data.approvals, active: data.active, presence: data.presence, pendingItems: data.pendingItems, timeZone: data.timeZone });
-export function ChiefStatus({ onTeam }) {
+export function ChiefStatus({ onTeam, onApprovals }) {
   const data = useStore(selectStatus);
   const [now, setNow] = useState(Date.now);
   useEffect(() => { const timer = setInterval(() => setNow(Date.now()), 60000); return () => clearInterval(timer); }, []);
@@ -25,7 +25,7 @@ export function ChiefStatus({ onTeam }) {
   const count = data.approvals?.length || 0;
   return status || count ? <View style={s.bar}>
     {status ? <Pressable accessibilityRole="button" onPress={onTeam} style={s.link}><Text style={s.status}>{status}</Text><Icon name="right" size={14} color={C.muted} /></Pressable> : null}
-    {count ? <Pressable accessibilityRole="button" onPress={onTeam} style={s.link}><Icon name="shield" size={15} color={C.amber} /><Text style={s.approval}>Revisar {count} {count === 1 ? 'aprovação' : 'aprovações'}</Text></Pressable> : null}
+    {count ? <Pressable accessibilityRole="button" onPress={onApprovals || onTeam} style={s.link}><Icon name="shield" size={15} color={C.amber} /><Text style={s.approval}>Revisar {count} {count === 1 ? 'aprovação' : 'aprovações'}</Text></Pressable> : null}
   </View> : null;
 }
 

@@ -34,7 +34,7 @@ const readWebFile = file => ({ id: `${Date.now()}-${Math.random().toString(36).s
 
 // When this visit began: the team's replies from before it are not news on the empty start.
 const visitStart = new Date().toISOString();
-export function ChatView({ tourTip, onNewRoutine, onDeliveryStep, memoryVersion, nav, connectionBusy, onMemory, onTeam, onTeamRoom, interactive = true, savedFiles, drafts, draftKeys, onQueuePause, onSteer, onCancelTask, onPin, onReact, onDeleteMessage, focusMessage, voiceTrigger = 0, bot, data, error, onLogs, draft, setDraft, sending, saving, mode, onBack, onSend, onRetry, onSettings, onConnection, onDelete, onCancel, onProfile, onRespond, approvalBusy, onActivity, onReserve, onBrowserControl, browserCall, onPhoneStop, onPhoneControl, onFile, fileBusy, incoming, onIncoming, passwordAsk, onPasswordAnswer, more, onEarlier }) {
+export function ChatView({ tourTip, onNewRoutine, onDeliveryStep, memoryVersion, nav, bell, onApprovals, connectionBusy, onMemory, onTeam, onTeamRoom, interactive = true, savedFiles, drafts, draftKeys, onQueuePause, onSteer, onCancelTask, onPin, onReact, onDeleteMessage, focusMessage, voiceTrigger = 0, bot, data, error, onLogs, draft, setDraft, sending, saving, mode, onBack, onSend, onRetry, onSettings, onConnection, onDelete, onCancel, onProfile, onRespond, approvalBusy, onActivity, onReserve, onBrowserControl, browserCall, onPhoneStop, onPhoneControl, onFile, fileBusy, incoming, onIncoming, passwordAsk, onPasswordAnswer, more, onEarlier }) {
   const retryMessage = useLiveCallback(onRetry);
   const [draftTime] = useState(() => new Date().toISOString());
   const [held, setHeld] = useState(null);
@@ -208,7 +208,7 @@ export function ChatView({ tourTip, onNewRoutine, onDeliveryStep, memoryVersion,
     : showBrowser ? <BotBrowserPanel key={browserKey} bot={bot} browser={data.browser} pc={pcBrowser} call={browserCall} onControl={onBrowserControl} onClose={() => setBrowserOpen(false)} side={side} onFile={onFile} color={hue} /> : null;
   const toggleBrowser = () => assumed ? setBrowserKey(key => key + 1) : setBrowserOpen(value => !value);
   return <View style={styles.chatScreen} onLayout={event => setWidth(event.nativeEvent.layout.width)}>
-    {!desktop ? <ChatTop bot={bot} faceless={showHero || (!bot.isChief && !bot.messageCount && !rows.length)} onProfile={onProfile} onBack={onBack} nav={bot.isChief ? nav : null}
+    {!desktop ? <ChatTop bot={bot} faceless={showHero || (!bot.isChief && !bot.messageCount && !rows.length)} onProfile={onProfile} onBack={onBack} nav={bot.isChief ? nav : null} bell={bot.isChief ? bell : null}
       avatarState={mascotStatus.state}
       state={mascotStatus.chatLabel || (limit ? 'pausado' : remote ? 'no computador' : '')} stateColor={mascotTone}
       modelsOpen={showModels && !working} onModels={() => setShowModels(value => !value)}
@@ -225,7 +225,7 @@ export function ChatView({ tourTip, onNewRoutine, onDeliveryStep, memoryVersion,
             <Text style={styles.chatSubtitle} numberOfLines={1}>{asleep ? `Offline · ${seenText(data.presence[bot.id], true)}` : `${bot.home === 'any' && data.presence?.[bot.id]?.where === 'pc' ? 'No computador · ' : ''}${findModel(data.models || [], selection)?.displayName || 'Escolha o modelo'} · ${EFFORT_NAMES[selection?.reasoningEffort] || 'Padrão'}`}</Text><Icon name="down" size={13} color={C.muted} /></Pressable>}
       </View>
     </View>}
-    {bot.isChief ? <ChiefStatus onTeam={onTeam} /> : null}
+    {bot.isChief ? <ChiefStatus onTeam={onTeam} onApprovals={onApprovals} /> : null}
     {tourTip}
     {status ? <View style={desktop ? null : { paddingHorizontal: 12 }}><Notice text={status} loading={connectionBusy} onRetry={onConnection} onConnect={native?.ai && (!(data.models || []).length || /não está conectad|Entre n|Instale o|Nenhuma IA/.test(status)) ? () => desktopBus.emit('open-guide') : null} onLogs={error ? onLogs : null} /></View> : null}
     {showModels && !working ? <View style={styles.modelPanel}><ModelSettings models={data.models || []} connections={remote && computer?.connections ? computer.connections : data.connections} selection={selection} disabled={busy} onChange={onSettings} aiAccounts={data.aiAccounts} home={bot.home || 'phone'} account={bot.aiAccount} /></View> : null}

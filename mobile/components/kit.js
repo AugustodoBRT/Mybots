@@ -13,6 +13,8 @@ const s = themed(() => ({
   title: { color: C.text, fontFamily: F.b, fontSize: 18, textAlign: 'center' },
   sub: { color: C.muted, fontFamily: F.m, fontSize: 12.5, textAlign: 'center' },
   dot: { position: 'absolute', top: 6, right: 6, width: 10, height: 10, borderRadius: 5, backgroundColor: C.accent, borderWidth: 2, borderColor: C.surface },
+  badge: { position: 'absolute', top: 1, right: 1, minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 4, backgroundColor: C.accent, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: C.surface },
+  badgeText: { color: C.accentInk, fontFamily: F.x, fontSize: 10 },
   heading: { color: C.muted, fontFamily: F.s, fontSize: 13, marginTop: 14, marginBottom: 8, marginLeft: 6 },
   card: { backgroundColor: C.surface, borderRadius: 22, paddingHorizontal: 16 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 11, minHeight: 56 },
@@ -34,9 +36,10 @@ const s = themed(() => ({
 }));
 
 /** A round button of the top bar (46, the surface tone; `on` fills it with the accent). */
-export function RoundButton({ icon, label, onPress, on, dot, children }) {
+export function RoundButton({ icon, label, onPress, on, dot, count = 0, children }) {
   return <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} hitSlop={4} style={({ pressed }) => [s.round, on && s.roundOn, pressed && { opacity: 0.7 }]}>
-    {children || <Icon name={icon} size={22} color={on ? C.accentInk : C.text} />}{dot ? <View style={s.dot} /> : null}
+    {children || <Icon name={icon} size={22} color={on ? C.accentInk : C.text} />}
+    {count > 0 ? <View style={s.badge}><Text style={s.badgeText}>{count > 99 ? '99+' : count}</Text></View> : dot ? <View style={s.dot} /> : null}
   </Pressable>;
 }
 

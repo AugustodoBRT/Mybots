@@ -198,7 +198,7 @@ export function HomeScreen(props) {
  * Seus bots on the phone (redesign, stage 1): the Chefe on top, the specialists and the rooms in grouped lists, a button for a new bot.
  * The computer's window keeps HomeScreen.
  */
-export function TeamScreen({ onBack, onOpen, onProfile, onCreate, onRoom, onNewRoom, onCreateChief }) {
+export function TeamScreen({ onBack, onOpen, onProfile, onCreate, onRoom, onNewRoom, onCreateChief, onSearch }) {
   const data = useStore(selectHome);
   if (!data) return null;
   const all = (data.bots || []).filter(bot => !bot.deletedAt);
@@ -207,7 +207,8 @@ export function TeamScreen({ onBack, onOpen, onProfile, onCreate, onRoom, onNewR
   const word = bot => { const state = stateOf(bot, data); return state === 'waiting' ? 'espera você' : state === 'sleeping' ? (data.active?.includes(bot.id) ? 'esperando o computador' : 'dormindo') : state === 'working' ? 'trabalhando' : ''; };
   const line = bot => { const latest = latestOf(bot); return [word(bot), latest?.origin === 'routine' ? `Rotina · ${latest.routineTitle}` : plain(latest?.text)].filter(Boolean).join(' · ') || 'Pronto para começar'; };
   return <View style={{ flex: 1, backgroundColor: C.bg }}>
-    <TopBar title="Seus bots" left={onBack ? <RoundButton icon="back" label="Voltar" onPress={onBack} /> : undefined} right={<RoundButton icon="plus" label="Novo bot" onPress={onCreate} />} />
+    <TopBar title="Seus bots" left={onBack ? <RoundButton icon="back" label="Voltar" onPress={onBack} /> : undefined}
+      right={<View style={{ flexDirection: 'row', gap: 8 }}>{onSearch ? <RoundButton icon="search" label="Buscar" onPress={onSearch} /> : null}<RoundButton icon="plus" label="Novo bot" onPress={onCreate} /></View>} />
     <Page tabs={false}>
       {chief ? <Group rows={[{ key: chief.id, title: `${chief.name} · Chefe`, sub: 'organiza os outros e te avisa', picture: <Avatar bot={chief} size={56} state={stateOf(chief, data)} animated={false} />, onPress: () => onOpen(chief.id) }]} />
         : onCreateChief ? <Pill icon="plus" title="Crie o seu Chefe" onPress={onCreateChief} disabled={!data.models?.length} /> : null}

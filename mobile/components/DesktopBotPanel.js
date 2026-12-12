@@ -181,7 +181,7 @@ export function DesktopBotPanel({ bot, room, data, call, onClose, onProfile, onB
           </View>)}
         </View> : null}
         <ActivityFeed call={call} revision={data?.activity?.[0]?.id} targetIds={targetIds} onOrigin={openOrigin} />
-        {onPage ? <Pressable accessibilityRole="button" onPress={() => onPage('activity')} style={s.linkBtn}>
+        {onPage ? <Pressable accessibilityRole="button" onPress={() => onPage('notifications')} style={s.linkBtn}>
           <Text style={s.linkText}>Ver atividade completa</Text>
         </Pressable> : null}
       </> : null}

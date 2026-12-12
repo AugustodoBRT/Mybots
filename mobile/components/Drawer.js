@@ -13,9 +13,11 @@ const s = themed(() => ({
   head: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 4, marginBottom: 14 },
   headName: { color: C.text, fontFamily: F.b, fontSize: 17 },
   headSub: { color: C.muted, fontFamily: F.m, fontSize: 12.5 },
+  searchBtn: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: C.surface },
   item: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 48, paddingHorizontal: 10, borderRadius: 16 },
   itemOn: { backgroundColor: C.surface },
-  itemText: { flex: 1, color: C.text, fontFamily: F.s, fontSize: 15.5 },
+  itemIcon: { width: 24, height: 24, alignItems: 'center', justifyContent: 'center' },
+  itemText: { color: C.text, fontFamily: F.s, fontSize: 15.5, lineHeight: 20 },
   itemTextOn: { color: C.text },
   sub: { color: C.muted, fontFamily: F.m, fontSize: 12.5 },
   count: { color: C.muted, fontFamily: F.m, fontSize: 13.5 },
@@ -39,7 +41,7 @@ export function botStatus(bot, data) {
  * The side menu: where the app goes and the other bots. A dot or a count says something waits; the decision itself stays where it
  * happens. `items` is [{ key, label, icon, count, dot, onPress, on, sub, bot, rule, section }]; `head` (optional) is the bot at the top.
  */
-export function Drawer({ visible, onClose, items, footer, head }) {
+export function Drawer({ visible, onClose, items, footer, head, onSearch }) {
   const { width } = useWindowDimensions(); const panelWidth = Math.min(320, Math.round(width * 0.84));
   const slide = useRef(new Animated.Value(-panelWidth)).current;
   const reduceRef = useRef(Boolean(globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches));
@@ -51,16 +53,18 @@ export function Drawer({ visible, onClose, items, footer, head }) {
     slide.setValue(-panelWidth);
     Animated.timing(slide, { toValue: 0, duration: 220, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
   }, [visible, panelWidth]);
+  const searchButton = onSearch ? <Pressable accessibilityRole="button" accessibilityLabel="Buscar" onPress={() => { onClose(); onSearch(); }}
+    style={({ pressed }) => [s.searchBtn, pressed && { opacity: 0.7 }]}><Icon name="search" size={20} color={C.text} /></Pressable> : null;
   return <Modal transparent visible={visible} animationType={reduceRef.current ? 'none' : 'fade'} onRequestClose={onClose}>
     <View style={s.backdrop}>
       <Animated.View style={[s.panel, { width: panelWidth, transform: [{ translateX: slide }] }]} accessibilityViewIsModal>
-        {head ? <View style={s.head}><Avatar bot={head.bot} size={46} animated={false} /><View style={{ flex: 1 }}><Text style={s.headName} numberOfLines={1}>{head.bot.name}</Text><Text style={s.headSub}>{head.sub}</Text></View></View>
-          : <View style={s.brand}><Text style={s.brandText}>mybots</Text><View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: C.accent, marginTop: 8 }} /></View>}
+        {head ? <View style={s.head}><Avatar bot={head.bot} size={46} animated={false} /><View style={{ flex: 1, minWidth: 0 }}><Text style={s.headName} numberOfLines={1}>{head.bot.name}</Text><Text style={s.headSub} numberOfLines={1}>{head.sub}</Text></View>{searchButton}</View>
+          : <View style={s.brand}><Text style={s.brandText}>mybots</Text><View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: C.accent, marginTop: 8 }} /><View style={{ flex: 1 }} />{searchButton}</View>}
         <ScrollView>
           {items.map(item => item.rule ? <View key={item.key} style={s.rule} /> : item.section ? <Text key={item.key} style={s.section}>{item.section}</Text> : <Pressable key={item.key} accessibilityRole="button" accessibilityLabel={item.label} accessibilityState={{ selected: Boolean(item.on) }}
             onPress={() => { onClose(); item.onPress?.(); }} style={({ pressed }) => [s.item, item.on && s.itemOn, item.bot && { minHeight: 56 }, pressed && { opacity: 0.7 }]}>
-            {item.bot ? <Avatar bot={item.bot} size={38} animated={false} /> : <Icon name={item.icon} size={22} color={item.on ? C.accent : C.text} />}
-            <View style={{ flex: 1, justifyContent: 'center', alignSelf: 'stretch' }}><Text style={[s.itemText, item.on && s.itemTextOn]} numberOfLines={1}>{item.label}</Text>{item.sub ? <Text style={[s.sub, item.subColor && { color: item.subColor }]} numberOfLines={1}>{item.sub}</Text> : null}</View>
+            {item.bot ? <Avatar bot={item.bot} size={38} animated={false} /> : <View style={s.itemIcon}><Icon name={item.icon} size={22} color={item.on ? C.accent : C.text} /></View>}
+            <View style={{ flex: 1, justifyContent: 'center' }}><Text style={[s.itemText, item.on && s.itemTextOn]} numberOfLines={1}>{item.label}</Text>{item.sub ? <Text style={[s.sub, item.subColor && { color: item.subColor }]} numberOfLines={1}>{item.sub}</Text> : null}</View>
             {item.dot ? <View style={s.dot} accessibilityLabel="precisa de você" /> : item.count ? <Text style={s.count}>{item.count}</Text> : null}
           </Pressable>)}
         </ScrollView>

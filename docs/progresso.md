@@ -2643,3 +2643,4 @@ Plano em `docs/planos/paridade-muse-duet.md`. Rodada 1 com os dois agentes no PC
 - `loadSupervisorState` lê de novo quando `appStore.snapshot` recusa uma resposta atrasada; antes uma aprovação podia esperar o próximo evento.
 - Contador do sino em `mobile/state/bell.js`, com `unreadNoticesByPending` vindo do supervisor.
 - Falta (próximas rodadas): conversas laterais por assunto, controle da tela inteira em Computador, e o ensaio em Android real.
+- A conversa sumia ao abrir em quem já tinha resetado o app: a cópia local abria sem a geração do reset, `appStore.setData` limpava `chats` quando o estado chegava, e `loadChat` descartava a página lida nesse meio. Agora `cachedState` abre com a geração, o modo "MyBots do computador" também abre com a cópia, e a página descartada é pedida de novo. Falta ver no Android real.

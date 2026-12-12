@@ -2,7 +2,7 @@ import { memoryMenu, useConversationMemory } from '../state/conversation-memory'
 import { ChiefStatus, DelegationCards } from '../components/ChiefTeam';
 import { ChiefHero } from '../components/ChiefHero';
 import { botStateInfo } from '../mascot-state';
-import { openedLine } from '../state/sessions';
+import { inTime, openedLine } from '../state/sessions';
 import { KeyboardArea } from '../keyboard';
 import { useMemo } from 'react';
 import { useStore } from '../state/useStore';
@@ -55,7 +55,7 @@ export function ChatView({ tourTip, onNewRoutine, onDeliveryStep, memoryVersion,
     return onDeliveryStep(step, message);
   });
   // Continuous conversation: all messages stay in chronological order (newest at the bottom), hiding legacy session-open markers.
-  const messages = useMemo(() => bot.messages.filter(item => !item.feedOnly && !openedLine(item)).reverse(), [bot.messages]);
+  const messages = useMemo(() => inTime(bot.messages.filter(item => !item.feedOnly && !openedLine(item))).reverse(), [bot.messages]);
   const liveText = drafts?.[bot.id];
   const liveId = liveText ? draftKeys?.[bot.id] || 'draft:' + bot.id : null;
   const rows = useMemo(() => liveId ? [{ id: liveId, role: 'assistant', status: 'complete', streaming: true, createdAt: draftTime }, ...messages] : messages, [messages, liveId, draftTime]);

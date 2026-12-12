@@ -30,3 +30,10 @@ export function sessionsOf(messages) {
   }
   return out.sort((a, b) => b.last.localeCompare(a.last));
 }
+
+/** Oldest first by the hour each message was written: what another device sent later goes to its place, not to the end. */
+export function inTime(messages) {
+  let last = '';
+  return messages.map((message, index) => ({ message, index, at: last = message.createdAt || last }))
+    .sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : a.index - b.index)).map(row => row.message);
+}

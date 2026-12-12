@@ -31,7 +31,7 @@ import { useComputerVault } from './native';
 import { loadLink, currentLink, pairFromQr, forgetLink, RemoteSocket } from './pc-backend';
 import { SetupScreen } from './components/Setup';
 import { DesktopUpdate } from './components/DesktopUpdate';
-import { emptyLocalStore, createId, validateBackup, conversationCache, cachedConversations } from './local';
+import { emptyLocalStore, createId, validateBackup, conversationCache, cachedState } from './local';
 import { embeddedEnabled, embeddedSupported, setEmbedded, nativeAvailable, passwordOffer, onPasswordOffer, runNative, readLocalStore, writeLocalStore, readSecretsKey, notificationPermission, readConnectorBundle, flushNotifications, startKeepAlive, showBotNotification, readPairing, supervisorParts, savePairing, fileStage, fileAction, resetBotCache, copyLogText, takeLaunchBot, takeLaunchIntent, onOpenBot, takeShare, onShare, updateCheck, onUpdate, updateCanInstall, updateInstall, passwordOfferAnswer, readDeviceInfo, phoneStopNow } from './native';
 import { SupervisorClient } from './supervisor-client';
 import { localSupervisorRecovery, localSupervisorAlive } from './local-supervisor';
@@ -321,14 +321,16 @@ function AppMain() {
     if (pending) { if (older !== pending.older) { await pending.work.catch(() => {}); return loadChat(target, older, limit); } return pending.work; }
     const before = older ? chatsRef.current[key]?.before : undefined;
     if (older && !before) return;
+    let stale = false;
     const work = (async () => {
     const baseline = appStore.getSnapshot().chats[key]?.messages || [];
     const reset = appStore.getSnapshot().data?.reset;
     const page = await supervisor.current.call('chat.page', { ...target, ...(before ? { before } : {}), ...(limit ? { limit } : {}) });
-    if (appStore.getSnapshot().data?.reset !== reset) return;
+    // Read across a reset: what came may be from before it. Ask again, or the conversation would stay empty.
+    if (appStore.getSnapshot().data?.reset !== reset) { stale = true; return; }
     appStore.page(key, page, older, baseline);
     if (!older) setData(old => old ? { ...old, bots: old.bots?.map(bot => bot.id === key ? { ...bot, unread: 0 } : bot), rooms: old.rooms?.map(room => room.id === key ? { ...room, unread: 0 } : room) } : old);
-    })().finally(() => loadingPages.current.delete(key));
+    })().finally(() => loadingPages.current.delete(key)).then(() => stale && !older ? loadChat(target, false, limit) : undefined);
     loadingPages.current.set(key, { work, older }); return work;
   }, []);
   // After a missed event or a reconnection: the state again, and the latest page of each loaded conversation.
@@ -405,13 +407,22 @@ function AppMain() {
   });
 
   const localRecovery = useRef(null);
+  // The saved conversations, with the reset generation they belong to: without it the first state looked like a reset just made and wiped the screen.
+  const openSaved = saved => {
+    const opened = cachedState(saved, appStore.getSnapshot());
+    if (!opened) return;
+    if (opened.data.reset) lastReset.current = opened.data.reset;
+    setData(opened.data); setChats(opened.chats);
+  };
   const refreshPhone = useCallback(async (saved = localCache) => {
     if (!nativeAvailable && !desktop && !pwa) throw new Error('O supervisor exige o APK próprio do MyBots.');
     if (phoneConnecting.current) return phoneConnecting.current;
     phoneConnecting.current = (async () => {
       // Using the computer's MyBots: connect to it over the secure channel and load its state.
       if (backendRef.current === 'pc') {
-        setData(current => current || { bots: [], active: [], models: [], supervisorConnected: false, connection: { available: false, loggedIn: false, message: 'Conectando ao seu computador…' }, device: 'MyBots no computador' });
+        // The conversation saved from the computer shows right away; a copy of the phone's own MyBots is another history.
+        openSaved(saved?.backend === 'pc' ? saved : null);
+        setData(current => ({ active: [], models: [], supervisorConnected: false, connection: { available: false, loggedIn: false, message: 'Conectando ao seu computador…' }, device: 'MyBots no computador', ...(current || {}), bots: current?.bots || [] }));
         await supervisor.current.connect({ port: 0, token: 'canal' });
         return loadSupervisorState();
       }
@@ -422,7 +433,7 @@ function AppMain() {
       }
       const store = { ...emptyLocalStore(), ...(saved || {}), mode: 'phone', bots: saved?.bots || [] };
       setLocalCache(store);
-      setChats(current => ({ ...cachedConversations(store), ...current }));
+      openSaved(store);
       // While reconnecting the screen keeps what it had: the old saved list in its place sent the conversation back to the start page for an instant.
       setData(current => ({ ...(current || {}), bots: current?.bots || store.bots.filter(bot => !bot.deletedAt), rooms: current?.rooms || store.rooms || [], active: current?.active || [], models: current?.models || [],
         supervisorConnected: supervisor.current.authenticated, connection: supervisor.current.authenticated ? current?.connection : { available: false, loggedIn: false, message: 'Conectando ao MyBots deste celular…' }, device: 'Neste celular' }));

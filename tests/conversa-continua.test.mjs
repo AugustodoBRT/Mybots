@@ -310,6 +310,51 @@ test('um estado que chegou atrasado em relação a um evento é lido de novo', a
   assert.deepEqual(store.getSnapshot().data.approvals, [{ id: 'a1' }]);
 });
 
+test('abrir o app depois de um reset antigo mostra a conversa guardada e não a apaga quando o estado chega', async () => {
+  const { createStore, selectConversation } = await import('../mobile/state/store.js');
+  const { cachedState } = await import('../mobile/local.js');
+  const messages = [{ id: '1', role: 'user', text: 'Oi' }, { id: '2', role: 'assistant', text: 'Bom dia!' }];
+  const open = saved => {
+    const store = createStore(); const opened = cachedState(saved, store.getSnapshot());
+    store.setData(opened.data); store.setChats(opened.chats); return store;
+  };
+  const shown = store => selectConversation('c')(store.getSnapshot()).bot.messages.length;
+  for (const reset of ['', '000000000001:a']) {
+    const store = open({ reset, bots: [{ id: 'c', isChief: true, messageCount: 2, messages }] });
+    assert.equal(shown(store), 2, 'a conversa aparece antes de conectar');
+    store.snapshot({ seq: 5, reset, supervisorConnected: true, bots: [{ id: 'c', isChief: true, messageCount: 2 }], rooms: [] });
+    assert.equal(shown(store), 2, 'e continua depois de conectar');
+  }
+  // A reset really made on the other device still clears this one.
+  const old = open({ reset: '000000000001:a', bots: [{ id: 'c', isChief: true, messages }] });
+  old.snapshot({ seq: 5, reset: '000000000002:b', supervisorConnected: true, bots: [{ id: 'c', isChief: true, messageCount: 0 }], rooms: [] });
+  assert.equal(shown(old), 0);
+  // A reconnection never brings back a copy from before the reset.
+  assert.equal(cachedState({ reset: '000000000001:a', bots: [{ id: 'c', messages }] }, old.getSnapshot()), null);
+});
+
+test('uma página lida enquanto o estado trocava é pedida de novo, e a conversa não fica vazia', async () => {
+  const source = readFileSync(new URL('../mobile/App.js', import.meta.url), 'utf8');
+  const start = source.indexOf('const loadChat = useCallback('), end = source.indexOf('}, []);', start) + 7;
+  let reset; const answers = [], pages = [];
+  const loadChat = new Function('useCallback', 'loadingPages', 'chatsRef', 'appStore', 'supervisor', 'setData', `${source.slice(start, end)} return loadChat;`)(
+    fn => fn, { current: new Map() }, { current: {} },
+    { getSnapshot: () => ({ chats: {}, data: { reset } }), page: (key, page) => pages.push(page.name) },
+    { current: { call: () => new Promise(resolve => answers.push(resolve)) } }, () => {});
+  const first = loadChat({ botId: 'c' }), joined = loadChat({ botId: 'c' });
+  reset = '000000000001:a'; answers[0]({ name: 'antes' });
+  await new Promise(resolve => setTimeout(resolve, 20));
+  assert.equal(answers.length, 2); answers[1]({ name: 'conversa' });
+  await Promise.all([first, joined]);
+  assert.deepEqual(pages, ['conversa']);
+});
+
+test('mensagens que chegaram depois pela sincronização entram no horário em que foram escritas', async () => {
+  const { inTime } = await import('../mobile/state/sessions.js');
+  const rows = [['a', '2026-12-11T11:00:08Z'], ['b', '2026-12-11T18:09:59Z'], ['c', '2026-12-11T11:00:19Z'], ['d'], ['e', '2026-12-12T08:00:00Z']].map(([id, createdAt]) => ({ id, createdAt }));
+  assert.equal(inTime(rows).map(row => row.id).join(''), 'acdbe');
+});
+
 test('conversa contínua no navegador real: abre na última mensagem, carrega anteriores e não chama notes.graph', { skip: !hasChrome, timeout: 600000 }, async t => {
   const directory = await mkdtemp(join(tmpdir(), 'mybots-continua-'));
   const ui = join(directory, 'ui');

@@ -194,7 +194,7 @@ test('Chromium: busca em tudo (Ctrl+Shift+F + barra), rolar até mensagem antiga
   page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
 
   await page.goto(`http://127.0.0.1:${web.address().port}/`);
-  await page.getByLabel('Buscar', { exact: true }).first().waitFor({ timeout: 40000 });
+  await page.getByLabel('Buscar bot ou sala (Ctrl+K)').first().waitFor({ timeout: 40000 });
 
   // Ctrl+K remains the quick bot switcher; Ctrl+Shift+F opens full search.
   await page.keyboard.press('Control+k');
@@ -221,8 +221,8 @@ test('Chromium: busca em tudo (Ctrl+Shift+F + barra), rolar até mensagem antiga
   await page.getByRole('tab', { name: /Ana/ }).waitFor();
   await page.getByText('O documento Alfa antigo já foi arquivado aqui.', { exact: true }).first().waitFor({ timeout: 15000 });
 
-  // Reopening search from the rail button shows "alfa" in Recents.
-  await page.getByLabel('Buscar', { exact: true }).first().click();
+  // Reopening search with Ctrl+Shift+F shows "alfa" in Recents.
+  await page.keyboard.press('Control+Shift+f');
   await page.getByText('Recentes', { exact: true }).waitFor();
   await page.getByLabel('Buscar alfa', { exact: true }).waitFor();
   await page.getByLabel('Fechar busca').click();

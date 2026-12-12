@@ -56,7 +56,7 @@ const addUsage = (app, botId, daysAgo, input, cached, output, model = 'gpt-6.1-s
   for (const label of ['Novo bot', 'Nova sala', 'Buscar']) await seen(label);
   await page.getByLabel('Buscar (Ctrl+K)').waitFor();
   for (const name of ['Atlas', 'Clara', 'Nico']) await page.getByLabel(`Conversar com ${name}`).first().waitFor();
-  for (const label of ['Conversa', 'Hoje', 'Computador', 'Meu bot', 'Atividade', 'Rotinas', 'Carteira', 'Ideias', 'Metas', 'Biblioteca', 'Ajustes', 'Ajuda e atalhos']) await page.getByLabel(label, { exact: true }).first().waitFor();
+  for (const label of ['Conversa', 'Hoje', 'Computador', 'Meu bot', 'Biblioteca', 'Rotinas', 'Notificações', 'Ajustes']) await page.getByLabel(label, { exact: true }).first().waitFor();
 
   // A conversation opens in a tab, with the bot's panel open beside it (like Muse on the web): its state and three tabs.
   await page.getByLabel('Conversar com Atlas').first().click();
@@ -123,11 +123,13 @@ const addUsage = (app, botId, daysAgo, input, cached, output, model = 'gpt-6.1-s
   await page.getByLabel('Sua mensagem').fill('Veja os anexos'); await page.getByLabel('Enviar mensagem').click();
   await seen('Veja os anexos'); await page.getByLabel(/Imagem colada\.png/).first().waitFor(); await seen('arrastada.txt');
 
-  // Reportar: the window takes a message and a dropped picture (made smaller), sends both to the reports server, and the
+  // Reportar (via Ctrl+K): the window takes a message and a dropped picture (made smaller), sends both to the reports server, and the
   // dropped picture does not land in the open conversation.
   const reports = [];
   await page.route('https://mybots-rele.duckdns.org/relatos/enviar', route => { reports.push(JSON.parse(route.request().postData())); route.fulfill({ status: 201, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: '{"ok":true,"id":"1"}' }); });
-  await page.getByLabel('Reportar um problema ou pedir uma melhoria').click();
+  await page.keyboard.press('Control+k');
+  await page.getByLabel('Buscar e trocar de bot').fill('reportar');
+  await page.getByRole('button', { name: 'Reportar um problema', exact: true }).click();
   await page.getByLabel('Mensagem do relato').fill('O Canvas travou ao arrastar');
   await page.evaluate(async () => {
     const canvas = document.createElement('canvas'); canvas.width = 3200; canvas.height = 1000; canvas.getContext('2d').fillRect(0, 0, 50, 50);
@@ -172,26 +174,26 @@ const addUsage = (app, botId, daysAgo, input, cached, output, model = 'gpt-6.1-s
   // Ctrl+N starts the new bot; Esc/close leaves.
   await page.keyboard.press('Control+n'); await seen('Passo 1 de 3 · Rosto'); await page.getByLabel('Cancelar').first().click();
 
-  // Ajustes, Atividade, Rotinas and Carteira are whole pages beside the icon bar (not dialogs): the bar stays, the list goes.
-  const railStays = async () => { for (const label of ['Conversa', 'Atividade', 'Rotinas', 'Carteira', 'Ajustes']) await page.getByLabel(label, { exact: true }).first().waitFor({ state: 'visible' }); };
+  // Ajustes, Notificações, Rotinas, Biblioteca and Meu bot are whole pages beside the icon bar (not dialogs): the bar stays, the list goes.
+  const railStays = async () => { for (const label of ['Conversa', 'Hoje', 'Computador', 'Meu bot', 'Biblioteca', 'Rotinas', 'Notificações', 'Ajustes']) await page.getByLabel(label, { exact: true }).first().waitFor({ state: 'visible' }); };
   await page.getByLabel('Ajustes', { exact: true }).first().click(); await seen('Geral', { state: 'visible' }); await railStays();
   assert.equal(await page.getByLabel('Conversar com Atlas').count(), 0, 'a lista de conversas sai da frente');
   assert.equal(await page.getByLabel('Fechar os ajustes').count(), 0, 'não é um diálogo com botão de fechar');
   assert.equal(await page.getByText('Senhas e carteira').count(), 0, 'a carteira (cartões) é só do celular');
   await page.getByLabel(/^Senhas\./).first().waitFor();   // as senhas de sites também são do computador (v137)
-  for (const label of ['Iniciativa e avisos', 'Dispositivos', 'Novidades']) await page.getByLabel(new RegExp(`^${label}\\.`)).first().waitFor();
+  for (const label of ['Iniciativa e avisos', 'Dispositivos', 'Carteira', 'Novidades', 'Ajuda']) await page.getByLabel(new RegExp(`^${label}\\.`)).first().waitFor();
+  await page.getByLabel(/^Carteira\./).first().click(); await seen('Carteira no celular'); await page.getByText(/^Nenhuma negociação aberta\./).first().waitFor();
+  await page.getByLabel(/^Ajuda\./).first().click(); await seen('Como usar o MyBots'); await seen('Atalhos do teclado');
   await page.getByLabel(/^Aparência\./).first().click();
   await seen('Conversa');
   const settingsBox = await page.getByText('Conversa', { exact: true }).last().boundingBox(); assert.ok(settingsBox.x > 300, 'o conteúdo ocupa o espaço ao lado das categorias');
 
-  await page.getByLabel('Atividade', { exact: true }).first().click(); await railStays();
-  await page.getByRole('tab', { name: 'Feito' }).waitFor();
-  await page.getByRole('tab', { name: 'Em andamento' }).click();
-  await seen('Trabalhando agora');
-  await page.getByRole('tab', { name: 'Aprovações' }).click();
-  await seen('Esperando você'); await seen('Histórico');
-  await page.getByRole('tab', { name: 'Uso' }).click();
-  for (const heading of ['Gasto nos últimos 7 dias', 'Gasto de cada bot']) await seen(heading);
+  await page.getByLabel('Notificações', { exact: true }).first().click(); await railStays();
+  await seen('Tudo em dia por aqui');
+  await app.rpc('bot.create', { name: 'Chefe', isChief: true, ...selection });
+  await page.getByLabel('Meu bot', { exact: true }).first().click(); await railStays();
+  await page.getByRole('button', { name: /^Uso e limites\./ }).click();
+  for (const heading of ['Últimos 7 dias', 'Gasto nos últimos 7 dias', 'Gasto de cada bot']) await seen(heading);
   // The week is a line (not columns) with dollars; every bot is listed with its own spend, also the one that spent nothing.
   const chart = page.getByLabel(/^Gasto estimado por dia: /); await chart.waitFor(); await chart.locator('path').first().waitFor({ state: 'attached' });
   assert.ok((await chart.locator('path').count()) >= 1, 'o gráfico é uma linha');
@@ -199,17 +201,20 @@ const addUsage = (app, botId, daysAgo, input, cached, output, model = 'gpt-6.1-s
   await seen('Nenhuma resposta nesta semana');
   for (const name of ['Atlas', 'Clara', 'Nico']) assert.ok(await page.getByText(name, { exact: true }).count() >= 1, `${name} aparece no gasto`);
   const spend = await page.getByText(/^US\$ \d/).allInnerTexts(); assert.ok(spend.length >= 3, 'valores em dólar na página');
-  // Atividade is in tabs (Feito, Em andamento, Aprovações, Uso): Uso fills the page beside the icon bar.
   const box = await page.getByText('Gasto nos últimos 7 dias', { exact: true }).first().boundingBox();
   assert.ok(box && box.x > 60, 'o gasto fica na página, ao lado da barra de ícones');
-  await page.getByRole('tab', { name: 'Aprovações' }).click(); await seen('Esperando você');
-  await app.rpc('bot.create', { name: 'Chefe', isChief: true, ...selection });
   await page.getByLabel('Rotinas', { exact: true }).first().click(); await seen('Nenhuma rotina ainda'); await railStays();
   await page.getByLabel('Nova rotina', { exact: true }).click();
   await page.waitForFunction(() => [...document.querySelectorAll('textarea')].some(input =>
     input.getBoundingClientRect().width > 0 && input.value === 'Crie uma rotina: '));
-  await page.getByLabel('Carteira', { exact: true }).first().click(); await seen('Carteira no celular'); await page.getByText(/^Nenhuma negociação aberta\./).first().waitFor(); await railStays();
-  for (const [area, label] of [['Ideias', 'Ideias'], ['Metas', 'Metas'], ['Biblioteca', 'Biblioteca']]) { await page.getByLabel(area, { exact: true }).first().click(); await seen(label); await railStays(); }
+  await page.getByLabel('Biblioteca', { exact: true }).first().click(); await seen('Biblioteca'); await railStays();
+  for (const [query, label] of [['Ideias', 'Ideias'], ['Metas', 'Metas']]) {
+    await page.keyboard.press('Control+k');
+    await page.getByLabel('Buscar e trocar de bot').fill(query);
+    await page.keyboard.press('Enter');
+    await seen(label);
+    await railStays();
+  }
   // Outside conversations, the usage of each IA stays at the top: a ring around its mark, the details on hover.
   await page.getByLabel(/^Codex: \d+% livre nas 5 horas$/).first().waitFor();
   assert.equal(await page.getByText('Codex', { exact: true }).count(), 0, 'sem o nome escrito');
@@ -232,7 +237,7 @@ const addUsage = (app, botId, daysAgo, input, cached, output, model = 'gpt-6.1-s
   const original = app.db.usage.bind(app.db);
   app.db.usage = (...args) => { const usage = original(...args); for (const entry of Object.values(usage.bots)) delete entry.cost; usage.days = usage.days.map(({ cost, ...rest }) => rest); return usage; };
   await page.setViewportSize({ width: 1440, height: 900 }); await page.reload();
-  await page.getByLabel('Atividade', { exact: true }).first().click(); await page.getByRole('tab', { name: 'Uso' }).click(); await seen('Uso nos últimos 7 dias');
+  await page.getByLabel('Meu bot', { exact: true }).first().click(); await page.getByRole('button', { name: /^Uso e limites\./ }).click(); await seen('Uso nos últimos 7 dias');
   await page.getByText('O supervisor do celular ainda é de uma versão anterior', { exact: false }).first().waitFor();
   assert.ok(await page.getByText(/^≈ US\$ \d/).count() >= 1, 'o valor de cada bot vira estimativa local');
   assert.equal(await page.getByText('US$ 0,00', { exact: true }).count() < 4, true);

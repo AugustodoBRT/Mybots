@@ -381,11 +381,17 @@ test('tela de Notificações (NotificationsScreen): sem referências soltas, fil
     'react-native': { View: host('div'), Text: host('span'), Pressable: host('button'), ScrollView: host('main'), TextInput: host('input') },
     '../desktop': { desktop: null },
     '../theme': { themed: () => new Proxy({}, { get: () => ({}) }), C: new Proxy({}, { get: (_, k) => '#' + String(k) }), F: {}, Icon: () => null },
-    '../components/shared': { Avatar: ({ bot }) => React.createElement('i', null, bot?.name || '') },
+    '../components/shared': {
+      Avatar: ({ bot }) => React.createElement('i', null, bot?.name || ''),
+      ApprovalCard: ({ approval }) => React.createElement('div', null, approval?.title || 'Aprovação')
+    },
+    '../components/Message': { DecisionCard: () => null },
+    '../components/Activity': { ActivityFeed: ({ empty }) => empty || null },
     '../components/kit': {
       TopBar: ({ title, sub, left, right }) => React.createElement('header', null, left, React.createElement('h1', null, title), React.createElement('small', null, sub), right),
       RoundButton: ({ label, onPress }) => { if (label && onPress) presses[label] = onPress; return React.createElement('button', { 'aria-label': label }, label); },
       Card: host('section'),
+      Heading: host('h2'),
       Note: host('p'),
       Page: host('main')
     }

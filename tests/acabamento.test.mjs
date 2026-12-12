@@ -217,15 +217,15 @@ test('Chromium: telas no computador e celular sem rolagem horizontal, botões ro
       await auditScreen(page, `pc-${vpName}-${theme}-conversa-bot`);
 
       const areas = vpName === '1440'
-        ? ['Hoje', 'Computador', 'Meu bot', 'Bots', 'Salas', 'Memória', 'Rotinas', 'Notificações', 'Atividade', 'Aprovações', 'Feed', 'Ideias', 'Metas', 'Biblioteca', 'Carteira', 'Ajustes']
-        : ['Hoje', 'Salas', 'Atividade', 'Ajustes'];
+        ? ['Hoje', 'Computador', 'Meu bot', 'Biblioteca', 'Rotinas', 'Notificações', 'Ajustes']
+        : ['Hoje', 'Rotinas', 'Notificações', 'Ajustes'];
       for (const area of areas) {
         await page.getByLabel(area, { exact: true }).first().click();
         await auditScreen(page, `pc-${vpName}-${theme}-${area}`);
       }
 
       if (vpName === '1440') {
-        await page.getByLabel('Buscar', { exact: true }).first().click();
+        await page.keyboard.press('Control+Shift+f');
         await page.getByLabel('Buscar em tudo').waitFor();
         await auditScreen(page, `pc-${vpName}-${theme}-busca`);
         await page.keyboard.press('Escape');
@@ -264,14 +264,9 @@ test('Chromium: telas no computador e celular sem rolagem horizontal, botões ro
 
     for (const [label, backLabel] of [
       ['Seus bots', 'Voltar'],
-      ['Metas', 'Voltar'],
-      ['Ideias', 'Voltar'],
       ['Buscar', 'Fechar busca'],
-      ['Memória', 'Voltar'],
       ['Biblioteca', 'Voltar'],
       ['Rotinas', 'Voltar'],
-      ['Notificações', 'Voltar'],
-      ['Atividade', 'Voltar'],
       ['Ajustes', 'Fechar os ajustes']
     ]) {
       await page.getByRole('button', { name: label, exact: true }).last().click();
@@ -280,6 +275,9 @@ test('Chromium: telas no computador e celular sem rolagem horizontal, botões ro
       await page.getByLabel(/Abrir o menu/).last().click();
     }
     await page.getByLabel('Fechar o menu').last().click();
+    await page.getByLabel(/^Notificações/).first().click();
+    await auditScreen(page, `cel-${theme}-Notificacoes`);
+    await page.getByLabel('Voltar').last().click();
     assert.deepEqual(errors, [], `cel-${theme} sem erros no console`);
     await page.close();
   }

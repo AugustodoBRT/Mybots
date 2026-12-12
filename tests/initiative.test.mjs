@@ -12,7 +12,7 @@ import { styleText } from '../supervisor/style.mjs';
 import { promptFor } from '../mobile/local.js';
 
 // Redesign stage 2 (05/12/2026): the Chefe speaks first, like Muse. Watched things are told at once; the rest waits for a round,
-// where the Chefe decides whether anything is worth a message; the morning summary always comes.
+// where the Chefe decides whether anything is worth a message; the morning summary speaks when it has useful news.
 const selection = { model: 'test', reasoningEffort: 'low' };
 const codex = { status: async () => ({ available: true, loggedIn: true }), models: async () => [{ ...selection, displayName: 'Test', isDefault: true, efforts: ['low'], defaultEffort: 'low' }] };
 async function until(check) { for (let i = 0; i < 600; i++) { if (check()) return; await new Promise(r => setTimeout(r, 5)); } assert.fail('Estado esperado não chegou.'); }
@@ -25,7 +25,7 @@ async function setup(t, reply = () => 'Ok.') {
   const prompts = [], notices = [];
   let time = at('2026-12-07T10:00:00');
   const directory = await mkdtemp(join(tmpdir(), 'mybots-initiative-'));
-  const app = await createSupervisor({ directory, port: 0, codex, approvalMs: 300, routineTickMs: 3600000, clock: () => time,
+  const app = await createSupervisor({ directory, port: null, codex, approvalMs: 300, routineTickMs: 3600000, clock: () => time,
     notify: async (args, options) => { notices.push({ ...args, ...options }); return { notified: true }; },
     execute: async (bot, prompt) => { prompts.push(runOf(prompt)); return { text: reply(prompt), ...selection }; } });
   t.after(async () => { await app.close(); await rm(directory, { recursive: true, force: true }); });
@@ -85,7 +85,7 @@ test('a watched e-mail is told at once; a round with nothing new does not call t
   assert.equal(f.notices.filter(item => item.id === 'mybots-initiative-round').length, 0);
 });
 
-test('quiet hours hold a watched e-mail for the morning summary, which always speaks; the day has a limit of messages', async t => {
+test('quiet hours hold a watched e-mail for the morning summary, when there is something to say; the day has a limit of messages', async t => {
   const f = await setup(t, prompt => runOf(prompt).startsWith('[Resumo') ? 'Bom dia! A Marina escreveu ontem à noite.' : 'Aviso.');
   f.tick();
   f.app.initiative.watch({ what: 'E-mails da Marina', from: 'marina' });

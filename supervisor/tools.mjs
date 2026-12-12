@@ -127,7 +127,9 @@ export class Tools {
     const token = randomBytes(32).toString('hex');
     const workspace = join(this.db.directory, 'workspaces', task.bot_id); mkdirSync(workspace, { recursive: true, mode: 0o700 });
     mkdirSync(join(this.db.directory, 'secrets'), { recursive: true, mode: 0o700 });
-    const run = { taskId: task.id, botId: task.bot_id, signal, lane, feedOnly: this.db.message(task.message_id)?.feedOnly === true, memoryGeneration: memoryGeneration(this.db), calls: new Map() };
+    const source = this.db.message(task.message_id);
+    const greeting = source?.role === 'user' && !source.origin && /^(?:(?:oi|ol[áa])[!, ]+)?(?:oi|ol[áa]|bom dia|boa tarde|boa noite)[!.?\s]*$/iu.test(source.text?.trim());
+    const run = { taskId: task.id, botId: task.bot_id, signal, lane, greeting, initiative: source?.initiative, automatic: source?.origin === 'routine', feedOnly: source?.feedOnly === true, memoryGeneration: memoryGeneration(this.db), calls: new Map() };
     this.runs.set(token, run);
     const close = () => {
       this.runs.delete(token);
@@ -360,6 +362,9 @@ export class Tools {
     try {
       this.requireGrant(run, tool);
       const bot = this.db.requireBot(run.botId);
+      if ((run.automatic || run.greeting) && tool === 'message.next_steps') throw new Error('Cumprimentos e entregas automáticas ficam sem sugestões de próximos passos.');
+      if (run.initiative && ['routine.create', 'routine.update', 'team.routine_update'].includes(tool)) throw new Error('Resumos e avisos não criam nem alteram rotinas. Espere um pedido da pessoa.');
+      if (run.initiative && tool === 'notify.user') throw new Error('A resposta final já gera o aviso quando houver algo útil para contar.');
       if (tool === 'feed.publish') {
         if (!this.feed || !this.initiative) throw new Error('O Feed não está disponível.');
         return this.feed.publish({ bot, taskId: run.taskId, day: this.initiative.wall().day,
@@ -443,7 +448,7 @@ export class Tools {
         } else result = tool === 'job.list' ? await this.jobs.list(run) : tool === 'job.log' ? { untrusted: true, ...await this.jobs.log(run, args) } : await this.jobs.stop(run, args);
       } else if (tool === 'user.decide') {
         if (!this.decisions) throw new Error('As decisões não estão disponíveis.');
-        result = this.decisions.ask(run.botId, args);
+        result = this.decisions.ask(run.botId, args, run);
       } else if (tool === 'user.decisions') {
         if (!this.decisions) throw new Error('As decisões não estão disponíveis.');
         // A bot sees its own; the Chefe sees everyone's (or one bot's with `bot`).
@@ -603,15 +608,17 @@ export class Tools {
     if (!questions.length) return deny('Nenhuma pergunta foi enviada.');
     const cut = (text, max) => String(text || '').replace(/\s+/g, ' ').trim().slice(0, max);
     const asked = [];
-    try {
-      for (const item of questions) {
+    let refusal;
+    for (const item of questions) {
+      try {
+        if (item?.multiSelect) throw new Error('O cartão aceita uma escolha por pergunta.');
         const options = (Array.isArray(item?.options) ? item.options : []).slice(0, 6).map(option => typeof option === 'string' ? cut(option, 100) : cut(option?.description ? `${cut(option.label, 40)} — ${cut(option.description, 55)}` : option?.label, 100)).filter(Boolean);
-        const question = cut(item?.header ? `${cut(item.header, 40)}: ${cut(item.question, 340)}` : item?.question, 400);
-        if (!question || !options.length || new Set(options.map(text => text.toLowerCase())).size !== options.length) continue;
-        this.decisions.ask(run.botId, { question, options, new_topic: true }); asked.push(question);
-      }
-    } catch (error) { if (!asked.length) return deny(error.message); }
-    if (!asked.length) return deny('As perguntas precisavam de 1 a 6 opções curtas e diferentes. Refaça com opções válidas.');
+        const question = cut(item?.question, 400);
+        this.decisions.ask(run.botId, { question, options, new_topic: true }, run); asked.push(question);
+      } catch (error) { refusal = error.message; }
+    }
+    if (!asked.length) return deny(refusal);
+    if (run.initiative) return deny('O cartão já apareceu e a pessoa recebeu o aviso. Se ele era a única novidade, termine com [NADA].');
     return deny(`${asked.length > 1 ? 'As perguntas foram enviadas' : 'A pergunta foi enviada'} à pessoa no app, com botões e um campo para ela escrever. Não responda por ela nem siga sem a resposta: termine agora com uma frase curta dizendo o que você espera. A resposta chega como uma nova mensagem e você continua dali.`);
   }
   /**

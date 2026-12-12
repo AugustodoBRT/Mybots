@@ -1,5 +1,6 @@
 import { memoryContext, memoryForTask } from './person-memory.mjs';
 import { styleText } from './style.mjs';
+import { initiativeReply } from './initiative.mjs';
 import { EventEmitter } from 'node:events';
 import os from 'node:os';
 import runner from '../lib/codex-runner.cjs';
@@ -51,6 +52,7 @@ export const CONTEXT_TURNS = Number(process.env.MYBOTS_CONTEXT_TURNS) || 80;
 // What a fresh session replays after one of these resets: little (the bot has its memory and pending items for the rest),
 // and less when the bot left a summary of the session it closed.
 const COMPACT_CHARS = 24000, HANDOFF_TAIL = 12000;
+const DECISION_GUIDANCE = 'Use user_decide ou AskUserQuestion somente quando o trabalho estiver parado e a pessoa precisar escolher entre duas ou mais opções concretas. Diga o que depende da resposta. Faça suposições simples e reversíveis quando puder seguir; não abra cartão para confirmar o óbvio, oferecer ajuda ou perguntar se deve continuar.';
 const NEXT_STEP_GUIDANCE = 'Na maioria das respostas não ofereça botões. Use message_next_steps só quando uma entrega pedir uma ação específica que a pessoa provavelmente fará agora (por exemplo, mandar o documento para quem ela citou). Nunca em cumprimento, bom dia, resumo do dia, aviso, resultado de rotina ou conversa comum.';
 // The handoff: right after a reply that left the session too big, the bot (in that same session, still cached) writes what
 // the new one must know; the next turn starts a new session with it and the latest messages, so nobody waits for it.
@@ -201,10 +203,10 @@ export class Queue extends EventEmitter {
         // The pictures of the person's message go straight to a Codex bot that runs here on the phone (a bot on the computer, or Claude, reads them with attachment_read).
         const pictures = next.lane === 'phone' && this.tools?.attachments ? (this.db.message(task.message_id)?.attachments || []).filter(file => /^image\/(png|jpe?g|webp|gif)$/i.test(file.mime || '') && file.size <= 10 * 1024 * 1024).slice(0, 4).map(file => this.tools.attachments.path(file.id)) : [];
         // `quiet` (the handoff or title): nothing it writes reaches the conversation, and the session stays the same.
-        const attempt = (runBot, runPrompt, spare, quiet = null) => execute(runBot, (this.tools && !feedOnly && !quiet?.noTools ? browserAccountGuidance(runBot) + '\n\n' : '') + (!quiet && !feedOnly && capability ? NEXT_STEP_GUIDANCE + '\n\n' : '') + (!quiet && feedPrompt ? feedPrompt + '\n\n' : '') + runPrompt, {
+        const attempt = (runBot, runPrompt, spare, quiet = null) => execute(runBot, (this.tools && !feedOnly && !quiet?.noTools ? browserAccountGuidance(runBot) + '\n\n' : '') + (!quiet && !feedOnly && capability ? DECISION_GUIDANCE + '\n' + NEXT_STEP_GUIDANCE + '\n\n' : '') + (!quiet && feedPrompt ? feedPrompt + '\n\n' : '') + runPrompt, {
           signal: quiet?.signal || controller.signal,
           ...(!quiet && (!runBot.provider || runBot.provider === 'codex') && pictures.length ? { images: pictures } : {}),
-          onDelta: quiet ? undefined : text => { if (!controller.signal.aborted && !feedOnly) draftOf(text); },
+          onDelta: quiet ? undefined : text => { if (!controller.signal.aborted && !feedOnly && !source?.initiative) draftOf(text); },
           workspace: capability?.workspace,
           tools: capability && !quiet?.noTools ? { token: capability.token, taskId: task.id, desktop: !feedOnly && next.lane === 'pc' && this.tools.policy(runBot.id, 'desktop') === 'allow', github: !feedOnly && next.lane === 'pc' && this.tools.policy(runBot.id, 'github') === 'allow', browser: this.tools.policy(runBot.id, 'browser') !== 'deny', endpoint: this.toolEndpoint, entry: fileURLToPath(new URL('./mcp/index.mjs', import.meta.url)), connectors, connectorDeny, connectorWrites: ['full', 'free'].includes(bot.access),
             // On the computer the IA may use its files and terminal, each step decided by the bot's level.
@@ -218,7 +220,7 @@ export class Queue extends EventEmitter {
           onProgress: ({ say, step } = {}) => {
             if (controller.signal.aborted || quiet || feedOnly) return;
             // A step is only an event: the conversation is not written for it.
-            if (typeof say === 'string' && say.trim()) { this.db.progressMessage(task.id, say); this.steps.delete(task.id); draftOf(''); }
+            if (!source?.initiative && typeof say === 'string' && say.trim()) { this.db.progressMessage(task.id, say); this.steps.delete(task.id); draftOf(''); }
             else if (typeof step === 'string' && step.trim()) this.steps.set(task.id, step.trim().slice(0, 160));
             else return;
             this.emit('changed', { event: 'task.progress', taskId: task.id, botId: task.bot_id, step: this.steps.get(task.id) || null });
@@ -256,6 +258,7 @@ export class Queue extends EventEmitter {
         else { if (reply.accountServers?.length && !feedOnly) this.rememberServers?.(reply.accountServers); if (!feedOnly) this.tools?.adoptImages(task.bot_id, task.id, reply.images); const { images, ...rest } = reply;
           // The chief's answer to the person, once every item of the request's checklist is marked, ends with that list (written by MyBots).
           const closing = this.db.bot(task.bot_id)?.isChief && !this.db.roomTurn(task.id) && !source?.initiative ? this.tools?.team?.closingNote?.(task.bot_id) : '';
+          if (source?.initiative) rest.text = initiativeReply(rest.text);
           if (closing) rest.text = String(rest.text || '') + closing;
           this.db.finish(task.id, 'done', { ...rest, ...capability?.delivery?.(), attachments: this.tools?.takeOutgoing(task.id) || [] });
           this.emit('changed', { event: 'task.settled', taskId: task.id, botId: task.bot_id, ...(turn ? { roomId: turn.room_id } : {}), state: 'done' });

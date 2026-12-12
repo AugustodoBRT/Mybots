@@ -33,7 +33,7 @@ function Initiative({ chief, value, onSet, onUnwatch }) {
   return <>
     <Heading>{chief.name} de olho para você</Heading>
     <Group rows={[
-      { key: 'm', icon: 'sun', title: 'Resumo da manhã', sub: `Todo dia às ${value.morning}: o dia e o que chegou à noite`, end: toggle('morningOn') },
+      { key: 'm', icon: 'sun', title: 'Resumo da manhã', sub: `Às ${value.morning} · só fala se houver algo importante`, end: toggle('morningOn') },
       { key: 'r', icon: 'refresh', title: 'Rondas', sub: `${hours(value.rounds)} · só fala se valer a pena`, end: toggle('roundsOn') },
       { key: 'q', icon: 'moon', title: 'Silêncio', sub: `Das ${value.quiet[0]} às ${value.quiet[1]}: guarda para o resumo`, end: toggle('quietOn') },
       ...watches.map(item => ({ key: item.id, icon: item.mode === 'ignore' ? 'close' : 'bell', title: item.what, sub: MODE_WORDS[item.mode],

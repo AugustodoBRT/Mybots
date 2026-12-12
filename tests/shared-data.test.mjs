@@ -16,7 +16,7 @@ async function until(check) { for (let i = 0; i < 600; i++) { if (await check())
 async function setup(t, { clock } = {}) {
   const notices = [], prompts = [];
   const directory = await mkdtemp(join(tmpdir(), 'mybots-shared-'));
-  const app = await createSupervisor({ directory, port: 0, codex, approvalMs: 2000, routineTickMs: 60000, clock,
+  const app = await createSupervisor({ directory, port: null, codex, approvalMs: 2000, routineTickMs: 60000, clock,
     notify: async (args, options) => { notices.push({ ...args, ...options }); return { notified: true }; },
     execute: async (bot, prompt) => { prompts.push({ bot: bot.name, prompt }); return { text: `Feito por ${bot.name}.`, ...selection }; } });
   t.after(async () => { await app.close(); await rm(directory, { recursive: true, force: true }); });
@@ -66,7 +66,7 @@ test('a decision shows options in the chat, the answer (or written text) goes ba
   await until(() => f.prompts.some(item => /A pessoa escolheu: Beta/.test(item.prompt)));
   // Written answer, and the history (the Chefe sees everyone's).
   const second = f.runAs(f.vagas.id);
-  const other = await second.call('user.decide', { question: 'Que horário de estudo?', options: ['Manhã'] });
+  const other = await second.call('user.decide', { question: 'Que horário de estudo?', options: ['Manhã', 'Noite'] });
   await f.app.rpc('decision.answer', { id: other.id, text: 'Só depois das 20h' });
   const history = await f.runAs(f.chief.id).call('user.decisions', {});
   assert.deepEqual(history.decisions.map(item => item.answer), ['Só depois das 20h', 'Beta']);
@@ -76,7 +76,7 @@ test('a decision shows options in the chat, the answer (or written text) goes ba
 
 test('a decision with a deadline and on_timeout cancel expires and tells the bot, never deciding for the person', async t => {
   let at = Date.now(); const f = await setup(t, { clock: () => at });
-  const asked = await f.runAs(f.vagas.id).call('user.decide', { question: 'Mando a candidatura?', options: ['Sim', 'Não'], deadline_hours: 1, on_timeout: 'cancel' });
+  const asked = await f.runAs(f.vagas.id).call('user.decide', { question: 'Qual vaga devo preparar primeiro?', options: ['Estágio na Acme', 'Júnior na Beta'], deadline_hours: 1, on_timeout: 'cancel' });
   at += 2 * 3600000; f.app.decisions().tick();
   assert.equal(f.app.decisions().get(asked.id).state, 'expired');
   assert.match(f.app.db.messages(f.vagas.id).at(-1).text, /Decisão expirada/);
@@ -159,8 +159,8 @@ test('phase 1: tool calls wait their turn, memory search, clear note errors, cha
 
 test('phase 2: open decisions are in the state for the waiting panel, and one tap creates the Chefe weekly summary once', async t => {
   const f = await setup(t);
-  await f.runAs(f.vagas.id).call('user.decide', { question: 'Qual?', options: ['A', 'B'] });
-  assert.deepEqual(f.app.state().decisions.map(item => [item.bot, item.question]), [['Vagas', 'Qual?']]);
+  await f.runAs(f.vagas.id).call('user.decide', { question: 'Qual vaga devo priorizar?', options: ['Acme', 'Beta'] });
+  assert.deepEqual(f.app.state().decisions.map(item => [item.bot, item.question]), [['Vagas', 'Qual vaga devo priorizar?']]);
   const weekly = await f.app.rpc('chief.weekly', {});
   assert.equal(weekly.label, 'Todo domingo às 18:00'); assert.equal(weekly.botId, f.chief.id);
   assert.equal((await f.app.rpc('chief.weekly', {})).id, weekly.id);
@@ -178,6 +178,7 @@ test('phase 3: the person chooses who reads and writes a table, and a monthly li
   await assert.rejects(vagas.call('table.add', { table: 'gastos', row: { item: 'x' } }), /não liberou escrever/);
   assert.equal((await f.app.rpc('tables.list', {})).tables[0].access.write[0], f.chief.id);
   // Budget: with a limit already reached, the routine is skipped and the person is told.
+  f.app.initiative.set({ quietOn: false });
   f.app.db.finish(vagas.task.id, 'cancelled', null, 'fim'); f.app.db.finish(chief.task.id, 'cancelled', null, 'fim');
   await f.app.rpc('budget.set', { botId: f.vagas.id, usd: 0.5 });
   f.app.db.run("INSERT INTO usage(id,bot_id,task_id,provider,model,input,cached,output,created_at) VALUES(?,?,?,?,?,?,?,?,?)", randomUUID(), f.vagas.id, null, 'claude', 'claude-opus-5-5', 100000, 0, 100000, new Date().toISOString());
@@ -199,7 +200,7 @@ test('a bot with a question open says whether the new one replaces it or is anot
   const decisions = new Decisions(db, { notify: async () => {}, reply() {}, changed() {} });
   const first = decisions.ask(bot.id, { question: 'Como seguimos com o time Stitch?', options: ['Eu colo', 'Pular'] });
   assert.throws(() => decisions.ask(bot.id, { question: 'O Stitch não aceita digitação. Como seguimos?', options: ['Eu colo', 'Pular'] }), new RegExp(`Como seguimos com o time Stitch.*id ${first.id}.*replaces.*new_topic`, 's'));
-  assert.throws(() => decisions.ask(bot.id, { question: 'x', options: ['a'], replaces: 'outra' }), /replaces/);
+  assert.throws(() => decisions.ask(bot.id, { question: 'Onde enviar o currículo?', options: ['Portal da Acme', 'E-mail da Beta'], replaces: 'outra' }), /replaces/);
   const second = decisions.ask(bot.id, { question: 'O Stitch não aceita digitação. Como seguimos?', options: ['Eu colo', 'Pular'], replaces: first.id });
   assert.equal(second.replaced, 1); assert.match(second.note, /substituiu/);
   assert.deepEqual(decisions.open(bot.id).map(item => item.id), [second.id], 'only the new one waits on the screen');

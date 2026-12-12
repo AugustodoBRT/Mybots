@@ -3,12 +3,12 @@ import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { desktop } from '../desktop';
 import { C, F, Icon, themed } from '../theme';
 import { Avatar } from '../components/shared';
-import { Card, Note, Page, RoundButton, TopBar } from '../components/kit';
+import { Card, LoadingCard, Note, Page, RoundButton, TopBar } from '../components/kit';
 
 const s = themed(() => ({
   screen: { flex: 1, backgroundColor: C.bg },
   filters: { flexDirection: 'row', gap: 8, paddingBottom: 12 },
-  chip: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 36, paddingHorizontal: 14, borderRadius: 18, backgroundColor: C.surface2 },
+  chip: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, paddingHorizontal: 14, borderRadius: 22, backgroundColor: C.surface2 },
   chipOn: { backgroundColor: C.accent },
   chipText: { color: C.text, fontFamily: F.s, fontSize: 13.5 },
   chipTextOn: { color: C.accentInk },
@@ -24,12 +24,12 @@ const s = themed(() => ({
   body: { color: C.text2, fontFamily: F.m, fontSize: 13.5, lineHeight: 19, marginTop: 2 },
   status: { color: C.muted, fontFamily: F.m, fontSize: 12, marginTop: 4 },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingTop: 10 },
-  pill: { minHeight: 34, borderRadius: 17, paddingHorizontal: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: C.surface2 },
+  pill: { minHeight: 44, borderRadius: 22, paddingHorizontal: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: C.surface2 },
   pillPrimary: { backgroundColor: C.accent },
   pillText: { color: C.text, fontFamily: F.s, fontSize: 13 },
   pillPrimaryText: { color: C.accentInk },
   replyRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingTop: 10 },
-  replyInput: { flex: 1, minHeight: 38, borderRadius: 19, paddingHorizontal: 14, backgroundColor: C.surface2, color: C.text, fontFamily: F.m, fontSize: 13.5 },
+  replyInput: { flex: 1, minHeight: 44, borderRadius: 22, paddingHorizontal: 14, backgroundColor: C.surface2, color: C.text, fontFamily: F.m, fontSize: 13.5 },
   empty: { paddingVertical: 28, alignItems: 'center', gap: 8 }
 }));
 
@@ -199,7 +199,7 @@ export function NotificationsScreen({ data = {}, call, version = 0, onBack, onOp
 
       {error ? <Note style={{ color: C.red, textAlign: 'left', paddingHorizontal: 4 }}>{error}</Note> : null}
 
-      {loading ? <Note>Carregando notificações…</Note> : shown.length ? shown.map(item => {
+      {loading ? <LoadingCard label="Carregando notificações…" /> : shown.length ? shown.map(item => {
         const bot = botOf(item);
         const pendingApproval = Boolean(item.approvalId && item.actionHash && item.approvalState === 'pending');
         const unread = !item.readAt;

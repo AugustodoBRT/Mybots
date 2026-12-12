@@ -20,7 +20,7 @@ const s = themed(() => ({
   statusDot: { width: 7, height: 7, borderRadius: 4 },
   statusText: { fontFamily: F.s, fontSize: 12.5 },
   tabs: { flexDirection: 'row', alignItems: 'center', gap: 4, marginHorizontal: 14, marginBottom: 10, padding: 4, borderRadius: 22, backgroundColor: C.surface },
-  tab: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, paddingVertical: 8, paddingHorizontal: 6, borderRadius: 18 },
+  tab: { flex: 1, minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, paddingHorizontal: 6, borderRadius: 18 },
   tabOn: { backgroundColor: C.surface2 },
   tabText: { color: C.muted, fontFamily: F.s, fontSize: 12.5 },
   tabTextOn: { color: C.text },
@@ -40,10 +40,10 @@ const s = themed(() => ({
   questionCard: { paddingVertical: 14, gap: 4 },
   askBy: { color: C.muted, fontFamily: F.s, fontSize: 12 },
   askText: { color: C.text, fontFamily: F.s, fontSize: 14.5 },
-  linkBtn: { alignSelf: 'center', paddingVertical: 10, paddingHorizontal: 14 },
+  linkBtn: { alignSelf: 'center', minHeight: 44, justifyContent: 'center', paddingVertical: 10, paddingHorizontal: 14 },
   linkText: { color: C.accent, fontFamily: F.s, fontSize: 13 },
   empty: { color: C.muted, fontFamily: F.m, fontSize: 13, lineHeight: 19, textAlign: 'center', paddingVertical: 18, paddingHorizontal: 12 },
-  otherRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 10 },
+  otherRow: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 48, paddingVertical: 10 },
   memKey: { color: C.text, fontFamily: F.s, fontSize: 13.5 },
   memText: { color: C.muted, fontFamily: F.m, fontSize: 12.5, lineHeight: 18, marginTop: 2 }
 }));

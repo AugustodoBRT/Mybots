@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { BackHandler, Linking, Pressable, Text, TextInput, View } from 'react-native';
 import { desktop } from '../desktop';
 import { C, F, Icon, themed } from '../theme';
-import { Card, Note, Page, Pill, RoundButton, TopBar } from '../components/kit';
+import { Card, LoadingCard, Note, Page, Pill, RoundButton, TopBar } from '../components/kit';
 
 const s = themed(() => ({
   screen: { flex: 1, backgroundColor: C.bg },
@@ -47,11 +47,14 @@ export function FeedScreen({ call, version, onMenu, onDiscuss, nextRound, canPub
     catch { setError(message); }
     finally { setBusy(false); }
   };
-  const errorNote = error ? <Text style={[s.body, s.error]} accessibilityRole="alert">{error}</Text> : null;
+  const errorNote = error ? <Card style={s.card}>
+    <Text style={[s.body, s.error]} accessibilityRole="alert">{error}</Text>
+    {!editing && !feed ? <Pill ghost title="Tentar de novo" onPress={() => setRetry(value => value + 1)} /> : null}
+  </Card> : null;
   return <View style={s.screen}>
     <TopBar title={editing ? 'Instruções do Feed' : 'Feed'}
       left={editing ? <RoundButton icon="back" label="Voltar ao Feed" onPress={() => { if (!busy) { setDraft(null); setError(''); } }} />
-        : desktop ? null : <RoundButton icon="menu" label="Menu" onPress={onMenu} />}
+        : desktop ? null : <RoundButton icon="menu" label="Abrir o menu" onPress={onMenu} />}
       right={!editing && feed ? <RoundButton icon="settings" label="Instruções do Feed" onPress={() => { setError(''); setDraft(feed.instructions); }} /> : null} />
     <Page tabs={false} style={s.page}>
       {errorNote}
@@ -62,7 +65,7 @@ export function FeedScreen({ call, version, onMenu, onDiscuss, nextRound, canPub
         <Pill title={busy ? 'Salvando…' : 'Salvar'} disabled={busy} onPress={() => change('feed.instructions', { text: draft },
           'Não consegui salvar as instruções. Tente de novo.', () => setDraft(null))} />
       </Card> : null}
-      {!editing && !feed ? error ? <Pill ghost title="Tentar de novo" onPress={() => setRetry(value => value + 1)} /> : <Note>Carregando o Feed…</Note> : null}
+      {!editing && !feed && !error ? <LoadingCard label="Carregando o Feed…" /> : null}
       {!editing && feed && !feed.posts.length ? <Card style={s.card}>
         <Text style={s.title}>Ainda não há publicações</Text>
         {canPublish && nextRound ? <>

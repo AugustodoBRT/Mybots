@@ -5,7 +5,7 @@ import { Card, Group, Heading, Note, Page, Pill, TopBar } from './kit';
 
 const s = themed(() => ({
   wrap: { flex: 1, backgroundColor: C.bg },
-  editBtn: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', backgroundColor: C.surface2 },
+  editBtn: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: C.surface2 },
   cardBody: { color: C.text2, fontFamily: F.m, fontSize: 13.5, lineHeight: 20 }
 }));
 

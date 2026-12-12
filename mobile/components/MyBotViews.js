@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import { View, Text, Pressable, TextInput, Switch, ActivityIndicator, ScrollView } from 'react-native';
-import { TopBar, RoundButton, Heading, Card, Group, Pill, Chip, Note, Page } from './kit';
+import { View, Text, Pressable, TextInput, ActivityIndicator, ScrollView } from 'react-native';
+import { TopBar, RoundButton, Heading, Card, Group, LoadingCard, Pill, Chip, Note, Page, Toggle } from './kit';
 import { Avatar, EFFORT_NAMES, PROVIDER_NAMES, findModel, providerOf, resetLabel, tokensLabel } from './shared';
 import { UsageChartCard, BotSpendCard, usd } from './Usage';
 import { RichText } from '../RichMessage';
@@ -12,7 +12,7 @@ const s = themed(() => ({
   screen: { flex: 1, backgroundColor: C.bg },
   preview: { alignItems: 'center', paddingTop: 4, paddingBottom: 14 },
   tabs: { flexDirection: 'row', gap: 4, backgroundColor: C.surface, borderRadius: 22, padding: 4, marginBottom: 14 },
-  tab: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 8, paddingHorizontal: 4, borderRadius: 18 },
+  tab: { flex: 1, minHeight: 44, alignItems: 'center', justifyContent: 'center', paddingVertical: 8, paddingHorizontal: 4, borderRadius: 18 },
   tabOn: { backgroundColor: C.surface2 },
   tabText: { color: C.muted, fontFamily: F.s, fontSize: 13.5 },
   tabTextOn: { color: C.text },
@@ -46,7 +46,7 @@ const s = themed(() => ({
   emptySub: { color: C.muted, fontFamily: F.m, fontSize: 13.5, lineHeight: 20, textAlign: 'center' },
   styleRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12 },
   rule: { borderTopWidth: 1, borderTopColor: C.line },
-  removeBtn: { paddingHorizontal: 12, minHeight: 34, borderRadius: 17, justifyContent: 'center', backgroundColor: C.surface2 },
+  removeBtn: { paddingHorizontal: 14, minHeight: 44, borderRadius: 22, justifyContent: 'center', backgroundColor: C.surface2 },
   removeText: { color: C.muted, fontFamily: F.b, fontSize: 13 },
   error: { color: C.red, fontFamily: F.m, fontSize: 13, textAlign: 'center', marginTop: 8 }
 }));
@@ -99,7 +99,7 @@ export function VisualView({ chief, active, call, reload, onBack }) {
 
   return <View style={s.screen}>
     <TopBar title="Visual" left={<RoundButton icon="back" label="Voltar" onPress={onBack} />}
-      right={<Pill title={saving ? 'Salvando…' : 'Salvar'} disabled={saving || active || !name.trim()} onPress={save} style={{ minHeight: 42, paddingHorizontal: 16 }} />} />
+      right={<Pill title={saving ? 'Salvando…' : 'Salvar'} disabled={saving || active || !name.trim()} onPress={save} style={{ minHeight: 44, paddingHorizontal: 16 }} />} />
     <Page tabs={false}>
       <View style={s.preview}>
         <Avatar bot={previewBot} size={186} state={poseState} mood={poseMood} animated />
@@ -182,7 +182,7 @@ export function StyleView({ chief, styleLines = [], active, call, reload, onStyl
 
   return <View style={s.screen}>
     <TopBar title="Jeito de ser" left={<RoundButton icon="back" label="Voltar" onPress={onBack} />}
-      right={<Pill title={saving ? 'Salvando…' : 'Salvar'} disabled={saving || active} onPress={saveSoul} style={{ minHeight: 42, paddingHorizontal: 16 }} />} />
+      right={<Pill title={saving ? 'Salvando…' : 'Salvar'} disabled={saving || active} onPress={saveSoul} style={{ minHeight: 44, paddingHorizontal: 16 }} />} />
     <Page tabs={false}>
       <Heading>Jeito e limites de {chief.name}</Heading>
       <TextInput accessibilityLabel="Jeito e limites do bot" value={soul} onChangeText={setSoul} maxLength={2000} multiline
@@ -286,8 +286,8 @@ export function BrainView({ chief, data, active, call, reload, onBack }) {
         icon: 'spark',
         title: fallbackOn ? `Continuar com ${PROVIDER_NAMES[chief.fallback.provider] || chief.fallback.provider}` : otherModels.length ? `Continuar com ${PROVIDER_NAMES[providerOf(otherModels[0])] || providerOf(otherModels[0])}` : 'Modelo reserva',
         sub: otherModels.length ? 'Troca sozinho e avisa' : 'Conecte outra IA para usar como reserva',
-        end: <Switch accessibilityLabel="Usar modelo reserva se o limite acabar" value={fallbackOn} disabled={busy || active || !otherModels.length}
-          trackColor={{ false: C.line2, true: C.accent }} onValueChange={toggleFallback} />
+        end: <Toggle accessibilityLabel="Usar modelo reserva se o limite acabar" value={fallbackOn} disabled={busy || active || !otherModels.length}
+          onValueChange={toggleFallback} />
       }]} />
 
       <Heading>Onde ele roda</Heading>
@@ -332,7 +332,7 @@ export function BotMemoryView({ chief, call, onBack, onOpenMemory, onOpenMap }) 
     <TopBar title="Memória" left={<RoundButton icon="back" label="Voltar" onPress={onBack} />} />
     <Page tabs={false}>
       {error ? <Note style={{ color: C.red }}>{error}</Note> : null}
-      {memory === null ? <Card style={s.emptyCard}><ActivityIndicator color={C.accent} /><Text style={s.emptySub}>Carregando tópicos…</Text></Card>
+      {memory === null ? <LoadingCard label="Carregando tópicos…" />
         : <>
           <Card style={{ paddingVertical: 13, marginBottom: 6 }}>
             <Text style={{ color: C.text, fontFamily: F.b, fontSize: 15.5 }}>{memory.paused ? 'Memória pausada' : `O que ${chief.name} lembra de você`}</Text>
@@ -424,7 +424,7 @@ export function DiaryView({ chief, loadDiary, call, onBack, onAsk }) {
   return <View style={s.screen}>
     <TopBar title="Diário" left={<RoundButton icon="back" label="Voltar" onPress={onBack} />} />
     <Page tabs={false}>
-      {entry === undefined ? <Card style={s.emptyCard}><ActivityIndicator color={C.accent} /><Text style={s.emptySub}>Carregando diário…</Text></Card>
+      {entry === undefined ? <LoadingCard label="Carregando diário…" />
         : history !== null ? <>
           <Heading>Dias anteriores</Heading>
           {history.length ? <Group rows={history.map(item => ({
@@ -491,8 +491,8 @@ export function InitiativeView({ initiative, call, reload, onBack }) {
       <Heading>Iniciativa do Chefe</Heading>
       <Group rows={rows.map(([key, title, sub]) => ({
         key, title, sub,
-        end: <Switch accessibilityLabel={title} value={Boolean(value[key])} disabled={busy}
-          trackColor={{ false: C.line2, true: C.accent }} onValueChange={on => toggle({ [key]: on })} />
+        end: <Toggle accessibilityLabel={title} value={Boolean(value[key])} disabled={busy}
+          onValueChange={on => toggle({ [key]: on })} />
       }))} />
       {error ? <Text style={s.error}>{error}</Text> : null}
       <Note>Para ajustar horários exatos, abra Ajustes → Iniciativa e avisos ou peça na conversa.</Note>

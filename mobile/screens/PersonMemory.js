@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { BackHandler, Platform, TextInput, View } from 'react-native';
-import { Card, Group, Heading, Note, Page, Pill, RoundButton, TopBar } from '../components/kit';
+import { Card, Group, Heading, LoadingCard, Note, Page, Pill, RoundButton, TopBar } from '../components/kit';
 import { C, F, themed } from '../theme';
 import { desktop } from '../desktop';
 import { fileAction, fileStage } from '../native';
@@ -86,7 +86,7 @@ export function PersonMemoryScreen({ call, version, initialArea = null, onClose,
     <Page tabs={false}>
       {error ? <Note style={{ color: C.red }}>{error}</Note> : null}
       {message ? <Note>{message}</Note> : null}
-      {!data ? error ? <Pill title="Tentar novamente" onPress={() => { setError(''); setRetry(value => value + 1); }} /> : <Note>Carregando…</Note> : null}
+      {!data ? error ? <Pill title="Tentar novamente" onPress={() => { setError(''); setRetry(value => value + 1); }} /> : <LoadingCard label="Carregando memória…" /> : null}
       {confirm ? <Card style={s.card}>
         <Heading>{confirm.title}</Heading>
         <Note style={s.note}>{confirm.clear ? 'As conversas e os documentos continuam na Biblioteca e no histórico de conversas. Digite ZERAR para confirmar.' : 'A lembrança será apagada da memória.'}</Note>

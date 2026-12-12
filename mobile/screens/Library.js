@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
-import { BackHandler, Text, TextInput, View } from 'react-native';
+import { BackHandler, Pressable, Text, TextInput, View } from 'react-native';
 import { desktop } from '../desktop';
-import { C, F, themed } from '../theme';
-import { Card, Group, Heading, Note, Page, Pill, RoundButton, TopBar } from '../components/kit';
+import { C, F, Icon, themed } from '../theme';
+import { Card, Group, Heading, LoadingCard, Note, Page, Pill, RoundButton, TopBar } from '../components/kit';
 import { MemoryScreen } from './Memory';
 
 const kinds = {
@@ -18,8 +18,11 @@ const chiefFiles = [
 ];
 const s = themed(() => ({
   screen: { flex: 1, backgroundColor: C.bg },
-  tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingTop: 6 },
-  tile: { flexBasis: '46%', flexGrow: 1, paddingHorizontal: 10 },
+  tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, paddingTop: 6 },
+  tile: { flexBasis: '47%', flexGrow: 1, backgroundColor: C.surface, borderRadius: 22, padding: 14, gap: 6, minHeight: 112 },
+  tileIcon: { width: 40, height: 40, borderRadius: 13, backgroundColor: C.surface2, alignItems: 'center', justifyContent: 'center', marginBottom: 4 },
+  tileTitle: { color: C.text, fontFamily: F.b, fontSize: 15 },
+  tileSub: { color: C.muted, fontFamily: F.m, fontSize: 12.5, lineHeight: 17 },
   section: { gap: 9, paddingVertical: 13 },
   note: { textAlign: 'left', paddingHorizontal: 0 },
   input: { minHeight: 160, backgroundColor: C.surface, color: C.text, padding: 16, borderRadius: 18, fontFamily: F.m, marginBottom: 12 }
@@ -131,14 +134,19 @@ export function LibraryScreen({ data, call, version, initialArea = null, initial
     <Page tabs={false}>
       {!area ? <>
         <View style={s.tiles}>{Object.entries(kinds).map(([key, [label, sub, icon]]) =>
-          <Group key={key} style={s.tile} rows={[{ title: label, sub, icon, onPress: () => open(key) }]} />)}</View>
+          <Pressable key={key} accessibilityRole="button" accessibilityLabel={`${label}. ${sub}`} onPress={() => open(key)}
+            style={({ pressed }) => [s.tile, pressed && { opacity: 0.7 }]}>
+            <View style={s.tileIcon}><Icon name={icon} size={20} color={C.accent} /></View>
+            <Text style={s.tileTitle}>{label}</Text>
+            <Text style={s.tileSub}>{sub}</Text>
+          </Pressable>)}</View>
         <Heading>Documentos da equipe</Heading>
         <Group rows={[{ title: 'Notas e arquivo', sub: 'Documentos da equipe e mapa de ligações', icon: 'memory', onPress: () => open('memory') }]} />
         <Heading>Arquivos do Chefe</Heading>
         <Group rows={chiefFiles.map(([key, label, sub, icon]) => ({ title: label, sub, icon, onPress: () => open(key) }))} />
         <Heading>Arquivos recentes</Heading>
       </> : null}
-      {listing ? (rows === null ? <Note>Carregando…</Note> : files.length ? <Group rows={files} /> : error ? null :
+      {listing ? (rows === null ? <LoadingCard label="Carregando arquivos…" lines={2} /> : files.length ? <Group rows={files} /> : error ? null :
         area === 'diary' ? <Empty text="O diário aparece aqui depois que o Chefe registra o dia." title={onDraft ? 'Conversar com o Chefe' : 'Criar o Chefe'} action={ask('Quero conversar sobre como foi meu dia.')} /> :
           <Empty text={area === 'images' ? 'As imagens guardadas pelos bots aparecem aqui.' : 'Os arquivos guardados pelos bots aparecem aqui.'}
             title={onDraft ? 'Pedir um arquivo' : 'Criar o Chefe'} action={ask('Ajude-me a preparar um arquivo. Primeiro, pergunte o que quero guardar.')} />) : null}

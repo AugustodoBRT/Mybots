@@ -91,9 +91,12 @@ export function ToEndButton({ onPress, count = 0 }) {
 }
 
 export function IconButton({ icon, label, onPress, active, disabled, tint = C.text2, size = 42 }) {
-  return <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} disabled={disabled} hitSlop={6}
-    style={({ pressed }) => [styles.iconButton, { width: size, height: size, borderRadius: desktop ? size * 0.36 : size / 2 }, active && styles.iconButtonActive, pressed && styles.pressed, disabled && styles.buttonDisabled]}>
-    <Icon name={icon} size={size * 0.5} color={active ? (desktop ? C.accent : C.accentInk) : tint} />
+  const hit = Math.max(44, size);
+  return <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} disabled={disabled}
+    style={({ pressed }) => [{ minWidth: hit, minHeight: hit, alignItems: 'center', justifyContent: 'center' }, pressed && styles.pressed, disabled && styles.buttonDisabled]}>
+    <View style={[styles.iconButton, { width: size, height: size, borderRadius: desktop ? size * 0.36 : size / 2 }, active && styles.iconButtonActive]}>
+      <Icon name={icon} size={size * 0.5} color={active ? (desktop ? C.accent : C.accentInk) : tint} />
+    </View>
   </Pressable>;
 }
 
@@ -115,7 +118,7 @@ export function EmptyState({ icon = 'spark', title, text, action, onAction, chil
     <Text style={{ color: C.text, fontFamily: F.b, fontSize: 16.5, letterSpacing: -0.2, textAlign: 'center' }}>{title}</Text>
     {text ? <Text style={{ color: C.muted, fontFamily: F.m, fontSize: 14, lineHeight: 21, textAlign: 'center', maxWidth: 440 }}>{text}</Text> : null}
     {children}
-    {action ? <Pressable accessibilityRole="button" onPress={onAction} style={({ pressed, hovered }) => [{ flexDirection: 'row', alignItems: 'center', gap: 8, height: 40, paddingHorizontal: 18, borderRadius: desktop ? 12 : 22, height: desktop ? 40 : 46, backgroundColor: C.accent, marginTop: 12 }, hovered && { opacity: 0.9 }, pressed && { opacity: 0.7 }]}>
+    {action ? <Pressable accessibilityRole="button" accessibilityLabel={action} onPress={onAction} style={({ pressed, hovered }) => [{ flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: desktop ? 44 : 46, paddingHorizontal: 18, borderRadius: desktop ? 14 : 23, backgroundColor: C.accent, marginTop: 12 }, hovered && { opacity: 0.9 }, pressed && { opacity: 0.7 }]}>
       <Text style={{ color: C.accentInk, fontFamily: F.b, fontSize: 14 }}>{action}</Text></Pressable> : null}
   </View>;
 }
@@ -324,22 +327,24 @@ export function BotCard({ bot, busy, waiting, presence, routines = 0, items = 0,
   const updated = new Date(bot.updatedAt);
   const time = Date.now() - updated < 86400000 ? updated.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : updated.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
   const hue = HUE_OF(bot);
-  return <Pressable accessibilityRole="button" accessibilityLabel={`Conversar com ${bot.name}`} onPress={onPress}
-    style={({ pressed }) => [styles.botCard, busy && !asleep && { borderColor: hue + '70', shadowColor: hue, shadowOpacity: 0.5, shadowRadius: 14, elevation: 6 }, waiting && styles.botCardWaiting, pressed && styles.pressed]}>
-    <View><Avatar bot={bot} size={58} state={waiting ? 'waiting' : asleep ? 'sleeping' : busy ? 'working' : 'idle'} animated={false} />
-      {bot.home === 'pc' || bot.home === 'any' ? <View style={[styles.presenceDot, !asleep && styles.presenceOn]} /> : null}</View>
-    <View style={styles.botCardCopy}>
-      <View style={styles.botNameRow}><Text style={styles.botCardName} numberOfLines={1}>{bot.name}</Text><Text style={styles.botTime}>{time}</Text>{bot.unread ? <Text style={styles.unread}>{bot.unread > 99 ? '99+' : bot.unread}</Text> : null}</View>
-      {asleep && !waiting ? <Text style={styles.botPreview} numberOfLines={1}>{busy ? 'Esperando o computador' : `Dormindo · ${seenText(presence)}`}</Text>
-        : busy && !waiting ? <View style={styles.botWorking}><Text style={[styles.botPreview, { color: hue }]}>Trabalhando</Text><Dots color={hue} /></View>
-        : <Text style={[styles.botPreview, waiting && { color: C.amber }]} numberOfLines={1}>{waiting ? 'Esperando sua decisão' : preview || 'Pronto para começar'}</Text>}
-      {routines || items ? <View style={styles.botStatusRow}>
-        {routines ? <View style={styles.botChip}><Icon name="bolt" size={12} color={C.muted} /><Text style={styles.botChipText}>{routines} {routines > 1 ? 'rotinas' : 'rotina'}</Text></View> : null}
-        {items ? <View style={styles.botChip}><Icon name="list" size={12} color={C.muted} /><Text style={styles.botChipText}>{items} {items > 1 ? 'pendências' : 'pendência'}</Text></View> : null}
-      </View> : null}
-    </View>
-    <Pressable accessibilityRole="button" accessibilityLabel={`Editar ${bot.name}`} hitSlop={8} onPress={event => { event.stopPropagation(); onProfile(); }} style={styles.cardMore}><Icon name="more" size={20} color={C.faint} /></Pressable>
-  </Pressable>;
+  return <View style={[styles.botCard, busy && !asleep && { borderColor: hue + '70', shadowColor: hue, shadowOpacity: 0.5, shadowRadius: 14, elevation: 6 }, waiting && styles.botCardWaiting]}>
+    <Pressable accessibilityRole="button" accessibilityLabel={`Conversar com ${bot.name}`} onPress={onPress}
+      style={({ pressed }) => [{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 13 }, pressed && styles.pressed]}>
+      <View><Avatar bot={bot} size={58} state={waiting ? 'waiting' : asleep ? 'sleeping' : busy ? 'working' : 'idle'} animated={false} />
+        {bot.home === 'pc' || bot.home === 'any' ? <View style={[styles.presenceDot, !asleep && styles.presenceOn]} /> : null}</View>
+      <View style={styles.botCardCopy}>
+        <View style={styles.botNameRow}><Text style={styles.botCardName} numberOfLines={1}>{bot.name}</Text><Text style={styles.botTime}>{time}</Text>{bot.unread ? <Text style={styles.unread}>{bot.unread > 99 ? '99+' : bot.unread}</Text> : null}</View>
+        {asleep && !waiting ? <Text style={styles.botPreview} numberOfLines={1}>{busy ? 'Esperando o computador' : `Dormindo · ${seenText(presence)}`}</Text>
+          : busy && !waiting ? <View style={styles.botWorking}><Text style={[styles.botPreview, { color: hue }]}>Trabalhando</Text><Dots color={hue} /></View>
+          : <Text style={[styles.botPreview, waiting && { color: C.amber }]} numberOfLines={1}>{waiting ? 'Esperando sua decisão' : preview || 'Pronto para começar'}</Text>}
+        {routines || items ? <View style={styles.botStatusRow}>
+          {routines ? <View style={styles.botChip}><Icon name="bolt" size={12} color={C.muted} /><Text style={styles.botChipText}>{routines} {routines > 1 ? 'rotinas' : 'rotina'}</Text></View> : null}
+          {items ? <View style={styles.botChip}><Icon name="list" size={12} color={C.muted} /><Text style={styles.botChipText}>{items} {items > 1 ? 'pendências' : 'pendência'}</Text></View> : null}
+        </View> : null}
+      </View>
+    </Pressable>
+    <Pressable accessibilityRole="button" accessibilityLabel={`Editar ${bot.name}`} onPress={onProfile} style={[styles.cardMore, { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' }]}><Icon name="more" size={20} color={C.faint} /></Pressable>
+  </View>;
 }
 
 export function greeting() { const hour = new Date().getHours(); return hour < 5 ? 'Boa noite' : hour < 12 ? 'Bom dia' : hour < 18 ? 'Boa tarde' : 'Boa noite'; }
@@ -356,7 +361,7 @@ export function UpdateCard({ update, onInstall, onDismiss, compact = false }) {
       <View style={styles.updateIcon}><Icon name="download" size={18} color={C.accent} /></View>
       <View style={{ flex: 1 }}><Text style={styles.optionLabel}>{info.latestName || 'Nova versão'} disponível</Text>
         <Text style={styles.optionDetail}>Você está na {info.currentName}{info.size ? ` · ${formatSize(info.size)}` : ''}. Conversas e bots continuam.</Text></View>
-      {!compact && !busy ? <Pressable accessibilityRole="button" accessibilityLabel="Lembrar depois" hitSlop={10} onPress={onDismiss}><Icon name="close" size={16} color={C.faint} /></Pressable> : null}
+      {!compact && !busy ? <Pressable accessibilityRole="button" accessibilityLabel="Lembrar depois" onPress={onDismiss} style={{ minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' }}><Icon name="close" size={16} color={C.faint} /></Pressable> : null}
     </View>
     {body ? <Pressable accessibilityRole="button" onPress={() => setNotes(value => !value)} style={styles.updateNotesToggle}><Text style={styles.updateNotesLink}>{notes ? 'Esconder novidades' : 'Ver novidades'}</Text><Icon name={notes ? 'back' : 'down'} size={13} color={C.accent} /></Pressable> : null}
     {notes ? <View style={styles.updateNotes}><RichText text={body} textStyle={styles.updateNotesText} /></View> : null}
@@ -848,7 +853,9 @@ export function ItemsByDeadline({ items, bots, onComplete }) {
       return list.length ? <View key={key}>
         <Text style={[styles.sheetSection, { color: tones[key] }]}>{title.toUpperCase()} · {list.length}</Text>
         {list.map(item => <View key={item.id} style={[styles.modeOption, styles.rowOption]}>
-          <Pressable accessibilityRole="button" accessibilityLabel={`Concluir ${item.title}`} hitSlop={8} onPress={() => onComplete(item.id)} style={[styles.itemCheck, { borderColor: tones[key] }]} />
+          <Pressable accessibilityRole="button" accessibilityLabel={`Concluir ${item.title}`} onPress={() => onComplete(item.id)} style={{ minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' }}>
+            <View style={[styles.itemCheck, { borderColor: tones[key] }]} />
+          </Pressable>
           <View style={{ flex: 1 }}>
             <Text style={styles.optionLabel}>{item.title}</Text>
             <Text style={styles.optionDetail} numberOfLines={2}>{[item.course, bots.find(bot => bot.id === item.botId)?.name].filter(Boolean).join(' · ')}</Text>
@@ -979,7 +986,7 @@ export function Composer({ value, setValue, onSend, onStop, canSend, placeholder
   const commands = voice ? [] : commandsFor(value || '');
   const complete = commands.length && !commands.some(item => [item.name, ...item.aliases].includes((value || '').toLowerCase()));
   const field = <TextInput ref={inputRef} accessibilityLabel={accessibilityLabel} value={value} onChangeText={setValue} editable={editable}
-      placeholder={placeholder} placeholderTextColor={C.faint} multiline rows={desktop ? 1 : undefined} maxLength={8000} textAlignVertical="top" style={[styles.composerInput, !desktop && styles.composerInline]} selectionColor={C.accent}
+      placeholder={placeholder} placeholderTextColor={C.faint} multiline rows={1} maxLength={8000} textAlignVertical="top" style={[styles.composerInput, !desktop && styles.composerInline]} selectionColor={C.accent}
       // On the computer, Enter sends and Shift+Enter breaks the line.
       onKeyPress={desktop ? event => { if ((event.nativeEvent.key === 'Enter' || event.nativeEvent.key === 'Tab') && !event.nativeEvent.shiftKey && complete) { event.preventDefault(); setValue(commands[0].name); } else if (event.nativeEvent.key === 'Enter' && !event.nativeEvent.shiftKey) { event.preventDefault(); if (canSend) onSend(); } } : undefined} />;
   // One line on the phone; the computer's window uses it too when it is wide enough.

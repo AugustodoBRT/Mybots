@@ -25,10 +25,11 @@ const s = themed(() => ({
   pinBtnOn: { backgroundColor: C.accent },
   body: { flex: 1, paddingHorizontal: 16 },
   bar: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: C.surface, borderRadius: 22, paddingHorizontal: 16, minHeight: 48, marginBottom: 10 },
-  input: { flex: 1, color: C.text, fontFamily: F.m, fontSize: 15.5, paddingVertical: 11 },
-  clearBtn: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: C.surface2 },
+  input: { flex: 1, minHeight: 44, color: C.text, fontFamily: F.m, fontSize: 15.5, paddingVertical: 10 },
+  clearBtn: { width: 44, height: 44, marginRight: -10, alignItems: 'center', justifyContent: 'center' },
+  clearDot: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: C.surface2 },
   tabs: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: C.surface, borderRadius: 22, padding: 4, marginBottom: 4 },
-  tab: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 8, paddingHorizontal: 4, borderRadius: 18 },
+  tab: { flex: 1, minHeight: 44, alignItems: 'center', justifyContent: 'center', paddingVertical: 8, paddingHorizontal: 4, borderRadius: 18 },
   tabOn: { backgroundColor: C.surface2 },
   tabText: { fontFamily: F.s, fontSize: 13.5, color: C.muted },
   tabTextOn: { color: C.text },
@@ -248,13 +249,13 @@ export function SearchSheet({ visible, initialQuery = '', call, bots = [], rooms
               placeholder="Buscar em conversas, arquivos, memória…" placeholderTextColor={C.faint}
               style={s.input} selectionColor={C.accent} autoFocus returnKeyType="search" onSubmitEditing={() => remember(query)} />
             {query ? <Pressable accessibilityRole="button" accessibilityLabel="Limpar busca" onPress={() => setQuery('')} style={s.clearBtn}>
-              <Icon name="close" size={14} color={C.muted} />
+              <View style={s.clearDot}><Icon name="close" size={14} color={C.muted} /></View>
             </Pressable> : null}
           </View>
           <View style={s.tabs} accessibilityRole="tablist">
             {TABS.map(([key, label]) => {
               const on = scope === key;
-              return <Pressable key={key} accessibilityRole="tab" accessibilityState={{ selected: on }} onPress={() => setScope(key)}
+              return <Pressable key={key} accessibilityRole="tab" accessibilityLabel={label} accessibilityState={{ selected: on }} onPress={() => setScope(key)}
                 style={[s.tab, on && s.tabOn]}>
                 <Text style={[s.tabText, on && s.tabTextOn]} numberOfLines={1}>{label}</Text>
               </Pressable>;
@@ -263,7 +264,7 @@ export function SearchSheet({ visible, initialQuery = '', call, bots = [], rooms
 
           <ScrollView style={{ flex: 1 }} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 28 }}>
             {task && onTask ? <Card style={{ marginTop: 10 }}>
-              <Pressable accessibilityRole="button" onPress={() => { onTask(task.bot, task.text); onClose(); }} style={({ pressed }) => [s.row, pressed && { opacity: 0.7 }]}>
+              <Pressable accessibilityRole="button" accessibilityLabel={`Dar a tarefa a ${task.bot.name}: ${task.text}`} onPress={() => { onTask(task.bot, task.text); onClose(); }} style={({ pressed }) => [s.row, pressed && { opacity: 0.7 }]}>
                 <View style={s.square}><Icon name="send" size={19} color={C.accent} /></View>
                 <View style={{ flex: 1, minWidth: 0 }}>
                   <Text style={s.rowTitle}>Dar a tarefa a {task.bot.name}</Text>

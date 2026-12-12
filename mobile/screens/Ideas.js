@@ -9,6 +9,7 @@ const s = themed(() => ({
   hero: { minHeight: 150, padding: 20, justifyContent: 'center', gap: 8 },
   title: { fontFamily: F.b, color: C.text, fontSize: 25, lineHeight: 31, maxWidth: 370 },
   section: { marginBottom: 10 },
+  empty: { paddingVertical: 14, gap: 10 },
   note: { textAlign: 'left', paddingHorizontal: 0 }
 }));
 

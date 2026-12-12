@@ -1,3 +1,4 @@
+import { countBell } from './state/bell';
 import { canDraftWithChief } from './state/ideas';
 import { LibraryScreen } from './screens/Library';
 import { IdeasScreen } from './screens/Ideas';
@@ -363,7 +364,7 @@ function AppMain() {
       if (desktop && event === 'message.added') notifyReply(data, { snapshot: appStore.getSnapshot(), openKey: viewingKey.current, open: target => (target.room ? noticeOpen.current.room?.(target.room) : noticeOpen.current.bot?.(target.bot)) });
       if (event === 'notices.changed') {
         setNoticesVersion(version => version + 1);
-        if (typeof data?.unreadNotices === 'number') setData(old => old ? { ...old, unreadNotices: data.unreadNotices } : old);
+        if (typeof data?.unreadNotices === 'number') setData(old => old ? { ...old, unreadNotices: data.unreadNotices, unreadNoticesByPending: data.unreadNoticesByPending } : old);
         return;
       }
       if (event === 'feed.changed') { setFeedVersion(value => value + 1); return; }
@@ -890,7 +891,7 @@ function AppMain() {
           onDeliveryStep={deliveryStep} hasChief={Boolean(chiefId)} memoryVersion={notesVersion} onSend={async (text, files = []) => { if (CLEAR.test(text.trim()) && !files.length) { await supervisor.current.call('room.newSession', { roomId: room.id }); await loadSupervisorState(); return; } const attachments = await uploadWebFiles((...args) => supervisor.current.call(...args), room.botIds[0], files); await supervisor.current.call('room.send', { roomId: room.id, requestId: createId(), text: text.trim(), ...(attachments.length ? { attachments } : {}) }); await loadSupervisorState(); }}
           onCancel={botId => { const task = data.tasks?.find(item => room.activeTasks?.includes(item.id) && item.bot_id === botId); if (task) cancelTask(task.id); }} /> : null;
   const chiefCanDraft = canDraftWithChief(data);
-  const bellCount = Math.max((data?.approvals || []).length + (data?.decisions || []).length, data?.unreadNotices || 0);
+  const bellCount = countBell(data || {});
   const chatView = data && bot && !room ? <ChatScreen tourTip={bot.isChief && data.tour ? <TourTip key={`${backend}:${data.reset || ''}:${chiefId}`} tour={data.tour} call={callNotes} onShow={showFeature}
           available={data.supervisorConnected && !deskPage && !menuOpen && !routinesOpen && !profileId && !maintenanceVisible && !createVisible && !searchVisible && !roomSheet &&
             !confirm && !fileSheet && !data.approvals?.length && !data.decisions?.length && !data.active?.includes(chiefId) && !draft.trim()} /> : null} onNewRoutine={chiefId ? () => draftRoutine(NEW_ROUTINE) : null} connectionBusy={connectionBusy} savedFiles={botFiles} onPin={pinMessage} onReact={reactMessage} onDeleteMessage={deleteMessage} focusMessage={focusMessage} voiceTrigger={bot.isChief || !selected ? voiceTrigger : 0} onQueuePause={async (botId, paused) => { await supervisor.current.call('queue.pause', { botId, paused }); await loadSupervisorState(); }} onSteer={async (botId, text) => { await supervisor.current.call('task.steer', { botId, requestId: createId(), text }); await loadSupervisorState(); }} onCancelTask={cancelTask} bot={mode === 'phone' ? { ...bot, messages: chatsRef.current[bot.id]?.messages || [] } : bot} data={data}

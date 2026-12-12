@@ -1,3 +1,4 @@
+import { countBell } from '../mobile/state/bell.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -128,6 +129,7 @@ function loadWithTheme(themeName = 'dark', data = {}) {
       './styles': { TOP: 0, styles: new Proxy({}, { get: () => ({}) }) },
       '../state/useStore': { useStore: sel => sel(data) },
       '../state/store': { selectHome: x => x },
+      '../state/bell': { countBell },
       '../local': { browserMode: () => 'shared', ownAccountBrowser: () => false },
       '../BotBrowserPanel': { __esModule: true, default: () => null, ReturnCard: () => null },
       './Message': { DecisionCard: ({ decision }) => React.createElement('div', { 'data-decision': decision.id }, decision.question) },

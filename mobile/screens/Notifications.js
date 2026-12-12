@@ -207,7 +207,7 @@ export function NotificationsScreen({ data = {}, call, version = 0, onBack, onOp
     const unread = !item.readAt;
     const when = noticeTimeLabel(item.createdAt);
     const header = when ? `${item.title || bot.name} · ${when}` : (item.title || bot.name);
-    const approvalInfo = item.approvalId ? (
+    const approvalInfo = item.actionHash ? (
       pendingApproval ? (item.expiresLabel || 'Aguardando sua aprovação')
         : item.approvalState === 'consumed' ? 'Aprovada'
           : item.approvalState === 'denied' ? 'Recusada'

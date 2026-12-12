@@ -201,8 +201,14 @@ export function recordNotice(db, item, { read = false, silenced = false, at } = 
   return { ...payload, createdAt: stamp, readAt: read ? stamp : null };
 }
 
-export function unreadNoticeCount(db) {
-  return db.get("SELECT count(*) AS n FROM events WHERE kind='bot.notice' AND consumed_at IS NULL")?.n || 0;
+export function unreadNoticeSummary(db) {
+  const rows = db.all(`SELECT coalesce(json_extract(body,'$.approvalId'),
+    CASE WHEN json_extract(body,'$.kind')='decision' THEN substr(json_extract(body,'$.tag'), length('mybots-decision-') + 1) END) AS pendingId,
+    count(*) AS count FROM events WHERE kind='bot.notice' AND consumed_at IS NULL GROUP BY pendingId`);
+  return {
+    unreadNotices: rows.reduce((sum, row) => sum + row.count, 0),
+    unreadNoticesByPending: Object.fromEntries(rows.filter(row => row.pendingId).map(row => [row.pendingId, row.count]))
+  };
 }
 
 export function listNotices(db, { botId, unreadOnly = false, limit = 100 } = {}) {
@@ -226,7 +232,7 @@ export function listNotices(db, { botId, unreadOnly = false, limit = 100 } = {})
       if (unread) entry.unread++;
       bots.set(key, entry);
     }
-    const approvalState = body.approvalId ? (approvalStates.get(body.approvalId) || 'expired') : null;
+    const approvalState = body.approvalId && body.actionHash ? (approvalStates.get(body.approvalId) || 'expired') : null;
     all.push({
       ...body,
       id: row.id,
@@ -244,7 +250,7 @@ export function listNotices(db, { botId, unreadOnly = false, limit = 100 } = {})
   return { items, unreadCount, byBot: [...bots.values()] };
 }
 
-export function markNoticeRead(db, { id, botId, approvalId, all } = {}) {
+export function markNoticeRead(db, { id, botId, approvalId, decisionId, all } = {}) {
   const at = new Date().toISOString();
   if (all) {
     db.run("UPDATE events SET consumed_at=? WHERE kind='bot.notice' AND consumed_at IS NULL", at);
@@ -252,8 +258,11 @@ export function markNoticeRead(db, { id, botId, approvalId, all } = {}) {
     db.run("UPDATE events SET consumed_at=? WHERE kind='bot.notice' AND id=? AND consumed_at IS NULL", at, id);
   } else if (typeof approvalId === 'string' && approvalId) {
     db.run("UPDATE events SET consumed_at=? WHERE kind='bot.notice' AND json_extract(body,'$.approvalId')=? AND consumed_at IS NULL", at, approvalId);
+  } else if (typeof decisionId === 'string' && decisionId) {
+    db.run("UPDATE events SET consumed_at=? WHERE kind='bot.notice' AND json_extract(body,'$.tag')=? AND consumed_at IS NULL", at, 'mybots-decision-' + decisionId);
   } else if (typeof botId === 'string' && botId) {
     db.run("UPDATE events SET consumed_at=? WHERE kind='bot.notice' AND json_extract(body,'$.botId')=? AND consumed_at IS NULL", at, botId);
   }
-  return { unreadCount: unreadNoticeCount(db) };
+  const summary = unreadNoticeSummary(db);
+  return { unreadCount: summary.unreadNotices, ...summary };
 }

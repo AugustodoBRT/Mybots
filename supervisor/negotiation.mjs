@@ -205,7 +205,7 @@ export class Negotiations {
     });
     this.db.record('negotiation_proposal', `Proposta de ${reais(value)} esperando a sua decisão: ${mandate.objective}`.slice(0, 300), botId);
     this.changed('approval.request', { negotiationId: mandate.id, offerId: offer }); this.changed('activity.new');
-    this.notify({ title: 'Proposta esperando você', body: `${mandate.objective.slice(0, 120)}: ${reais(value)}` }, { id: 'mybots-negotiation-' + mandate.id, botId }).catch(() => {});
+    this.notify({ title: 'Proposta esperando você', body: `${mandate.objective.slice(0, 120)}: ${reais(value)}` }, { id: 'mybots-negotiation-' + mandate.id, botId, approvalId: 'neg:' + offer }).catch(() => {});
     return { closed: false, waitingForPerson: true, message: 'Não feche sozinho: a pessoa vai ver a proposta com os botões Aceitar e Recusar. Diga à outra parte que você vai confirmar e termine esta resposta. Você recebe a decisão em uma nova mensagem.' };
   }
   /** Aceitar / Recusar on the card. Accepting closes the deal; refusing reopens the negotiation. */

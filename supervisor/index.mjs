@@ -36,7 +36,7 @@ import { Routines } from './routines.mjs';
 import { RoutineConversation } from './routine-conversation.mjs';
 import { goalsRpc, listGoals } from './goals.mjs';
 import { Initiative } from './initiative.mjs';
-import { formatNotification, listNotices, markNoticeRead, notificationPrefs, recordNotice, setNotificationPrefs, shouldNotify, unreadNoticeCount } from './notifications.mjs';
+import { formatNotification, listNotices, markNoticeRead, notificationPrefs, recordNotice, setNotificationPrefs, shouldNotify, unreadNoticeSummary } from './notifications.mjs';
 import { styleLines, writeStyle, latestDiary } from './style.mjs';
 import { Attachments } from './attachments.mjs';
 import { Apps } from './apps.mjs';
@@ -197,8 +197,8 @@ export async function createSupervisor({ directory = join(homedir(), '.mybots'),
       const args = { ...raw, title: plain(raw.title), body: plain(raw.body) };
       const item = formatNotification(args, options, owner, { timeZone: tz, quiet: policy.silent });
       if (!options.dismiss && (policy.allowed || policy.silenced)) {
-        recordNotice(db, item, { silenced: !policy.allowed, at: new Date(nowMs).toISOString() });
-        broadcast('notices.changed', { unreadNotices: unreadNoticeCount(db) });
+        recordNotice(db, options.approvalId ? { ...item, approvalId: options.approvalId } : item, { silenced: !policy.allowed, at: new Date(nowMs).toISOString() });
+        broadcast('notices.changed', unreadNoticeSummary(db));
       }
       if (!policy.allowed) return { notified: false, silenced: Boolean(policy.silenced) };
       if (await toApp(item)) return { notified: true, via: 'MyBots' };
@@ -629,7 +629,7 @@ export async function createSupervisor({ directory = join(homedir(), '.mybots'),
           const resolved = item.provider === 'claude' ? db.get('SELECT value FROM metadata WHERE key=?', 'claude.model.' + item.model)?.value || item.modelId : null; const version = Claude.version(resolved);
           return version ? { ...item, displayName: `${item.displayName} ${version}`, modelId: resolved } : item;
         }), modelsError, defaultSelection: catalog().length ? selectionFor(catalog()) : null,
-        botNotices: { lastPoll: lastPoll ? new Date(lastPoll).toISOString() : null, prefs: notificationPrefs(db) }, unreadNotices: unreadNoticeCount(db), browser: browser.status(), phone: phone.status(), apps: apps.status(), routines: routines.all().filter(item => kept.has(item.botId)), timeZone: routines.timeZone(),
+        botNotices: { lastPoll: lastPoll ? new Date(lastPoll).toISOString() : null, prefs: notificationPrefs(db) }, ...unreadNoticeSummary(db), browser: browser.status(), phone: phone.status(), apps: apps.status(), routines: routines.all().filter(item => kept.has(item.botId)), timeZone: routines.timeZone(),
         initiative: initiative.status(), chiefReady: chiefReady(chief), tour: tour.view(), memory: memorySettings(db), style: styleLines(db),
         pendingItems: db.all('SELECT * FROM pending_items ORDER BY created_at DESC').map(row => items.row(row)).filter(row => kept.has(row.botId)),
         decisions: decisions ? decisions.open().map(({ id, botId, bot, question, options, deadline }) => ({ id, botId, bot, question, options, deadline })) : [],
@@ -787,7 +787,11 @@ export async function createSupervisor({ directory = join(homedir(), '.mybots'),
         case 'budget.set': { const budgets = db.setBudget(params.botId, params.usd ?? null); broadcast('activity.new'); return budgets; }
         case 'table.access': return tools.tables.setAccess(params.table, { read: params.read ?? null, write: params.write ?? null });
         case 'tables.list': return tools.tables.list();
-        case 'decision.answer': return decisions.answer(params.id, { option: params.option, text: params.text });
+        case 'decision.answer': {
+          const result = decisions.answer(params.id, { option: params.option, text: params.text });
+          broadcast('notices.changed', markNoticeRead(db, { decisionId: params.id }));
+          return result;
+        }
         case 'bots.list': return state().bots;
         case 'bot.create': await refresh(); { const list = catalog(); const selection = list.length || params.model || params.provider || !params.isChief ? selectionFor(list, params) : {}; const bot = db.create(params, selection); tools.setAccountApps(bot.id, []); broadcast('activity.new'); return bot; }
         case 'google.accounts.add': { const accounts = db.addGoogleAccount(params.account); broadcast('connection.changed'); return accounts; }
@@ -1008,7 +1012,7 @@ export async function createSupervisor({ directory = join(homedir(), '.mybots'),
         case 'negotiation.list': return negotiations.list();
         case 'negotiation.save': { const result = negotiations.save(params); broadcast('activity.new'); return result; }
         case 'negotiation.cancel': return negotiations.cancel(params.id);
-        case 'negotiation.respond': return negotiations.respond(params.offerId, params.accept, params.reason ?? '');
+        case 'negotiation.respond': { const result = negotiations.respond(params.offerId, params.accept, params.reason ?? ''); broadcast('notices.changed', markNoticeRead(db, { approvalId: 'neg:' + params.offerId })); return result; }
         case 'free.get': return tools.freeSettings();
         case 'free.set': return tools.setFreeList(params.ask);
         // The bot's browser on the phone, watched from the window of the computer: one picture at a time (the window asks for the next
@@ -1036,7 +1040,7 @@ export async function createSupervisor({ directory = join(homedir(), '.mybots'),
         case 'activity.list': return db.all('SELECT * FROM activity ORDER BY id DESC LIMIT 100');
         case 'approval.history': return approvalHistory();
         case 'grants.set': return tools.grant(params.botId, params.tool, params.allowed);
-        case 'approval.respond': { const res = tools.respond(params.approvalId, params.approved, params.actionHash, params.always ?? false, params.reason ?? ''); markNoticeRead(db, { approvalId: params.approvalId }); broadcast('notices.changed', { unreadNotices: unreadNoticeCount(db) }); return res; }
+        case 'approval.respond': { const res = tools.respond(params.approvalId, params.approved, params.actionHash, params.always ?? false, params.reason ?? ''); broadcast('notices.changed', markNoticeRead(db, { approvalId: params.approvalId })); return res; }
         case 'approval.permission.revoke': return tools.revokeApprovalPermission(params.id);
         case 'notices.list': return listNotices(db, params);
         case 'notices.read': { const res = markNoticeRead(db, params); broadcast('notices.changed', res); return res; }
@@ -1362,8 +1366,7 @@ export async function createSupervisor({ directory = join(homedir(), '.mybots'),
             result = await rpc('chat.send', { botId: body.botId, requestId: randomUUID(), text: body.text.trim().slice(0, 8000) });
           } else if (body.type === 'approve' || body.type === 'reject') {
             result = tools.noticeDecision(body.approvalId, body.actionHash, body.type === 'approve');
-            markNoticeRead(db, { approvalId: body.approvalId });
-            broadcast('notices.changed', { unreadNotices: unreadNoticeCount(db) });
+            broadcast('notices.changed', markNoticeRead(db, { approvalId: body.approvalId }));
           }
           else throw new Error('Ação inválida.');
           response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ ok: true }));

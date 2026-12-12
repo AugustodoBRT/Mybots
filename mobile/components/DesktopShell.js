@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, Pressable, TextInput, ScrollView, PanResponder, useWindowDimensions, Modal } from 'react-native';
 import { useStore } from '../state/useStore';
+import { countBell } from '../state/bell';
 import { selectHome } from '../state/store';
 import { C, Icon, F, themed } from '../theme';
 import { desktopBus, native } from '../desktop';
@@ -289,7 +290,7 @@ export function DesktopShell({ team, onTeam, onCreateChief, data: fallback, erro
   const listWidthRef = useRef(244); listWidthRef.current = listWidth;
   const bot = selected ? bots.find(item => item.id === selected) : null; const chiefHome = Boolean(bot?.isChief); const room = roomId ? roomList.find(item => item.id === roomId) : null;
   const phoneOnline = data.supervisorConnected !== false; const waiting = (data.approvals || []).length + (data.decisions || []).length;
-  const bellCount = Math.max(waiting, data.unreadNotices || 0);
+  const bellCount = countBell(data);
   const working = (data.active || []).filter(id => !offline(data, id));
   const openPage = key => onPage(key);
   const chief = bots.find(item => item.isChief) || null; const hasChief = Boolean(chief); chiefRef.current = hasChief;

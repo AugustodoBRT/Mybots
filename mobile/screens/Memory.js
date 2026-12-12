@@ -195,7 +195,7 @@ export function MemoryScreen({ bots, call, version, onClose, onOpenChief, initia
         const saved = await call('notes.write', { path: destination, text: editor.text, create });
         open(saved.path);
       } else {
-        const saved = await call('notes.' + method, method === 'remove' ? { path, confirm: true } : { path });
+        const saved = await call(method === 'archive' ? 'notes.archive' : 'notes.remove', method === 'remove' ? { path, confirm: true } : { path });
         setConfirm(''); setStack(old => method === 'archive' ? [...old.slice(0, -1), saved.path] : []);
       }
       setReload(n => n + 1);

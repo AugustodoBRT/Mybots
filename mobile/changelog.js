@@ -2,6 +2,16 @@
 // ainda não viu. A primeira entrada precisa ser a versão do app (versionName): um teste confere a cada entrega.
 // kind: 'novo' (algo que não existia), 'melhoria' (algo que ficou melhor) ou 'correcao' (algo que estava errado).
 export const CHANGELOG = [
+  { version: '0.94.49', date: '2026-12-12', items: [
+    ['melhoria', 'Menu mais limpo. No computador a barra tem 8 itens: Conversa, Hoje, Computador, Meu bot, Biblioteca, Rotinas, Notificações e Ajustes. No celular ficam as quatro abas, o sino no topo e um menu curto.'],
+    ['melhoria', 'O que saiu do menu mudou de lugar: Metas, Feed e Ideias em Hoje; Memória e o uso das IAs em Meu bot; Carteira, Como usar e Reportar em Ajustes; a busca, junto das conversas. No computador, Ctrl+K abre as telas e as ações principais.'],
+    ['novo', 'Notificações junta tudo numa tela só: "Precisa de você" primeiro, depois os avisos, o que foi feito e as aprovações já respondidas.'],
+    ['melhoria', 'Os bots falam quando têm algo útil: os botões de próximo passo só aparecem quando ajudam de verdade, e o resumo da manhã e as rondas ficam quietos quando não há nada importante.'],
+    ['novo', 'Lembretes e tarefas novos com hora marcada avisam mesmo no horário de silêncio. Dá para desligar no cartão antes de confirmar. As rotinas que você já tem não mudam.'],
+    ['melhoria', 'Acabamento visual: tema claro com mais contraste, botões mais fáceis de tocar e telas de carregamento mais suaves.'],
+    ['melhoria', 'O Canvas saiu do app. Quem tinha cartões encontra tudo na nota "Canvas antigo", na Biblioteca.'],
+    ['correcao', 'Tocar em "Ver mensagens anteriores" enquanto a conversa atualizava não fazia nada. No computador, confirmar uma rotina proposta na conversa agora funciona.']
+  ] },
   { version: '0.94.48', date: '2026-12-10', items: [
     ['correcao', 'No computador, o MyBots voltou a iniciar depois de atualizar: a 0.94.47 do PC ficava em "ainda está iniciando" porque faltava um arquivo das notificações novas no instalador.']
   ] },

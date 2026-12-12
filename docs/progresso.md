@@ -2628,3 +2628,11 @@ Plano em `docs/planos/paridade-muse-duet.md`. Rodada 1 com os dois agentes no PC
 
 - Na 0.94.47 do PC, `supervisor/notifications.mjs` importa `mobile/mascot-state.js`, que `scripts/stage-desktop.mjs` não copiava: o supervisor parava ao iniciar e a janela mostrava "ainda está iniciando". O pacote do celular já levava o arquivo.
 - `scripts/stage-desktop.mjs` leva `mascot-state.js`; `tests/pacotes-importam.test.mjs` confere que as listas do instalador do PC e do pacote do celular cobrem todo `../mobile/*.js` importado pelo supervisor, pelo nó do PC e por `lib` (falha com a lista antiga).
+
+## 12/12/2026 — 0.94.49 (241): menu enxuto, sem Canvas e falas úteis
+
+- Rodadas 7 (acabamento), 8 (falas e botões úteis) e 9 (Canvas removido, menu enxuto) juntadas na main.
+- Banco na versão 26: a migração guarda os cartões na nota "Canvas antigo" e retira `canvas_items`. O protocolo de sincronização segue anunciando 25, para conversar com aparelhos ainda na 0.94.48.
+- Notificações, Atividade e Aprovações viraram uma tela só; `ActivityPage` foi removida.
+- Testes não dependem mais do horário de silêncio. Suíte completa de madrugada: 742 testes, 741 passaram, 1 pulado.
+- Falta conferir em aparelho: a migração do Canvas e um lembrete às 6h30 com a tela apagada.

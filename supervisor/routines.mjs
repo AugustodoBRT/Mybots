@@ -107,7 +107,7 @@ export class Routines {
   }
   /** The room a routine runs in: named by its name or id, one the bot is a member of. */
   roomOf(bot, ref) {
-    const mine = this.db.rooms().filter(room => !room.deletedAt && room.botIds.includes(bot.id));
+    const mine = this.db.rooms().filter(room => !room.deletedAt && !room.side && room.botIds.includes(bot.id));
     const found = mine.filter(room => room.id === ref) ; const named = found.length ? found : mine.filter(room => room.name.trim().toLowerCase() === ref.toLowerCase());
     if (named.length !== 1) throw new Error(named.length ? 'Há mais de uma sala com esse nome: use o id da sala.' : 'Sala não encontrada: a rotina só roda numa sala em que este bot está.');
     return named[0];
@@ -299,7 +299,7 @@ export class Routines {
     const run = { id: randomUUID(), at, direct: Boolean(routine.kind === 'reminder' || routine.skill), state: 'running', summary: 'Executando…', ...(delayed ? { delayed } : {}) };
     if (this.runsToday(routine.id) >= LIMITS.runsPerDay) return this.skip(routine, `limite de ${LIMITS.runsPerDay} execuções em 24 h atingido.`, schedule);
     const room = routine.roomId && this.rooms ? this.db.room(routine.roomId) : null;
-    if (routine.roomId && (!room || room.deletedAt || !room.botIds.includes(bot.id) || this.rooms.members(room).length < 2)) return this.skip(routine, 'a sala da rotina não existe mais ou o bot saiu dela.', schedule);
+    if (routine.roomId && (!room || room.deletedAt || room.side || !room.botIds.includes(bot.id) || this.rooms.members(room).length < 2)) return this.skip(routine, 'a sala da rotina não existe mais ou o bot saiu dela.', schedule);
     if (routine.kind === 'reminder') {
       const text = delayed ? `Lembrete atrasado: ${routine.instructions}` : routine.instructions;
       this.db.transaction(() => {

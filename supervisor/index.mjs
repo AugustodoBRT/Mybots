@@ -59,7 +59,7 @@ import { fold } from './validation.mjs';
 
 // Events the app applies by themselves, without asking for the state: each one gets the next number, so a client
 // that misses one (reconnection, a connection too far behind) sees the gap and reloads the state and open chats.
-const SEQUENCED = new Set(['message.added', 'message.updated', 'message.deleted', 'task.progress', 'task.settled', 'bot.updated', 'chat.reset']);
+const SEQUENCED = new Set(['message.added', 'message.updated', 'message.deleted', 'task.progress', 'task.settled', 'bot.updated', 'chat.reset', 'room.deleted']);
 const snippetAround = (text, words) => {
   const source = String(text || '').replace(/\s+/g, ' ').trim();
   if (!source) return '';
@@ -150,7 +150,12 @@ export async function createSupervisor({ directory = join(homedir(), '.mybots'),
       return { available: false, loggedIn: false, message: lastCheck ? 'Nenhuma IA conectada. Conecte uma em Ajustes → IAs e contas.' : 'Verificando as IAs…' };
     };
     // A waiting turn shows what it will say (shortened), so the person can pick which to cancel.
-    const publicTasks = (rows = db.tasks(200)) => rows.map(({ payload, worker_pid, worker_start, ...task }) => ({ ...task, ...(['queued', 'running', 'waiting_approval'].includes(task.state) ? { preview: String(JSON.parse(payload).text || '').slice(0, 500), ...(JSON.parse(payload).steer ? { steer: true } : {}) } : {}), ...(queue.steps.has(task.id) ? { step: queue.steps.get(task.id) } : {}) }));
+    const publicTasks = (rows = db.tasks(200)) => rows.map(({ payload, worker_pid, worker_start, ...task }) => {
+      const { room: roomId, side, text, steer } = JSON.parse(payload);
+      return { ...task, ...(roomId ? { roomId } : {}), ...(side ? { side: true } : {}), ...(['queued', 'running', 'waiting_approval'].includes(task.state)
+        ? { preview: String(text || '').slice(0, 500), ...(steer ? { steer: true } : {}) } : {}),
+        ...(queue.steps.has(task.id) ? { step: queue.steps.get(task.id) } : {}) };
+    });
     // Home-screen widget pollers: woken on any change, they answer only when the widget's summary changed.
     const widgetPollers = new Set();
     let seq = 0;
@@ -880,7 +885,7 @@ export async function createSupervisor({ directory = join(homedir(), '.mybots'),
               return owner && !owner.deletedAt;
             }).slice(0, limit).map(item => {
               const owner = item.kind === 'room' ? db.room(item.ownerId) : db.bot(item.ownerId);
-              return { ...item, ownerName: owner?.name || (item.kind === 'room' ? 'Sala' : 'Bot') };
+              return { ...item, ownerName: owner?.name || (item.kind === 'room' ? 'Sala' : 'Bot'), ...(owner?.side ? { side: true } : {}) };
             });
           }
           if (!words.length) return { query, chats, library: [], routines: [], goals: [], memory: [] };
@@ -977,8 +982,13 @@ export async function createSupervisor({ directory = join(homedir(), '.mybots'),
         }
         case 'room.newSession': {
           const room = db.requireRoom(params.roomId);
-          if (rooms.active(room.id).length) throw new Error('Espere os bots da sala terminarem, ou pare as respostas, para começar uma sessão nova.');
-          db.newRoomSession(room.id, 'Nova sessão da IA iniciada a pedido da pessoa para todos os bots da sala. A sala, as memórias e as pendências continuam; só as mensagens mais recentes vão para a sessão nova.');
+          if (room.side) rooms.requireSide(room.id);
+          if (rooms.active(room.id).length) throw new Error(room.side
+            ? 'Espere a resposta terminar ou pare a tarefa para começar uma sessão nova.'
+            : 'Espere os bots da sala terminarem, ou pare as respostas, para começar uma sessão nova.');
+          db.newRoomSession(room.id, room.side
+            ? 'Nova sessão da IA iniciada a pedido da pessoa. A conversa, as memórias e as pendências continuam.'
+            : 'Nova sessão da IA iniciada a pedido da pessoa para todos os bots da sala. A sala, as memórias e as pendências continuam; só as mensagens mais recentes vão para a sessão nova.');
           broadcast('activity.new');
           return { ok: true };
         }
@@ -1039,6 +1049,9 @@ export async function createSupervisor({ directory = join(homedir(), '.mybots'),
         case 'notices.prefs': return Object.keys(params || {}).length ? setNotificationPrefs(db, params) : notificationPrefs(db);
         // "Consultar agora" in Atividade → Uso: Codex reads its windows directly; Claude needs one tiny reply.
         case 'room.create': return rooms.create(params);
+        case 'side.create': { if (params.text !== undefined) await refresh(); return rooms.createSide(params, roomSelection); }
+        case 'side.rename': return rooms.renameSide(params.id, params.title);
+        case 'side.delete': return rooms.deleteSide(params.id, params.confirmation, id => queue.stopRoom(id));
         case 'room.update': return rooms.update(params.roomId, params);
         case 'room.delete': rooms.remove(params.roomId); return { deleted: true };
         case 'room.send': { await refresh(); return rooms.send(params.roomId, params.requestId, params.text, roomSelection, params.attachments); }
@@ -1070,7 +1083,12 @@ export async function createSupervisor({ directory = join(homedir(), '.mybots'),
             if (socket || !validReset(reset) || reset < ours || !Array.isArray(params.changes) || params.changes.length) throw new Error('Os dados mudaram durante a sincronização. Tentando de novo.');
             await resetApp(reset);
           }
-          const result = db.applyChanges(params.changes, { from: params.from, delivered: Number.isSafeInteger(params.delivered) ? params.delivered : 0 });
+          const apply = () => {
+            if (resetPending || reset !== db.resetGeneration()) throw new Error('Os dados mudaram durante a sincronização. Tentando de novo.');
+            return db.applyChanges(params.changes, { from: params.from, delivered: Number.isSafeInteger(params.delivered) ? params.delivered : 0 });
+          };
+          const deleting = db.incomingSideDeletes(params.changes);
+          const result = deleting.length ? await rooms.applyWithSideDeletes(deleting, id => queue.stopRoom(id), apply) : apply();
           for (const change of params.changes) {
             if (change?.table === 'attachments' && change.deleted && uuid(change.key) && !db.get('SELECT 1 FROM attachments WHERE id=?', change.key)) {
               try { attachments.discard([{ id: change.key }]); } catch {}

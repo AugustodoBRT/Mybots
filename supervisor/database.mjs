@@ -20,6 +20,8 @@ const ACTIVE = ['queued', 'running', 'waiting_approval'];
 // The two kinds of conversation: a bot's private chat and a room. Both are read in pages by rowid and only appended to.
 const CHATS = { bot: ['messages', 'bot_id'], room: ['room_messages', 'room_id'] };
 const parse = row => JSON.parse(row.body);
+const validSide = (room, id) => room?.side === true && room.id === id && uuid(id) &&
+  Array.isArray(room.botIds) && room.botIds.length === 1 && uuid(room.botIds[0]);
 // What a conversation list needs of the latest message, without its whole text or files.
 const preview = message => message && { id: message.id, role: message.role, status: message.status, text: String(message.text || '').slice(0, 280), createdAt: message.createdAt,
   ...Object.fromEntries(['botId', 'origin', 'routineTitle', 'initiative', 'progress', 'error'].filter(key => message[key] !== undefined).map(key => [key, key === 'error' ? String(message.error).slice(0, 200) : message[key]])),
@@ -311,6 +313,9 @@ export class Database {
     if (![GOALS_FILTER.replace('key', 'new.key'), "new.key GLOB 'person.memory.*'", "new.key GLOB 'routine.history.*'", "new.key GLOB 'tour.seen.*'", "new.key GLOB 'feed.*'"].every(filter =>
       this.get("SELECT sql FROM sqlite_master WHERE name='metadata_log_insert'")?.sql.includes(filter)))
       this.transaction(() => this.installSyncLog('metadata', SYNCED.metadata));
+    // An upgraded device can already have received a deletion with the old sync receiver.
+    const deletedSides = this.all("SELECT id FROM rooms WHERE json_extract(body,'$.side')=1 AND json_extract(body,'$.deletedAt') IS NOT NULL");
+    if (deletedSides.length) this.transaction(() => { for (const { id } of deletedSides) this.clearSideHistory(id); });
   }
   installSyncLog(table, spec) {
     const filter = spec.where ? ` AND ${spec.where}` : '';
@@ -385,6 +390,11 @@ export class Database {
     const me = this.syncState().device; const result = { applied: 0, skipped: 0, conflicts: [], bots: [], chats: [], rooms: [], files: [] };
     const floor = this.resetFloor();
     const newer = (a, b) => (a.at > b.at) - (a.at < b.at) || (a.lamport - b.lamport) || (a.origin > b.origin) - (a.origin < b.origin);
+    const corrections = new Map();
+    const correct = (table, key, at, deleted) => {
+      const id = table + ':' + key;
+      if (!corrections.has(id) || corrections.get(id).at < at) corrections.set(id, { table, key, at, deleted });
+    };
     const columns = table => (this.columnCache ||= {})[table] ||= this.all(`PRAGMA table_info(${table})`).map(row => row.name);
     const label = (table, key) => {
       if (table === 'metadata' && key.startsWith('goal.')) return 'meta';
@@ -404,9 +414,7 @@ export class Database {
       } catch { return String(row?.body ?? row?.value ?? ''); }
     };
     const name = data => { try { const body = JSON.parse(data?.body ?? data?.value ?? '{}'); return String(body?.name || body?.title || '').slice(0, 60); } catch { return ''; } };
-    this.db.exec('PRAGMA foreign_keys=OFF');
-    try {
-      this.transaction(() => this.withoutLogging(() => {
+    const apply = () => {
         for (const change of [...changes].sort((a, b) => a.seq - b.seq)) {
           const spec = SYNCED[change?.table];
           if (!spec || change.table === 'grants' || typeof change.key !== 'string' || !change.key || change.key.length > 200 || !Number.isSafeInteger(change.lamport) || typeof change.at !== 'string' || change.at.length > 40 || typeof change.origin !== 'string' || !change.origin || change.origin.length > 64) { result.skipped++; continue; }
@@ -427,6 +435,29 @@ export class Database {
           const remote = { at: change.at, lamport: change.lamport, origin: change.origin };
           const local = this.get(`SELECT seq,lamport,origin,at FROM changes WHERE tbl=? AND key=? AND (seq>? OR NOT ${RESET_CHANGES})`, change.table, change.key, floor);
           const existing = this.get(`SELECT * FROM ${change.table} WHERE ${spec.key}=?`, change.key);
+          let deletedSide = false;
+          if (change.table === 'rooms') {
+            const current = existing && parse(existing);
+            let incoming;
+            try { incoming = !change.deleted && parse(change.data); } catch { result.skipped++; continue; }
+            deletedSide = incoming?.side === true && Boolean(incoming.deletedAt);
+            const changedMember = current?.side && (incoming?.side !== true || incoming.botIds?.[0] !== current.botIds[0]);
+            if (current?.side && (changedMember || current.deletedAt && !deletedSide)) {
+              if (!local || newer(remote, local) > 0) correct('rooms', change.key, change.at, false);
+              result.skipped++; continue;
+            }
+            if (incoming?.side === true && !validSide(incoming, change.key)) {
+              if (current?.side && (!local || newer(remote, local) > 0)) correct('rooms', change.key, change.at, false);
+              result.skipped++; continue;
+            }
+          }
+          if (change.table === 'room_messages' && !change.deleted) {
+            const room = this.room(change.data?.room_id);
+            if (room?.side && room.deletedAt) {
+              if (!local || newer(remote, local) > 0) correct('room_messages', change.key, change.at, true);
+              result.skipped++; continue;
+            }
+          }
           // Both sides changed it since they last met (ours is not read by the other side yet) and the content really differs: a conflict, whoever wins.
           const concurrent = Boolean(local && local.origin === me && local.seq > delivered && !['messages', 'room_messages'].includes(change.table) &&
             (Boolean(existing) !== !change.deleted || material(change.table, existing) !== material(change.table, change.data)));
@@ -436,8 +467,8 @@ export class Database {
             result.conflicts.push({ table: change.table, key: change.key, name: who });
             this.record('sync_conflict', `Conflito em ${label(change.table, change.key)}${who ? ` “${who}”` : ''}: o outro aparelho editou ao mesmo tempo e a versão mais recente ficou (${outcome}).`, change.table === 'bots' ? change.key : null);
           };
-          if (local && newer(remote, local) <= 0) { note('a deste aparelho'); result.skipped++; continue; }
-          note('a do outro aparelho');
+          if (local && newer(remote, local) <= 0 && !(deletedSide && existing && !parse(existing).deletedAt)) { note('a deste aparelho'); result.skipped++; continue; }
+          if (!deletedSide) note('a do outro aparelho');
           if (change.deleted) {
             if (existing) this.run(`DELETE FROM ${change.table} WHERE ${spec.key}=?`, change.key);
           } else {
@@ -469,6 +500,11 @@ export class Database {
           this.run('UPDATE sync_state SET counter=? WHERE id=1', counter);
           this.run('INSERT INTO changes(tbl,key,seq,lamport,origin,at,deleted) VALUES(?,?,?,?,?,?,?) ON CONFLICT(tbl,key) DO UPDATE SET seq=excluded.seq, lamport=excluded.lamport, origin=excluded.origin, at=excluded.at, deleted=excluded.deleted',
             change.table, change.key, counter, change.lamport, change.origin, change.at, change.deleted ? 1 : 0);
+          if (deletedSide) {
+            for (const row of this.all("SELECT m.id, c.at FROM room_messages m LEFT JOIN changes c ON c.tbl='room_messages' AND c.key=m.id WHERE m.room_id=?", change.key))
+              correct('room_messages', row.id, row.at || change.at, true);
+            this.clearSideHistory(change.key);
+          }
           if (change.table === 'metadata' && /^(person\.memory\.|chat\.memoryless\.)/.test(change.key)) this.notify('memory.changed', {});
           if (change.table === 'metadata' && /^feed\.(?:instructions|post\.)/.test(change.key)) this.notify('feed.changed', {});
           if (change.table === 'metadata' && /^tour\.seen\./.test(change.key)) this.notify('tour.changed', {});
@@ -483,11 +519,29 @@ export class Database {
           if (botId) { if (!result.bots.includes(botId)) result.bots.push(botId); if (change.table === 'messages' && !result.chats.includes(botId)) result.chats.push(botId); }
           if (change.table === 'room_messages' || change.table === 'rooms') { const roomId = change.table === 'rooms' ? change.key : (change.data?.room_id || existing?.room_id); if (roomId && !result.rooms.includes(roomId)) result.rooms.push(roomId); }
         }
-      }));
+    };
+    this.db.exec('PRAGMA foreign_keys=OFF');
+    try {
+      this.transaction(() => {
+        this.withoutLogging(apply);
+        // The old receiver picks the newest version. Send deletions back for writes it made offline,
+        // with a clock that wins even if that device's time is ahead.
+        for (const { table, key, at, deleted } of corrections.values()) {
+          const local = this.get('SELECT at FROM changes WHERE tbl=? AND key=?', table, key);
+          const stamp = new Date(Math.max(Date.now(), ...[at, local?.at].map(Date.parse).filter(Number.isFinite)) + 1).toISOString();
+          this.run('UPDATE sync_state SET counter=counter+1 WHERE id=1');
+          this.run(`INSERT INTO changes(tbl,key,seq,lamport,origin,at,deleted) SELECT ?,?,counter,counter,device,?,? FROM sync_state WHERE id=1
+            ON CONFLICT(tbl,key) DO UPDATE SET seq=excluded.seq, lamport=excluded.lamport, origin=excluded.origin, at=excluded.at, deleted=excluded.deleted`, table, key, stamp, deleted ? 1 : 0);
+        }
+      });
     } finally { this.db.exec('PRAGMA foreign_keys=ON'); }
     // Open screens reload what changed.
     for (const botId of result.chats) this.notify('chat.reset', { botId });
-    for (const roomId of result.rooms) this.notify('chat.reset', { roomId });
+    for (const roomId of result.rooms) {
+      const room = this.room(roomId);
+      if (room?.side && room.deletedAt) this.notify('room.deleted', { roomId });
+      this.notify('chat.reset', { roomId });
+    }
     for (const botId of result.bots) if (!result.chats.includes(botId)) this.notify('bot.updated', { botId });
     if (result.applied) this.notify('connection.changed', {});
     return result;
@@ -534,12 +588,34 @@ export class Database {
   }
   // Rooms (the bots' group conversations): one JSON body with the name and members; the messages are rows of room_messages.
   room(id) { const row = uuid(id) ? this.get('SELECT body FROM rooms WHERE id=?', id) : null; return row ? JSON.parse(row.body) : null; }
+  incomingSideDeletes(changes) {
+    if (!Array.isArray(changes) || changes.length > 1000) return [];
+    const device = this.syncState().device;
+    const ids = new Set();
+    for (const change of changes) {
+      if (change?.table !== 'rooms' || change.deleted || change.data?.id !== change.key || change.origin === device ||
+        typeof change.origin !== 'string' || !change.origin || change.origin.length > 64 || !Number.isSafeInteger(change.lamport) ||
+        typeof change.at !== 'string' || change.at.length > 40) continue;
+      const current = this.room(change.key);
+      if (!current?.side || current.deletedAt) continue;
+      let incoming;
+      try { incoming = parse(change.data); } catch { continue; }
+      if (validSide(incoming, current.id) && incoming.deletedAt && incoming.botIds[0] === current.botIds[0]) ids.add(current.id);
+    }
+    return [...ids];
+  }
   rooms() { return this.all('SELECT body FROM rooms ORDER BY updated_at DESC').map(row => JSON.parse(row.body)); }
   requireRoom(id) { const room = this.room(id); if (!room || room.deletedAt) throw new Error('Sala não encontrada.'); return room; }
   putRoom(room) { const { messages, earlier, ...body } = room; this.run('INSERT INTO rooms(id,body,updated_at) VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET body=excluded.body, updated_at=excluded.updated_at', room.id, JSON.stringify(body), room.updatedAt); }
+  clearSideHistory(id) {
+    this.run('DELETE FROM room_messages WHERE room_id=?', id);
+    this.run('DELETE FROM room_sessions WHERE room_id=?', id);
+    this.run('DELETE FROM room_files WHERE room_id=?', id);
+    this.run("DELETE FROM metadata WHERE key GLOB ? OR key=?", `session.*.${id}.*`, 'chat.memoryless.room.' + id);
+  }
   /** A new line in a room; the room moves to the top of the list. */
   appendRoomMessage(roomId, message) {
-    const room = this.room(roomId); if (!room) return null;
+    const room = this.room(roomId); if (!room || room.side && room.deletedAt) return null;
     this.run('INSERT INTO room_messages(id,room_id,body,created_at) VALUES(?,?,?,?)', message.id, roomId, JSON.stringify(message), message.createdAt);
     this.putRoom({ ...room, updatedAt: message.createdAt });
     this.notify('message.added', { roomId, message });
@@ -555,11 +631,13 @@ export class Database {
   roomSession(roomId, botId) { return this.get('SELECT session_id FROM room_sessions WHERE room_id=? AND bot_id=?', roomId, botId)?.session_id; }
   setRoomSession(roomId, botId, id) {
     if (!sessionId(id)) throw new Error('Sessão inválida.');
+    const room = this.room(roomId);
+    if (room?.side && room.deletedAt) return;
     this.run('INSERT INTO room_sessions VALUES(?,?,?,?) ON CONFLICT(room_id, bot_id) DO UPDATE SET session_id=excluded.session_id, updated_at=excluded.updated_at', roomId, botId, id, now());
   }
   /** A bot's answer in a room becomes a message of the room (or an error line), never of its private chat. */
   roomReply(turn, bot, state, reply, error, files, usage, nextSteps) {
-    const room = this.room(turn.room_id); if (!room) return;
+    const room = this.room(turn.room_id); if (!room || room.side && room.deletedAt) return;
     const stamp = now();
     const source = this.get("SELECT json_extract(body,'$.routineDelivery') AS delivery FROM room_messages WHERE id=?", turn.message_id);
     const delivery = source?.delivery ? { routineDelivery: JSON.parse(source.delivery) } : {};
@@ -974,7 +1052,7 @@ export class Database {
     this.run('INSERT INTO activity(kind,detail,bot_id,task_id,created_at) VALUES(?,?,?,?,?)', kind, detail, botId, taskId, now());
   }
   /** Everything, with every message: backups and export. The app's state is lighter (see the supervisor's state()). */
-  snapshot() { return { schema: 1, googleAccounts: this.googleAccounts(), mode: 'phone', supervisorMigrated: true, bots: this.bots().map(bot => ({ ...bot, messages: this.messages(bot.id) })), roomsState: { schema: 1, rooms: this.rooms().map(room => ({ ...room, messages: this.roomMessages(room.id) })) }, skillsState: { schema: 1, skills: this.all('SELECT * FROM skills') }, toolsState: {
+  snapshot() { return { schema: 1, googleAccounts: this.googleAccounts(), mode: 'phone', supervisorMigrated: true, bots: this.bots().map(bot => ({ ...bot, messages: this.messages(bot.id) })), roomsState: { schema: 1, rooms: this.rooms().filter(room => !room.side || !room.deletedAt).map(room => ({ ...room, messages: this.roomMessages(room.id) })) }, skillsState: { schema: 1, skills: this.all('SELECT * FROM skills') }, toolsState: {
     schema: 1, personMemory: this.all(`SELECT key,value FROM metadata
       WHERE key GLOB 'chat.memoryless.*' OR (key GLOB 'person.memory.*' AND (key NOT GLOB 'person.memory.line.*' OR
         json_extract(value,'$.epoch')=coalesce((SELECT value FROM metadata WHERE key='person.memory.epoch'),'')))`), goals: listGoals(this), notes: this.all('SELECT * FROM notes'), memory: this.all('SELECT * FROM memory'), pendingItems: this.all('SELECT * FROM pending_items'), grants: this.all('SELECT * FROM grants')
@@ -1078,6 +1156,9 @@ export class Database {
       if (snapshot.roomsState?.schema === 1 && Array.isArray(snapshot.roomsState.rooms)) {
         this.run('DELETE FROM room_sessions');
         for (const room of snapshot.roomsState.rooms.slice(0, 200)) if (uuid(room?.id) && typeof room.name === 'string' && Array.isArray(room.botIds) && Array.isArray(room.messages)) {
+          const current = this.room(room.id);
+          if (current?.side && (current.deletedAt || room.side !== true || current.botIds[0] !== room.botIds[0])) continue;
+          if (room.side === true && (room.deletedAt || room.botIds.length !== 1 || !this.bot(room.botIds[0]) || !room.name.trim() || room.name.trim().length > 40)) continue;
           this.putRoom({ ...room, updatedAt: typeof room.updatedAt === 'string' ? room.updatedAt : stamp });
           this.replaceRoomMessages(room.id, room.messages.filter(message => typeof message?.id === 'string').slice(-20000));
         }

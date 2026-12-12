@@ -41,7 +41,7 @@ export class Team {
     return one;
   }
   room(ref) {
-    const text = String(ref || '').trim(); const rooms = this.rooms.list();
+    const text = String(ref || '').trim(); const rooms = this.rooms.groups();
     const found = rooms.find(room => room.id === text) || rooms.filter(room => fold(room.name) === fold(text));
     const one = Array.isArray(found) ? (found.length === 1 ? found[0] : null) : found;
     if (!one) throw new Error(Array.isArray(found) && found.length > 1 ? `Há mais de uma sala chamada ${text}: use o id (veja em team_rooms).` : `Não há sala "${text}". Veja as salas em team_rooms.`);
@@ -58,7 +58,7 @@ export class Team {
     if (args.bot) { const bot = this.bot(args.bot); return { bots: [{ ...this.describeBot(bot, bot.id === run.botId), role: undefined, instructions: bot.instructions || '' }] }; }
     return { bots: this.live().map(bot => this.describeBot(bot, bot.id === run.botId)) };
   }
-  roomsOf(run) { return { rooms: this.rooms.list().filter(room => room.botIds.includes(run.botId) || room.createdBy === run.botId).map(room => this.describeRoom(room)) }; }
+  roomsOf(run) { return { rooms: this.rooms.groups().filter(room => room.botIds.includes(run.botId) || room.createdBy === run.botId).map(room => this.describeRoom(room)) }; }
 
   pick(value = {}) {
     const selection = pickModel(this.catalog(), { provider: value.provider, ...(value.model ? { model: value.model } : {}), ...(value.effort ? { reasoningEffort: value.effort } : {}) });
@@ -163,7 +163,7 @@ export class Team {
     return { created: true, ...this.describeBot(bot), message: 'Bot criado. Para falar com ele, ponha-o numa sala (team_create_room ou team_add_to_room) e chame com @Nome.' };
   }
   createRoom(run, args, caller) {
-    if (this.rooms.list().length >= LIMITS.rooms) throw new Error(`Já existem ${LIMITS.rooms} salas. Use uma existente ou encerre uma (team_close_room).`);
+    if (this.rooms.groups().length >= LIMITS.rooms) throw new Error(`Já existem ${LIMITS.rooms} salas. Use uma existente ou encerre uma (team_close_room).`);
     if ((this.made.get('room:' + run.taskId) || 0) >= LIMITS.roomsPerTurn) throw new Error(`Em uma vez você cria até ${LIMITS.roomsPerTurn} salas.`);
     const ids = [caller.id];
     for (const ref of args.bots) { const bot = this.bot(ref); if (!ids.includes(bot.id)) ids.push(bot.id); }

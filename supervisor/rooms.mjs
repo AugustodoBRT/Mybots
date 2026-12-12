@@ -9,6 +9,7 @@ export const ROOM_BOTS_MAX = 30;
 const ROOM_QUEUE_LIMIT = 40;
 // How much of a room a bot's turn reads at most (the prompt then keeps what fits in its size budget).
 const PROMPT_WINDOW = 600;
+const titleFromRequest = text => text.replace(/\s+/g, ' ').split(' ').slice(0, 6).join(' ').slice(0, 40).trimEnd();
 export { fold };
 
 /**
@@ -42,8 +43,81 @@ export function mentions(text, bots) {
  */
 export class Rooms {
   constructor(db, { changed = () => {}, schedule = () => {} } = {}) { Object.assign(this, { db, changed, schedule }); }
+  deleting = new Set();
   list() { return this.db.rooms().filter(room => !room.deletedAt); }
+  groups() { return this.list().filter(room => !room.side); }
   members(room) { return room.botIds.map(id => this.db.bot(id)).filter(bot => bot && !bot.deletedAt); }
+  sideTitle(title) {
+    if (typeof title !== 'string' || !title.trim() || title.trim().length > 40) throw new Error('Dê um título de até 40 caracteres para a conversa.');
+    return title.trim();
+  }
+  createSide({ botId, title, text }, selectionFor) {
+    this.db.requireBot(botId);
+    if (text !== undefined && (typeof text !== 'string' || text.trim().length > 8000)) throw new Error('Escreva uma mensagem de até 8.000 caracteres.');
+    const first = text?.trim();
+    const name = title === undefined ? titleFromRequest(first || '') || 'Nova conversa' : this.sideTitle(title);
+    const stamp = now();
+    const room = { id: randomUUID(), name, botIds: [botId], side: true, ...(title === undefined && !first ? { sideAutoTitle: true } : {}), createdAt: stamp, updatedAt: stamp };
+    this.db.transaction(() => {
+      this.db.putRoom(room);
+      if (first) this.send(room.id, randomUUID(), first, selectionFor, undefined, { quiet: true });
+      this.db.record('room_created', `Conversa lateral “${name}” criada.`);
+    });
+    this.changed(first ? 'task.progress' : 'activity.new');
+    if (first) this.schedule();
+    else this.changed('chat.reset', { roomId: room.id });
+    return this.db.requireRoom(room.id);
+  }
+  requireSide(id) {
+    const room = this.db.room(id);
+    if (!room?.side || room.deletedAt) throw new Error('Conversa lateral não encontrada.');
+    if (this.deleting.has(id)) throw new Error('Esta conversa está sendo apagada.');
+    return room;
+  }
+  renameSide(id, title) {
+    const { sideAutoTitle, ...previous } = this.requireSide(id);
+    const room = { ...previous, name: this.sideTitle(title), updatedAt: now() };
+    this.db.putRoom(room);
+    this.changed('chat.reset', { roomId: id });
+    this.changed('activity.new');
+    return room;
+  }
+  async deleteSide(id, confirmation, stop) {
+    const existing = this.db.room(id);
+    if (confirmation === true && existing?.side && existing.deletedAt) return { deleted: true };
+    const room = this.requireSide(id);
+    if (confirmation !== true) {
+      const messageCount = this.db.get('SELECT count(*) AS count FROM room_messages WHERE room_id=?', id).count;
+      const activeTasks = this.active(id).length;
+      return { confirmationRequired: true, title: room.name, messageCount, activeTasks,
+        summary: `Apagar “${room.name}”, suas mensagens (${messageCount}) e a sessão da IA nos aparelhos sincronizados?${activeTasks ? ' As tarefas da conversa serão paradas.' : ''}` };
+    }
+    this.deleting.add(id);
+    try {
+      await stop(id);
+      const current = this.db.room(id);
+      if (current?.side && !current.deletedAt) {
+        this.db.transaction(() => {
+          const stamp = now();
+          this.db.putRoom({ ...current, deletedAt: stamp, updatedAt: stamp });
+          this.db.clearSideHistory(id);
+          this.db.record('room_deleted', `Conversa lateral “${room.name}” apagada.`);
+        });
+        this.changed('room.deleted', { roomId: id });
+        this.changed('chat.reset', { roomId: id });
+        this.changed('activity.new');
+      }
+      return { deleted: true };
+    } finally { this.deleting.delete(id); }
+  }
+  async applyWithSideDeletes(ids, stop, apply) {
+    const locked = ids.filter(id => !this.deleting.has(id));
+    for (const id of locked) this.deleting.add(id);
+    try {
+      await Promise.all(ids.map(stop));
+      return apply();
+    } finally { for (const id of locked) this.deleting.delete(id); }
+  }
   validate({ name, botIds }) {
     if (typeof name !== 'string' || !name.trim() || name.trim().length > 40) throw new Error('Dê um nome de até 40 letras para a sala.');
     if (!Array.isArray(botIds) || new Set(botIds).size !== botIds.length || botIds.length < 2 || botIds.length > ROOM_BOTS_MAX) throw new Error(`Escolha de 2 a ${ROOM_BOTS_MAX} bots para a sala.`);
@@ -58,12 +132,14 @@ export class Rooms {
   }
   update(id, changes) {
     const room = this.db.requireRoom(id);
+    if (room.side) throw new Error('Use a opção de renomear a conversa lateral.');
     const next = this.validate({ name: changes.name ?? room.name, botIds: changes.botIds ?? room.botIds });
     const updated = { ...room, ...next, updatedAt: now() };
     this.db.putRoom(updated); this.changed('activity.new'); return updated;
   }
   remove(id, { except } = {}) {
     const room = this.db.requireRoom(id);
+    if (room.side) throw new Error('Confirme a exclusão pela opção de apagar a conversa lateral.');
     // A bot closing the room from inside its own turn does not wait for itself.
     this.cancelQueued(id, { except });
     if (this.active(id).filter(task => task.id !== except).length) throw new Error('Aguarde os bots terminarem de responder antes de apagar a sala.');
@@ -112,27 +188,40 @@ export class Rooms {
     return this.db.all("SELECT t.*, r.round, r.room_id FROM room_turns r JOIN tasks t ON t.id=r.task_id WHERE r.room_id=? AND t.state IN ('queued','running','waiting_approval') ORDER BY t.created_at, t.rowid", roomId);
   }
   /** The person writes in the room: the named bots (or all of them) get a turn each, in order. */
-  send(roomId, requestId, text, selectionFor, files) {
+  send(roomId, requestId, text, selectionFor, files, { quiet = false } = {}) {
     const room = this.db.requireRoom(roomId);
+    if (this.deleting.has(roomId)) throw new Error('Esta conversa está sendo apagada.');
     const withFiles = Array.isArray(files) && files.length > 0;
     const given = typeof text === 'string' ? text.trim() : '';
     if (!uuid(requestId) || given.length > 8000 || (!given && !withFiles)) throw new Error('Escreva uma mensagem de até 8.000 caracteres.');
     text = given || 'Veja o anexo.';
-    if (this.db.task(requestId)) return { messageId: this.db.roomTurn(requestId)?.message_id || null, duplicate: true };
+    if (this.db.task(requestId)) {
+      const previous = this.db.roomTurn(requestId);
+      if (room.side && previous?.room_id !== roomId) throw new Error('Este pedido já foi usado em outra conversa.');
+      return { messageId: previous?.message_id || null, duplicate: true };
+    }
     const members = this.members(room);
-    if (members.length < 2) throw new Error('A sala precisa de pelo menos 2 bots.');
-    const named = mentions(text, members); const targets = named.length ? named : members;
+    if (room.side && members.length !== 1) throw new Error('O bot desta conversa não está disponível.');
+    if (!room.side && members.length < 2) throw new Error('A sala precisa de pelo menos 2 bots.');
+    const named = room.side ? [] : mentions(text, members); const targets = named.length ? named : members;
     // Files are stored once and opened to the room, so every member reads them with its own attachment_read.
     const saved = withFiles ? this.attachments.saveForRoom(room, files) : [];
     const stamp = now(); const message = { id: randomUUID(), requestId, role: 'user', text: text.trim(), status: 'complete', ...(conversationMemoryless(this.db, { roomId }) ? { memoryless: true } : {}), ...(saved.length ? { attachments: saved } : {}), createdAt: stamp };
     try { this.db.transaction(() => {
-      if (this.active(roomId).length + targets.length > ROOM_QUEUE_LIMIT) throw new Error('Os bots desta sala ainda têm muitas respostas na fila. Aguarde um pouco.');
+      if (this.active(roomId).length + targets.length > ROOM_QUEUE_LIMIT) {
+        throw new Error(room.side ? 'Esta conversa tem muitas respostas na fila. Aguarde um pouco.' : 'Os bots desta sala ainda têm muitas respostas na fila. Aguarde um pouco.');
+      }
       this.db.appendRoomMessage(room.id, message);
+      if (room.sideAutoTitle) {
+        const { sideAutoTitle, ...previous } = room;
+        this.db.putRoom({ ...previous, name: titleFromRequest(text), updatedAt: stamp });
+      }
       // Every bot that is addressed starts at once (each in its own line, up to what the machine runs in parallel): a message to everyone no
       // longer makes the others wait for the one before. They answer the person; to react to each other, a bot calls another with @.
-      targets.forEach((bot, index) => this.turn(room.id, bot, message.id, 0, randomUUID(), selectionFor(bot), index === 0 ? requestId : randomUUID()));
+      targets.forEach((bot, index) => this.turn(room.id, bot, message.id, 0, randomUUID(),
+        { ...selectionFor(bot), ...(room.side ? { side: true } : {}) }, index === 0 ? requestId : randomUUID()));
     }); } catch (error) { if (saved.length) this.attachments.discard(saved); throw error; }
-    this.changed('task.progress'); this.schedule();
+    if (!quiet) { this.changed('task.progress'); this.schedule(); }
     return { messageId: message.id, targets: targets.map(bot => bot.id) };
   }
   turn(roomId, bot, messageId, round, originId, selection, id = randomUUID()) {
@@ -145,7 +234,7 @@ export class Rooms {
   answered(taskId, selectionFor) {
     const turn = this.db.roomTurn(taskId); const task = this.db.task(taskId);
     if (!turn || task?.state !== 'done') return;
-    const room = this.db.room(turn.room_id); if (!room || room.deletedAt) return;
+    const room = this.db.room(turn.room_id); if (!room || room.deletedAt || room.side) return;
     const reply = [...this.db.page({ roomId: room.id, limit: 100 }).messages].reverse().find(item => item.role === 'assistant' && item.botId === task.bot_id && item.replyTo === turn.message_id);
     if (!reply || reply.status !== 'complete') return;
     const waiting = new Set(this.active(room.id).map(item => item.bot_id));

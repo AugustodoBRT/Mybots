@@ -64,9 +64,9 @@ const s = themed(() => ({
   main: { flex: 1, minWidth: 0 },
   // Above the panel: the usage details open downward over it.
   tabs: { flexDirection: 'row', alignItems: 'center', gap: 2, paddingLeft: 2, paddingRight: 8, minHeight: 46, zIndex: 10, position: 'relative' },
-  tab: { flexDirection: 'row', alignItems: 'center', gap: 8, maxWidth: 200, paddingLeft: 10, paddingRight: 8, minHeight: 44, borderRadius: 16 },
-  tabWrap: { flexDirection: 'row', alignItems: 'center', maxWidth: 210, minHeight: 44, borderRadius: 16, overflow: 'hidden' },
-  tabBtn: { flexDirection: 'row', alignItems: 'center', gap: 7, paddingLeft: 10, paddingRight: 4, minHeight: 44, flexShrink: 1 },
+  tab: { flexDirection: 'row', alignItems: 'center', gap: 8, maxWidth: 185, paddingLeft: 10, paddingRight: 8, minHeight: 44, borderRadius: 16 },
+  tabWrap: { flexDirection: 'row', alignItems: 'center', maxWidth: 185, minHeight: 44, borderRadius: 16, overflow: 'hidden' },
+  tabBtn: { flexDirection: 'row', alignItems: 'center', gap: 7, paddingLeft: 10, paddingRight: 4, minHeight: 44, minWidth: 0, flexShrink: 1 },
   tabClose: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   tabOn: { backgroundColor: C.surface2 }, tabHome: { paddingRight: 11 }, tabText: { color: C.muted, fontFamily: F.m, fontSize: 12, flexShrink: 1 }, tabTextOn: { color: C.text },
   chip: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, paddingHorizontal: 14, borderRadius: 18, backgroundColor: C.surface2 },
@@ -236,6 +236,8 @@ export function DesktopShell({ team, onTeam, onCreateChief, data: fallback, erro
   const [rooms, setRooms] = useState(true); const [tabs, setTabs] = useState([]);
   const [sideCollapsed, setSideCollapsed] = useState({});
   const [sideAll, setSideAll] = useState({});
+  const tabsScrollRef = useRef(null);
+  const tabsMetrics = useRef({ viewWidth: 0, scrollX: 0, items: {} });
   const bots = useMemo(() => [...(data.bots || [])].filter(bot => !bot.deletedAt).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)), [data.bots]);
   const allRooms = useMemo(() => (data.rooms || []).filter(item => !item.deletedAt), [data.rooms]);
   const roomList = useMemo(() => allRooms.filter(item => !item.side), [allRooms]);
@@ -346,6 +348,17 @@ export function DesktopShell({ team, onTeam, onCreateChief, data: fallback, erro
     return <Avatar bot={bots.find(item => item.id === tab.id) || { name: '?' }} size={20} animated={false} />;
   };
   const liveTabs = tabs.filter(tab => (tab.kind === 'room' ? allRooms.some(item => item.id === tab.id) : bots.some(item => item.id === tab.id)));
+  const activeTabKey = chiefHome ? 'chief' : current && liveTabs.some(tab => tab.kind === current.kind && tab.id === current.id) ? current.kind + current.id : '';
+  const ensureActiveTabVisible = (key = activeTabKey) => {
+    if (!key || !tabsScrollRef.current?.scrollTo) return;
+    if (key === 'chief') { tabsScrollRef.current.scrollTo({ x: 0, animated: false }); return; }
+    const box = tabsMetrics.current.items[key];
+    const { viewWidth, scrollX } = tabsMetrics.current;
+    if (!box || !viewWidth) return;
+    if (box.x < scrollX + 6) tabsScrollRef.current.scrollTo({ x: Math.max(0, box.x - 6), animated: false });
+    else if (box.x + box.width > scrollX + viewWidth - 6) tabsScrollRef.current.scrollTo({ x: Math.max(0, box.x + box.width - viewWidth + 6), animated: false });
+  };
+  useEffect(() => { ensureActiveTabVisible(activeTabKey); }, [activeTabKey, liveTabs.length]);
   const effectiveListWidth = compact ? 60 : Math.min(listWidth, Math.max(200, Math.round(width * 0.24)));
   const revealOpen = side.open && (Boolean(fileOpen && filePanel) || Boolean(profileOpen && profilePanel) || (Boolean(current) && !team && !page));
   const panelWidth = wide && side.view === 'browser' ? Math.min(760, Math.max(400, Math.round(width * 0.45))) : Math.min(320, Math.max(260, width - 80));
@@ -487,10 +500,14 @@ export function DesktopShell({ team, onTeam, onCreateChief, data: fallback, erro
     <View style={[s.main, fileOpen && width < 760 && { display: 'none' }]}>
       {current ? <View style={s.tabs}>
         <IconButton icon="sidebar" label={collapsed ? "Expandir conversas" : "Recolher conversas"} onPress={() => setCollapsed(value => !value)} size={28} />
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flex: 1 }} contentContainerStyle={{ gap: 2, alignItems: 'center', paddingHorizontal: 6 }}>
+        <ScrollView ref={tabsScrollRef} horizontal showsHorizontalScrollIndicator={false} style={{ flex: 1, minWidth: 0 }} contentContainerStyle={{ gap: 2, alignItems: 'center', paddingHorizontal: 6 }}
+          onLayout={event => { tabsMetrics.current.viewWidth = event.nativeEvent.layout.width; ensureActiveTabVisible(); }}
+          onScroll={event => { tabsMetrics.current.scrollX = event.nativeEvent.contentOffset.x; }}
+          scrollEventThrottle={16}>
           {chief ? <Pressable accessibilityRole="tab" accessibilityLabel={`${chief.name}, o Chefe`} accessibilityState={{ selected: chiefHome }} onPress={onHome} style={({ hovered }) => [s.tab, s.tabHome, hovered && s.rowHover, chiefHome && s.tabOn]}>
             <Avatar bot={chief} size={20} animated={false} /><Text style={[s.tabText, chiefHome && s.tabTextOn]} numberOfLines={1}>{chief.name}</Text><Icon name="spark" size={12} color={C.accent} /></Pressable> : null}
-          {liveTabs.map(tab => { const on = current.kind === tab.kind && current.id === tab.id; return <View key={tab.kind + tab.id} style={[s.tabWrap, on && s.tabOn]}>
+          {liveTabs.map(tab => { const tabKey = tab.kind + tab.id; const on = current.kind === tab.kind && current.id === tab.id; return <View key={tabKey} style={[s.tabWrap, on && s.tabOn]}
+            onLayout={event => { tabsMetrics.current.items[tabKey] = event.nativeEvent.layout; if (on) ensureActiveTabVisible(tabKey); }}>
             <Pressable accessibilityRole="tab" accessibilityLabel={nameOf(tab)} accessibilityState={{ selected: on }} onPress={() => go(tab)} style={({ hovered }) => [s.tabBtn, !on && hovered && s.rowHover]}>
               {faceOf(tab)}<Text style={[s.tabText, on && s.tabTextOn]} numberOfLines={1}>{nameOf(tab)}</Text>
             </Pressable>

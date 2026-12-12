@@ -139,22 +139,22 @@ export function NotificationsScreen({ data = {}, call, version = 0, onBack, onOp
 
   const markOne = async id => {
     setError('');
-    markReadLocal([id]);
     if (call) {
       try { await call('notices.read', { id }); }
-      catch (failure) { setError(failure?.message || 'Não consegui marcar como lida.'); }
+      catch (failure) { setError(failure?.message || 'Não consegui marcar como lida.'); return; }
     }
+    markReadLocal([id]);
   };
 
   const markAll = async () => {
     setError('');
     const targetIds = shown.filter(item => !item.readAt).map(item => item.id);
     if (!targetIds.length) return;
-    markReadLocal(targetIds);
     if (call) {
       try { await call('notices.read', filter ? { botId: filter } : { all: true }); }
-      catch (failure) { setError(failure?.message || 'Não consegui marcar tudo como lido.'); }
+      catch (failure) { setError(failure?.message || 'Não consegui marcar tudo como lido.'); return; }
     }
+    markReadLocal(targetIds);
   };
 
   const openNotice = async item => {

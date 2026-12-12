@@ -482,7 +482,7 @@ export function PhonePermissions() {
 
 
 export function DesktopNetwork({ call, notice = false }) {
-  const [status, setStatus] = useState(null); const [now, setNow] = useState(Date.now());
+  const [status, setStatus] = useState(null); const [now, setNow] = useState(Date.now()); const [error, setError] = useState('');
   useEffect(() => {
     let mounted = true;
     const check = async () => { try { const next = await call('desktop.status'); if (mounted) { setStatus(next); setNow(Date.now()); } } catch {} };
@@ -494,14 +494,16 @@ export function DesktopNetwork({ call, notice = false }) {
     <View style={{ marginTop: 10 }}><Text style={styles.optionLabel}>Conexão com o celular</Text><Text style={[styles.optionDetail, status.phone && { color: C.accent }]}>{status.phone ? 'Conectado' : 'Fora de alcance agora. Ele se conecta sozinho quando o celular estiver ligado e com internet.'}</Text></View>
     {status.apps?.length ? <View style={{ marginTop: 10 }}><Text style={styles.optionLabel}>Celulares usando o MyBots do computador</Text>
       {status.apps.map(item => <View key={item.id} style={styles.passwordRow}><View style={{ flex: 1 }}><Text style={styles.limitName}>{item.name}</Text><Text style={styles.limitMeta}>Pareado em {new Date(item.pairedAt).toLocaleDateString('pt-BR')}</Text></View>
-        <Pressable accessibilityRole="button" accessibilityLabel={`Esquecer ${item.name}`} onPress={() => call('desktop.forgetApp', { id: item.id }).catch(() => {})} style={styles.stopButton}><Icon name="trash" size={13} color={C.muted} /><Text style={styles.stopText}>Esquecer</Text></Pressable></View>)}
+        <Pressable accessibilityRole="button" accessibilityLabel={`Esquecer ${item.name}`} onPress={() => { setError(''); call('desktop.forgetApp', { id: item.id }).catch(e => setError(e?.message || 'Não consegui esquecer este aparelho.')); }} style={styles.stopButton}><Icon name="trash" size={13} color={C.muted} /><Text style={styles.stopText}>Esquecer</Text></Pressable></View>)}
       <Text style={styles.optionDetail}>Esquecer corta o acesso na hora. Para voltar, o celular precisa ler um QR novo.</Text></View> : null}
+    {error ? <Text style={[styles.optionDetail, { color: C.red }]}>{error}</Text> : null}
     <SyncCard sync={status.sync} onNow={() => call('desktop.sync')} onReset={() => call('desktop.sync', { reset: true })} /></>;
   if (status.source === 'local' || status.phone || !status.offlineSince || now - status.offlineSince < 120000) return null;
   return <View style={[styles.modeOption, { margin: 12, flexShrink: 1 }]}>
     <Text style={styles.optionLabel}>O celular não encontrou este computador</Text>
     <Text style={styles.optionDetail}>O celular se conecta sozinho quando estiver ligado e com internet. Se continuar sem conectar, mostre o QR de novo.</Text>
-    {status.localAvailable ? <Pressable accessibilityRole="button" onPress={() => call('desktop.source', { source: 'local' }).catch(() => {})} style={styles.stopButton}><Icon name="bots" size={13} color={C.accent} /><Text style={[styles.stopText, { color: C.accent }]}>Usar só este computador</Text></Pressable> : null}
+    {status.localAvailable ? <Pressable accessibilityRole="button" onPress={() => { setError(''); call('desktop.source', { source: 'local' }).catch(e => setError(e?.message || 'Não consegui trocar para este computador.')); }} style={styles.stopButton}><Icon name="bots" size={13} color={C.accent} /><Text style={[styles.stopText, { color: C.accent }]}>Usar só este computador</Text></Pressable> : null}
+    {error ? <Text style={[styles.optionDetail, { color: C.red }]}>{error}</Text> : null}
     <DesktopPair call={call} />
   </View>;
 }
@@ -610,7 +612,7 @@ export function ComputerPanel({ computer, nodes = [], sync = null, onPair, onFor
     </View> : <Text style={styles.optionDetail}>Com o computador ligado, os bots que vivem nele ficam online e respondem de lá, usando o Claude ou o Codex do computador. Instale o MyBots no computador (Linux, Windows ou Mac), abra Ajustes → Celular nele e leia o QR que aparecer.</Text>}
     <View style={{ flexDirection: 'row', gap: 14, marginTop: 10, flexWrap: 'wrap' }}>
       <Pressable accessibilityRole="button" disabled={busy} onPress={scan} style={styles.stopButton}><Icon name="laptop" size={13} color={C.accent} /><Text style={[styles.stopText, { color: C.accent }]}>{computer?.paired ? 'Parear de novo' : 'Conectar computador'}</Text></Pressable>
-      {computer?.paired && computer.state !== 'online' ? <Pressable accessibilityRole="button" onPress={() => onRetry().catch(() => {})} style={styles.stopButton}><Icon name="refresh" size={13} color={C.muted} /><Text style={styles.stopText}>Tentar agora</Text></Pressable> : null}
+      {computer?.paired && computer.state !== 'online' ? <Pressable accessibilityRole="button" onPress={() => onRetry().catch(error => setNote(error?.message || 'Não consegui tentar agora.'))} style={styles.stopButton}><Icon name="refresh" size={13} color={C.muted} /><Text style={styles.stopText}>Tentar agora</Text></Pressable> : null}
       {computer?.paired ? <Pressable accessibilityRole="button" onPress={forget} style={styles.stopButton}><Icon name="trash" size={13} color={C.muted} /><Text style={styles.stopText}>Esquecer</Text></Pressable> : null}
     </View>
     {note ? <Text style={[styles.optionDetail, /conectado/.test(note) ? { color: C.accent } : /Conectando/.test(note) ? null : { color: C.amber }]}>{note}</Text> : null}
@@ -762,8 +764,8 @@ export function PersonName({ name, onSave }) {
 // Dark, light or whatever the system says; the change is applied on the spot.
 export const THEME_CHOICES = [['dark', 'Escuro'], ['light', 'Claro'], ['system', 'Seguir o sistema']];
 export function ThemeChoice({ value = 'dark', onSave }) {
-  const [busy, setBusy] = useState(false);
-  const pick = async next => { if (next === value || busy) return; setBusy(true); try { await onSave(next); } catch {} finally { setBusy(false); } };
+  const [busy, setBusy] = useState(false); const [error, setError] = useState('');
+  const pick = async next => { if (next === value || busy) return; setBusy(true); setError(''); try { await onSave(next); } catch (e) { setError(e?.message || 'Não consegui mudar o tema.'); } finally { setBusy(false); } };
   return <View style={styles.modeOption}>
     <Text style={styles.optionLabel}>Aparência</Text>
     <Text style={styles.optionDetail}>Escuro usa preto de verdade, que poupa bateria em telas OLED. A mudança vale na hora.</Text>
@@ -772,6 +774,7 @@ export function ThemeChoice({ value = 'dark', onSave }) {
         style={[styles.stopButton, { paddingHorizontal: 14, paddingVertical: 10 }, value === key && { borderColor: C.accent, backgroundColor: C.accent + '22' }]}>
         <Text style={[styles.stopText, { fontSize: 13.5 }, value === key && { color: C.accent }]}>{label}</Text></Pressable>)}
     </View>
+    {error ? <Text style={[styles.optionDetail, { color: C.red }]}>{error}</Text> : null}
   </View>;
 }
 

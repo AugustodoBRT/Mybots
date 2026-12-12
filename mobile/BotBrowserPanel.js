@@ -171,7 +171,7 @@ function StepImage({ step, call, style }) {
  * (always) and Assumir/Devolver. On the phone itself the same bar floats over the other apps (MyBotsAccess).
  */
 export function PhoneLiveCard({ bot, phone, call, onStop, onControl }) {
-  const [step, setStep] = useState(null); const [busy, setBusy] = useState('');
+  const [step, setStep] = useState(null); const [busy, setBusy] = useState(''); const [error, setError] = useState('');
   const mine = phone?.controller?.botId === bot.id, help = phone?.help?.[bot.id], person = phone?.control === 'person';
   useEffect(() => {
     let live = true;
@@ -181,13 +181,14 @@ export function PhoneLiveCard({ bot, phone, call, onStop, onControl }) {
     return () => { live = false; browserEvents.delete(listener); };
   }, [bot.id]);
   if (!mine && !help && !person) return null;
-  const act = async (name, action) => { setBusy(name); try { await action(); } catch {} finally { setBusy(''); } };
+  const act = async (name, action) => { setBusy(name); setError(''); try { await action(); } catch (e) { setError(e?.message || 'Não consegui concluir.'); } finally { setBusy(''); } };
   return <View style={styles.helpCard}>
     <View style={styles.helpHead}><View style={styles.helpIcon}><Icon name="phone" size={18} color={C.sky} /></View><Text style={styles.helpEyebrow}>{mine ? 'Celular ao vivo' : 'Celular'}</Text></View>
     <Text style={styles.helpTitle}>{person ? 'Você está no controle do celular' : help ? `${bot.name} precisa de você no celular` : `${bot.name} está usando o celular`}</Text>
     <Text style={styles.helpBody}>{help && !mine ? help.reason : person ? `${mine ? `${bot.name} espera você devolver.` : 'Toque em “Devolver ao bot” para ele poder usar o celular de novo.'}` : phone.caption || 'Olhando a tela'}</Text>
     {step?.image ? <StepImage key={step.id} step={step} call={call} style={[styles.phoneShot, { aspectRatio: step.width && step.height ? step.width / step.height : 0.5 }]} /> : null}
     <Text style={styles.helpHint}>{mine ? 'No próprio celular, uma barra no topo mostra cada passo, com Parar e Assumir. Parar interrompe na hora, mesmo no meio de um passo.' : 'Faça o que foi pedido no celular e depois toque em “Devolver ao bot”.'}</Text>
+    {error ? <Text style={[styles.helpHint, { color: C.red }]}>{error}</Text> : null}
     <View style={styles.keys}>
       {mine ? <Pressable accessibilityRole="button" disabled={Boolean(busy)} onPress={() => act('stop', onStop)} style={[styles.key, styles.stopKey]}><Icon name="stop" size={14} color="#FFFFFF" /><Text style={[styles.keyText, { color: '#FFFFFF' }]}>{busy === 'stop' ? 'Parando…' : 'Parar'}</Text></Pressable> : null}
       {onControl ? <Pressable accessibilityRole="button" disabled={Boolean(busy)} onPress={() => act('control', () => onControl(person || help && !mine ? 'bot' : 'person'))} style={styles.key}><Text style={styles.keyText}>{person || help && !mine ? 'Devolver ao bot' : 'Assumir'}</Text></Pressable> : null}

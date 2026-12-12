@@ -367,21 +367,23 @@ export function DiaryView({ chief, loadDiary, call, onBack, onAsk }) {
   }, [loadDiary]);
 
   const loadDays = async () => {
-    if (history !== null) { setHistory(null); return; }
+    if (history !== null) { setHistory(null); setError(''); return; }
     if (typeof call !== 'function') { setHistory([]); return; }
+    setError('');
     try {
       const res = await call('notes.list', { prefix: 'chefe/diario/', limit: 20 });
       setHistory(res?.notes || []);
-    } catch { setHistory([]); }
+    } catch (e) { setError(e?.message || 'Não consegui carregar os dias anteriores.'); }
   };
 
   const openNote = async note => {
     if (typeof call !== 'function') return;
+    setError('');
     try {
       const full = await call('notes.read', { path: note.path });
       setEntry({ day: note.path.slice('chefe/diario/'.length, -3), body: full.body, updatedAt: full.updatedAt });
       setHistory(null);
-    } catch {}
+    } catch (e) { setError(e?.message || 'Não consegui abrir este diário.'); }
   };
 
   const dayTitle = useMemo(() => {
@@ -433,6 +435,7 @@ export function DiaryView({ chief, loadDiary, call, onBack, onAsk }) {
           <Text style={s.emptyTitle}>Nenhum diário escrito ainda</Text>
           <Text style={s.emptySub}>{error || `${chief.name} escreve o diário todo dia às 21h30, quando vocês conversaram no dia. Amanhã cedo ele usa o que anotou no resumo da manhã.`}</Text>
         </Card>}
+      {error && (entry || history !== null) ? <Text style={s.error}>{error}</Text> : null}
     </Page>
     <View style={s.footer}>
       <View style={{ flexDirection: 'row', gap: 10 }}>

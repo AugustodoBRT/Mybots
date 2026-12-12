@@ -218,8 +218,10 @@ export function TeamScreen({ onBack, onOpen, onProfile, onCreate, onRoom, onNewR
       <Group rows={[...(data.rooms || []).filter(room => !room.deletedAt && !room.side).map(room => { const members = room.botIds.map(id => all.find(bot => bot.id === id)).filter(Boolean); const latest = latestInRoom(room);
         return { key: room.id, title: room.name, sub: latest ? plain(latest.text) : members.map(bot => bot.name).join(', '), picture: <RoomFaces bots={members} size={34} />, onPress: () => onRoom(room.id) }; }),
         bots.length >= 2 ? { key: 'new-room', icon: 'users', title: 'Nova sala', sub: 'Vários bots na mesma conversa', onPress: onNewRoom } : null]} />
-      {!bots.length ? <Note style={{ marginTop: 16 }}>Crie especialistas para cada parte da sua vida: faculdade, e-mails, contas. O Chefe organiza todos.</Note> : null}
-      <Pill ghost icon="plus" title="Criar bot" onPress={onCreate} disabled={!data.models?.length} style={{ marginTop: 16 }} />
+      {!bots.length ? <>
+        <Note style={{ marginTop: 16 }}>Crie especialistas para cada parte da sua vida: faculdade, e-mails, contas. O Chefe organiza todos.</Note>
+        <Pill ghost icon="plus" title="Criar bot" onPress={onCreate} disabled={!data.models?.length} style={{ marginTop: 16 }} />
+      </> : null}
     </Page>
   </View>;
 }

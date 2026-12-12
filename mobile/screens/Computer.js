@@ -132,7 +132,7 @@ export function ComputerScreen({ onMenu, onNotifications, bellCount = 0, call, r
       left={<RoundButton icon="menu" label="Abrir o menu" onPress={onMenu} />}
       right={<View style={{ flexDirection: 'row', gap: 8 }}>
         {!desktop && onNotifications ? <RoundButton icon="bell" label={bellCount ? `Notificações, ${bellCount} ${bellCount === 1 ? 'pendência ou aviso' : 'pendências ou avisos'}` : 'Notificações'} count={bellCount} onPress={onNotifications} /> : null}
-        <RoundButton icon="plus" label={onDesktop ? 'Conectar celular' : 'Parear computador'} onPress={() => setView('pair')} />
+        {paired ? <RoundButton icon="plus" label={onDesktop ? 'Conectar celular' : 'Parear computador'} onPress={() => setView('pair')} /> : null}
       </View>} />
     <Page>
       <View style={s.statusRow}>

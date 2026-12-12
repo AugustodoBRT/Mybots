@@ -3,6 +3,8 @@
 // kind: 'novo' (algo que não existia), 'melhoria' (algo que ficou melhor) ou 'correcao' (algo que estava errado).
 export const CHANGELOG = [
   { version: '0.94.50', date: '2026-12-12', items: [
+    ['correcao', 'A conversa aparece inteira ao abrir o app. Para quem já tinha resetado o MyBots, ela sumia da tela a cada abertura e parecia uma conversa nova; as mensagens continuavam guardadas.'],
+    ['correcao', 'Mensagens que chegam do outro aparelho entram no horário em que foram escritas, e não no fim da conversa.'],
     ['correcao', 'O sino volta a mostrar o histórico de avisos no computador e no app da web, e o Feed, as dicas do Chefe e "salvar na Biblioteca" também funcionam ali.'],
     ['correcao', 'Um pedido de aprovação podia demorar a aparecer quando chegava junto com uma mensagem. Agora a tela lê de novo na hora.'],
     ['correcao', 'O número do sino conta cada coisa uma vez, sem esquecer avisos nem repetir o que já é um pedido esperando você.'],

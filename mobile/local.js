@@ -194,6 +194,15 @@ export function conversationCache(previous, data, chats) {
     rooms: (data.rooms || []).filter(room => !room.deletedAt).map(room => recent(room, 'rooms')) };
 }
 
+/** What the screen shows before the supervisor answers: the saved bots, rooms and conversations. Null when there is nothing to add. */
+export function cachedState(saved, { data, chats }) {
+  if (!saved?.bots?.length || (data?.reset && data.reset !== (saved.reset || ''))) return null;
+  return {
+    data: { ...(data || {}), ...(saved.reset ? { reset: saved.reset } : {}), bots: data?.bots?.length ? data.bots : saved.bots.filter(bot => !bot.deletedAt), rooms: data?.rooms || saved.rooms || [] },
+    chats: { ...cachedConversations(saved), ...chats }
+  };
+}
+
 export function cachedConversations(store) {
   return Object.fromEntries([...(store?.bots || []), ...(store?.rooms || [])].filter(item => !item.deletedAt && item.messages?.length)
     .map(item => [item.id, { messages: item.messages.slice(-40), before: null, more: false }]));

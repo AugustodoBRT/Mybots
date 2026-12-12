@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Modal, View, Text, TextInput, Pressable, ScrollView, Keyboard, Switch, StyleSheet } from 'react-native';
+import { Modal, View, Text, TextInput, Pressable, ScrollView, Keyboard, StyleSheet } from 'react-native';
+import { Toggle } from './components/kit';
 import BotAvatar from './BotAvatar';
 import { FacePicker } from './components/FacePicker';
 import { botColor, botSeed } from '../lib/mimo.mjs';
@@ -52,7 +53,7 @@ export default function BotProfile({ chiefName, chiefStyle, onChiefStyle, initia
   const onComputer = Boolean(phone && bot);
   useEffect(() => { if (visible && skillsOpen && onComputer && loadAgentSkills) { setCatalog(null); loadAgentSkills().then(setCatalog, error => setCatalog({ skills: [], message: error.message })); } }, [visible, skillsOpen, onComputer, bot?.id]);
   const setSkill = (skill, change) => { const current = bot.skills || []; const rest = current.filter(item => item.path !== skill.path); const mine = current.find(item => item.path === skill.path); return act(() => onAgentSkills(change === null ? rest : [...rest, { path: skill.path, write: true, ...mine, ...change }])); };
-  const toggle = (value, onChange, label) => <Switch accessibilityLabel={label} value={value} disabled={saving} trackColor={{ false: C.line2, true: C.accent + '88' }} thumbColor={value ? C.accent : C.muted} onValueChange={onChange} />;
+  const toggle = (value, onChange, label) => <Toggle label={label} value={value} disabled={saving} onValueChange={onChange} />;
   // On the computer the profile lives inside the window's right bar instead of a dialog.
   const frame = sheet => inline ? (visible ? <View style={{ flex: 1 }}>{sheet}</View> : null)
     : <Modal transparent visible={visible} animationType="slide" onRequestClose={onClose}><View style={[s.backdrop, { paddingBottom: keyboard }]}><View style={s.keyboard}>{sheet}</View></View></Modal>;
@@ -124,7 +125,7 @@ export default function BotProfile({ chiefName, chiefStyle, onChiefStyle, initia
           {[...new Set([...googleAccounts, bot?.googleAccount].filter(Boolean))].map(email => radio(bot?.googleAccount === email, email, 'Navegador próprio, separado do padrão', () => act(() => onGoogleAccount(email)), { disabled: saving || active }))}
           <View style={[s.permission, { borderBottomWidth: 0 }]}>
             <TextInput accessibilityLabel="E-mail de outra conta Google" value={account} onChangeText={setAccount} placeholder="Outra conta Google" placeholderTextColor={C.faint} autoCapitalize="none" autoCorrect={false} keyboardType="email-address" style={[s.input, { flex: 1 }]} />
-            <Pressable accessibilityRole="button" disabled={saving || active || !account.trim()} onPress={() => act(async () => { await onGoogleAccount(account.trim().toLowerCase()); setAccount(''); })}><Text style={s.link}>Adicionar</Text></Pressable>
+            <Pressable accessibilityRole="button" accessibilityLabel="Adicionar conta Google" disabled={saving || active || !account.trim()} onPress={() => act(async () => { await onGoogleAccount(account.trim().toLowerCase()); setAccount(''); })} style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: 10 }}><Text style={s.link}>Adicionar</Text></Pressable>
           </View>
           {bot?.googleAccount ? <Pressable accessibilityRole="button" disabled={saving || active} onPress={() => act(() => onGoogleLogin(bot.googleAccount))} style={s.smallButton}><Icon name="globe" size={16} color={C.accent} /><Text style={s.link}>Entrar nesta conta no navegador dela</Text></Pressable> : null}
           <Text style={s.hint}>Entre uma vez em cada conta (botão acima): o login fica guardado no navegador dela e vale para todos os bots que usarem essa conta. Os logins do celular e do PC são separados; as contas Google funcionam no navegador do computador.</Text>
@@ -137,7 +138,7 @@ export default function BotProfile({ chiefName, chiefStyle, onChiefStyle, initia
                 return <View key={skill.path} style={[s.permission, { alignItems: 'flex-start' }]}>
                   <View style={s.permissionCopy}><Text style={s.itemTitle}>{skill.name}</Text>{skill.source ? <Text style={[s.hint, { color: C.faint }]}>{skill.source}</Text> : null}<Text style={s.hint} numberOfLines={mine ? undefined : 2}>{skill.description || 'Sem descrição.'}</Text>
                   </View>
-                  <Switch accessibilityLabel={`Ligar ${skill.name}`} value={Boolean(mine)} disabled={saving || active} trackColor={{ false: C.line2, true: C.accent + '88' }} thumbColor={mine ? C.accent : C.muted} onValueChange={on => setSkill(skill, on ? {} : null)} />
+                  <Toggle accessibilityLabel={`Ligar ${skill.name}`} value={Boolean(mine)} disabled={saving || active} onValueChange={on => setSkill(skill, on ? {} : null)} />
                 </View>;
               })}
             </View>}</> : null}
@@ -185,9 +186,9 @@ const s = themed(() => ({
   handle: { alignSelf: 'center', width: 42, height: 5, backgroundColor: C.line2, borderRadius: 3, marginTop: 10, marginBottom: 12, ...noHandle },
   heading: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 14 },
   title: { color: C.text, fontFamily: F.x, fontSize: 22, letterSpacing: -0.6 }, subtitle: { color: C.muted, fontFamily: F.m, fontSize: 13, marginTop: 2 },
-  close: { width: 42, height: 42, justifyContent: 'center', alignItems: 'center', borderRadius: 21, backgroundColor: C.surface },
+  close: { width: 44, height: 44, justifyContent: 'center', alignItems: 'center', borderRadius: 22, backgroundColor: C.surface },
   tabs: { flexDirection: 'row', gap: 4, backgroundColor: C.surface, borderRadius: 24, padding: 4, marginBottom: 12 },
-  tab: { flex: 1, minWidth: 0, flexDirection: 'column', gap: 3, paddingVertical: 8, paddingHorizontal: 2, alignItems: 'center', justifyContent: 'center', borderRadius: 20 },
+  tab: { flex: 1, minWidth: 0, minHeight: 44, flexDirection: 'column', gap: 3, paddingVertical: 8, paddingHorizontal: 2, alignItems: 'center', justifyContent: 'center', borderRadius: 20 },
   tabActive: { backgroundColor: C.surface2 }, tabText: { color: C.muted, fontFamily: F.s, fontSize: 11.5 }, tabTextActive: { color: C.text, fontFamily: F.b },
   scroll: { flex: 1 }, content: { paddingBottom: 30 },
   pressed: { opacity: 0.75 },
@@ -229,7 +230,7 @@ const s = themed(() => ({
   result: { color: C.text2, fontFamily: F.m, fontSize: 12.5, lineHeight: 18, marginTop: 8, padding: 10, borderRadius: 12, backgroundColor: C.surface2 },
   emptyBox: { ...boxOf(), alignItems: 'center', gap: 8, paddingVertical: 26, paddingHorizontal: 20, marginTop: 12, borderStyle: 'dashed' },
   empty: { color: C.muted, fontFamily: F.m, fontSize: 13.5, lineHeight: 20, textAlign: 'center' },
-  smallButton: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 40, marginTop: 6 },
+  smallButton: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, marginTop: 6 },
   link: { color: C.accent, fontFamily: F.b, fontSize: 13 }, more: { color: C.muted, fontFamily: F.s, fontSize: 12, marginTop: 4 },
   routineHead: { flexDirection: 'row', alignItems: 'center', gap: 10 }, routineTrigger: { color: C.sky, fontFamily: F.s, fontSize: 12.5, marginTop: 8 },
   routineActions: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 4 },

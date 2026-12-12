@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { View, Text, Pressable, Switch } from 'react-native';
+import { View, Text, Pressable } from 'react-native';
+import { Toggle } from './kit';
 import { C, F, Icon } from '../theme';
 import { styles } from '../styles';
 
@@ -51,7 +52,7 @@ export function AiRuntimes({ call }) {
     {state?.pc ? <Device title="No computador" status={state.pc} /> : null}
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 14 }}>
       <Text style={[styles.optionDetail, { flex: 1 }]}>Atualizar sozinho (uma vez por dia, no celular e no computador)</Text>
-      <Switch accessibilityLabel="Atualizar as IAs sozinho" value={state?.auto !== false} onValueChange={auto} trackColor={{ true: C.accent }} />
+      <Toggle accessibilityLabel="Atualizar as IAs sozinho" value={state?.auto !== false} onValueChange={auto} />
     </View>
     <Pressable accessibilityRole="button" accessibilityLabel="Atualizar as IAs" disabled={busy} onPress={update} style={[styles.stopButton, { alignSelf: 'flex-start', marginTop: 12 }, busy && { opacity: 0.6 }]}>
       <Icon name="refresh" size={13} color={C.accent} /><Text style={[styles.stopText, { color: C.accent }]}>{busy ? 'Atualizando… (pode levar alguns minutos)' : 'Atualizar as IAs'}</Text>

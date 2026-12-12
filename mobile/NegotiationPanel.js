@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { View, Text, TextInput, Pressable, Switch, StyleSheet } from 'react-native';
+import { View, Text, TextInput, Pressable, StyleSheet } from 'react-native';
+import { Toggle } from './components/kit';
 import { C, F, Icon, themed } from './theme';
 
 const CHANNELS = [['whatsapp', 'WhatsApp'], ['olx', 'OLX'], ['marketplace', 'Facebook Marketplace'], ['email', 'E-mail']];
@@ -51,11 +52,11 @@ export default function NegotiationPanel({ bot, negotiations, onNegotiation, dis
       <Text style={s.label}>Canais</Text>
       <View style={[s.row, { flexWrap: 'wrap' }]}>{CHANNELS.map(([key, label]) => chip(form.channels.includes(key), label, () => field('channels', form.channels.includes(key) ? form.channels.filter(item => item !== key) : [...form.channels, key])))}</View>
       <View style={s.switchRow}><View style={{ flex: 1 }}><Text style={s.itemTitle}>Pode fechar sozinho</Text><Text style={s.hint}>Dentro do mandato, o bot fecha (e paga pela carteira, se for compra). Desligado, ele só traz a melhor proposta com Aceitar/Recusar.</Text></View>
-        <Switch accessibilityLabel="Pode fechar sozinho" value={form.canClose} trackColor={{ false: C.line2, true: C.accent + '88' }} thumbColor={form.canClose ? C.accent : C.muted} onValueChange={value => field('canClose', value)} /></View>
+        <Toggle accessibilityLabel="Pode fechar sozinho" value={form.canClose} onValueChange={value => field('canClose', value)} /></View>
       <Text style={s.label}>Tom das mensagens</Text>
       <View style={[s.row, { flexWrap: 'wrap' }]}>{TONES.map(([key, label]) => chip(form.tone === key, label, () => field('tone', key)))}</View>
       <View style={s.switchRow}><View style={{ flex: 1 }}><Text style={s.itemTitle}>Apresentar-se como assistente</Text><Text style={s.hint}>Ligado, o bot diz que é o assistente de quem negocia. Desligado, ele escreve em seu nome sem se apresentar, mas nunca nega ser um assistente se perguntarem.</Text></View>
-        <Switch accessibilityLabel="Apresentar-se como assistente" value={form.introduce} trackColor={{ false: C.line2, true: C.accent + '88' }} thumbColor={form.introduce ? C.accent : C.muted} onValueChange={value => field('introduce', value)} /></View>
+        <Toggle accessibilityLabel="Apresentar-se como assistente" value={form.introduce} onValueChange={value => field('introduce', value)} /></View>
       {error ? <Text style={[s.hint, { color: C.amber }]}>{error}</Text> : null}
       <View style={s.row}>
         <Pressable accessibilityRole="button" disabled={busy} onPress={() => { setForm(null); setError(''); }} style={s.small}><Text style={s.smallText}>Cancelar</Text></Pressable>
@@ -75,9 +76,9 @@ const s = themed(() => ({
   form: { backgroundColor: C.surface, borderRadius: 16, borderWidth: 1, borderColor: C.line2, padding: 14, marginTop: 12 },
   label: { color: C.text2, fontFamily: F.b, fontSize: 14, marginTop: 12, marginBottom: 6 },
   input: { color: C.text, fontFamily: F.m, fontSize: 14, backgroundColor: C.bg2, borderRadius: 12, borderWidth: 1, borderColor: C.line, paddingHorizontal: 12, paddingVertical: 10, textAlignVertical: 'top' },
-  chip: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: 12, borderWidth: 1, borderColor: C.line2, backgroundColor: C.bg2 }, chipOn: { borderColor: C.accent + '90', backgroundColor: C.accent + '18' }, chipText: { color: C.text2, fontFamily: F.s, fontSize: 13 },
+  chip: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 14, paddingVertical: 8, borderRadius: 14, borderWidth: 1, borderColor: C.line2, backgroundColor: C.bg2 }, chipOn: { borderColor: C.accent + '90', backgroundColor: C.accent + '18' }, chipText: { color: C.text2, fontFamily: F.s, fontSize: 13 },
   switchRow: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 14 },
-  small: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 9, borderRadius: 12, borderWidth: 1, borderColor: C.line2 }, smallText: { color: C.text2, fontFamily: F.b, fontSize: 12.5 },
+  small: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, paddingHorizontal: 14, paddingVertical: 9, borderRadius: 14, borderWidth: 1, borderColor: C.line2 }, smallText: { color: C.text2, fontFamily: F.b, fontSize: 12.5 },
   primary: { backgroundColor: C.accent, borderColor: C.accent },
   add: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 14, marginTop: 12, borderRadius: 16, borderWidth: 1.5, borderStyle: 'dashed', borderColor: C.line2 },
 }));

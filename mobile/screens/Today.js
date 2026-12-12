@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { View, Text, Pressable, Switch } from 'react-native';
+import { View, Text, Pressable } from 'react-native';
 import { useStore } from '../state/useStore';
 import { selectHome } from '../state/store';
 import { Avatar, ApprovalCard, Notice, UpdateCard, ItemsByDeadline, greeting, offline } from '../components/shared';
@@ -13,8 +13,11 @@ const s = themed(() => ({
   helloSub: { color: C.muted, fontFamily: F.m, fontSize: 14.5, marginTop: 1 },
   ask: { color: C.muted, fontFamily: F.s, fontSize: 12.5 },
   question: { color: C.text, fontFamily: F.s, fontSize: 15.5, marginTop: 3 },
-  stop: { paddingHorizontal: 14, minHeight: 36, borderRadius: 18, justifyContent: 'center', backgroundColor: C.surface2 },
-  stopText: { color: C.red, fontFamily: F.b, fontSize: 13 }
+  stop: { paddingHorizontal: 14, minHeight: 44, borderRadius: 22, justifyContent: 'center', backgroundColor: C.surface2 },
+  stopText: { color: C.red, fontFamily: F.b, fontSize: 13 },
+  switchBtn: { minWidth: 48, height: 44, justifyContent: 'center', alignItems: 'center' },
+  switchRail: { width: 46, height: 28, borderRadius: 14, backgroundColor: C.surface2, borderWidth: 1, borderColor: C.line, paddingHorizontal: 2, justifyContent: 'center' },
+  switchKnob: { width: 22, height: 22, borderRadius: 11, backgroundColor: C.text }
 }));
 
 const MODE_WORDS = { now: 'Avisa na hora', round: 'Fica para a ronda', ignore: 'Nunca avisa' };
@@ -27,15 +30,20 @@ const hours = list => list.length > 1 ? `${list.slice(0, -1).join(', ')} e ${lis
 function Initiative({ chief, value, onSet, onUnwatch }) {
   const [busy, setBusy] = useState(null), [error, setError] = useState('');
   const run = async (key, work) => { setBusy(key); setError(''); try { await work(); } catch (e) { setError(e?.message || 'Não consegui mudar agora.'); } finally { setBusy(null); } };
-  const toggle = key => <Switch accessibilityLabel={key} value={Boolean(value[key])} disabled={!onSet || busy === key} trackColor={{ false: C.line2, true: C.accent + '88' }} thumbColor={value[key] ? C.accent : C.muted}
-    onValueChange={on => run(key, () => onSet({ [key]: on }))} />;
+  const toggle = (key, label) => {
+    const on = Boolean(value[key]), disabled = !onSet || busy === key;
+    return <Pressable accessibilityRole="switch" accessibilityLabel={label} accessibilityState={{ checked: on, disabled }} disabled={disabled}
+      onPress={() => run(key, () => onSet({ [key]: !on }))} style={({ pressed }) => [s.switchBtn, (pressed || disabled) && { opacity: 0.65 }]}>
+      <View style={[s.switchRail, on && { backgroundColor: C.accent, borderColor: C.accent, alignItems: 'flex-end' }]}><View style={[s.switchKnob, on && { backgroundColor: C.accentInk }]} /></View>
+    </Pressable>;
+  };
   const watches = value.watch || [];
   return <>
     <Heading>{chief.name} de olho para você</Heading>
     <Group rows={[
-      { key: 'm', icon: 'sun', title: 'Resumo da manhã', sub: `Todo dia às ${value.morning}: o dia e o que chegou à noite`, end: toggle('morningOn') },
-      { key: 'r', icon: 'refresh', title: 'Rondas', sub: `${hours(value.rounds)} · só fala se valer a pena`, end: toggle('roundsOn') },
-      { key: 'q', icon: 'moon', title: 'Silêncio', sub: `Das ${value.quiet[0]} às ${value.quiet[1]}: guarda para o resumo`, end: toggle('quietOn') },
+      { key: 'm', icon: 'sun', title: 'Resumo da manhã', sub: `Todo dia às ${value.morning}: o dia e o que chegou à noite`, end: toggle('morningOn', 'Resumo da manhã') },
+      { key: 'r', icon: 'refresh', title: 'Rondas', sub: `${hours(value.rounds)} · só fala se valer a pena`, end: toggle('roundsOn', 'Rondas') },
+      { key: 'q', icon: 'moon', title: 'Silêncio', sub: `Das ${value.quiet[0]} às ${value.quiet[1]}: guarda para o resumo`, end: toggle('quietOn', 'Horário de silêncio') },
       ...watches.map(item => ({ key: item.id, icon: item.mode === 'ignore' ? 'close' : 'bell', title: item.what, sub: MODE_WORDS[item.mode],
         end: onUnwatch ? <Pressable accessibilityRole="button" accessibilityLabel={`Parar de vigiar ${item.what}`} hitSlop={8} disabled={busy === item.id} onPress={() => run(item.id, () => onUnwatch(item.id))} style={({ pressed }) => [s.stop, pressed && { opacity: 0.7 }]}><Text style={[s.stopText, { color: C.muted }]}>Tirar</Text></Pressable> : null }))
     ]} />

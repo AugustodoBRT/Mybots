@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { Modal, View, Text, TextInput, Pressable, ScrollView, Switch } from 'react-native';
+import { Modal, View, Text, TextInput, Pressable, ScrollView } from 'react-native';
+import { Toggle } from './kit';
 import { C, Icon, F, themed } from '../theme';
 import { IconButton, ModelSettings, PrimaryButton } from './shared';
 import { useKeyboardRoom } from '../BotProfile';
@@ -25,7 +26,7 @@ const s = themed(() => ({
   input: { minHeight: 52, borderRadius: 18, backgroundColor: C.surface, borderWidth: 0, color: C.text, fontFamily: F.m, fontSize: 16, paddingHorizontal: 16, paddingVertical: 12 },
   area: { minHeight: 120, textAlignVertical: 'top' },
   chips: { gap: 8, paddingRight: 8 },
-  chip: { paddingHorizontal: 14, minHeight: 40, justifyContent: 'center', borderRadius: 20, backgroundColor: 'transparent', borderWidth: 1.5, borderColor: C.line },
+  chip: { paddingHorizontal: 14, minHeight: 44, justifyContent: 'center', borderRadius: 22, backgroundColor: 'transparent', borderWidth: 1.5, borderColor: C.line },
   chipOn: { borderColor: C.accent, backgroundColor: C.accent + '22' },
   chipText: { color: C.text2, fontFamily: F.m, fontSize: 14 },
   choice: { flexDirection: 'row', gap: 12, alignItems: 'flex-start', paddingVertical: 13, borderBottomWidth: 1, borderBottomColor: C.line },
@@ -73,7 +74,7 @@ export function NewBot({ canChooseChief, firstBot, visible, models, defaultSelec
           <TextInput accessibilityLabel="Nome do bot" value={name} onChangeText={setName} maxLength={40} placeholder="Como ele vai se chamar?" placeholderTextColor={C.faint} selectionColor={C.accent} style={s.input} />
           {canChooseChief && <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
             <View style={{ flex: 1 }}><Text style={s.label}>Chefe da equipe</Text><Text style={s.hint}>Delega tarefas, reúne as respostas e cuida das notas compartilhadas.</Text></View>
-            <Switch accessibilityLabel="Criar como Chefe" value={chief} onValueChange={setChief} />
+            <Toggle accessibilityLabel="Criar como Chefe" value={chief} onValueChange={setChief} />
           </View>}
           <FacePicker name={name} face={face} onChange={setFace} />
           <PrimaryButton icon="right" title="Continuar" disabled={!ready[0]} onPress={() => setStep(1)} style={{ marginTop: 24 }} />

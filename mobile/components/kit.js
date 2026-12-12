@@ -18,6 +18,7 @@ const s = themed(() => ({
   heading: { color: C.muted, fontFamily: F.s, fontSize: 13, marginTop: 14, marginBottom: 8, marginLeft: 6 },
   card: { backgroundColor: C.surface, borderRadius: 22, paddingHorizontal: 16 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 11, minHeight: 56 },
+  rowActive: { backgroundColor: C.surface2, borderRadius: 16, marginHorizontal: -10, paddingHorizontal: 10 },
   rule: { borderTopWidth: 1, borderTopColor: C.line },
   square: { width: 40, height: 40, borderRadius: 13, alignItems: 'center', justifyContent: 'center', backgroundColor: C.surface2 },
   rowTitle: { color: C.text, fontFamily: F.s, fontSize: 15 },
@@ -57,12 +58,12 @@ export const Heading = ({ children, style }) => <Text style={[s.heading, style]}
 export const Card = ({ children, style }) => <View style={[s.card, style]}>{children}</View>;
 
 /** A row of a grouped list: an icon (or any picture) in a square, title, a line under it and, at the end, a chevron or `end`. */
-export function Row({ icon, picture, title, sub, subLines = 2, end, onPress, first, tint, label }) {
+export function Row({ icon, picture, title, sub, subLines = 2, end, onPress, first, tint, label, active }) {
   const lead = <>
     {picture || (icon ? <View style={s.square}><Icon name={icon} size={20} color={tint || C.text} /></View> : null)}
     <View style={{ flex: 1, minWidth: 0 }}><Text style={s.rowTitle} numberOfLines={2}>{title}</Text>{sub ? <Text style={s.rowSub} numberOfLines={subLines}>{sub}</Text> : null}</View>
   </>;
-  const style = [s.row, !first && s.rule];
+  const style = [s.row, !first && !active && s.rule, active && s.rowActive];
   const rowLabel = label || (sub ? `${title}. ${sub}` : title);
   if (onPress && end && typeof end === 'object') {
     return <View style={style}>

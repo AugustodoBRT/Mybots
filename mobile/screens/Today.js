@@ -11,7 +11,7 @@ import { C, F, Icon, themed } from '../theme';
 
 const s = themed(() => ({
   hello: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 4, paddingTop: 4, paddingBottom: 6 },
-  helloText: { color: C.text, fontFamily: F.b, fontSize: 23, letterSpacing: -0.5 },
+  helloText: { color: C.text, fontFamily: F.b, fontSize: 23, letterSpacing: -0.2 },
   helloSub: { color: C.muted, fontFamily: F.m, fontSize: 14.5, marginTop: 1 },
   ask: { color: C.muted, fontFamily: F.s, fontSize: 12.5 },
   question: { color: C.text, fontFamily: F.s, fontSize: 15.5, marginTop: 3 },
@@ -145,7 +145,7 @@ export function TodayScreen({ onInitiative, onUnwatch, onMenu, onNotifications, 
         <Group rows={activeGoals.slice(0, 3).map(goal => ({
           key: goal.id, icon: 'calendar', tint: C.accent, title: goal.title,
           sub: [GOAL_AREAS[goal.area], goal.progress, goal.nextStep && `Próximo passo: ${goal.nextStep}`].filter(Boolean).join(' · ') || 'Em andamento',
-          subLines: 1, onPress: onGoals
+          subLines: 2, onPress: onGoals
         }))} />
       </> : null}
 

@@ -378,9 +378,9 @@ test('Chromium: menu enxuto no PC (768px sem rolagem) e no celular (ícones alin
   await pc.getByRole('button', { name: /^Uso e limites\./ }).click();
   await pc.getByText('30% usado', { exact: true }).waitFor({ timeout: 10000 });
 
-  // Ajustes -> Carteira e Ajuda (Como usar, Atalhos do teclado, Relatar um problema)
+  // Ajustes -> Carteira e senhas e Ajuda (Como usar, Atalhos do teclado, Relatar um problema)
   await pc.getByLabel('Ajustes', { exact: true }).first().click();
-  await pc.getByLabel(/^Carteira\./).first().click();
+  await pc.getByLabel(/^Carteira e senhas\./).first().click();
   await pc.getByText('Carteira no celular', { exact: true }).waitFor();
   await pc.getByLabel(/^Ajuda\./).first().click();
   await pc.getByText('Como usar o MyBots', { exact: true }).waitFor();

@@ -19,7 +19,13 @@ const s = themed(() => ({
   chipCountText: { color: C.accent, fontFamily: F.b, fontSize: 11 },
   chipCountTextOn: { color: C.accentInk },
   card: { backgroundColor: C.surface, borderRadius: 22, padding: 14, marginBottom: 10 },
-  row: { flexDirection: 'row', alignItems: 'flex-start', gap: 11 },
+  row: { flexDirection: 'row', alignItems: 'flex-start', gap: 6 },
+  rowMain: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'flex-start', gap: 11, minHeight: 44 },
+  moreBtn: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', marginTop: -6, marginRight: -6 },
+  menuBox: { marginTop: 8, borderRadius: 16, backgroundColor: C.surface2, overflow: 'hidden' },
+  menuItem: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44, paddingHorizontal: 14 },
+  menuRule: { borderTopWidth: 1, borderTopColor: C.line },
+  menuText: { color: C.text, fontFamily: F.s, fontSize: 13.5 },
   metaRow: { flexDirection: 'row', alignItems: 'center', gap: 7 },
   title: { flex: 1, color: C.text, fontFamily: F.b, fontSize: 14, lineHeight: 19 },
   ask: { color: C.muted, fontFamily: F.s, fontSize: 12.5 },
@@ -71,6 +77,7 @@ export function NotificationsScreen({ data = {}, call, version = 0, onBack, onOp
   const [busyId, setBusyId] = useState(null);
   const [replyOpen, setReplyOpen] = useState(null);
   const [replyText, setReplyText] = useState('');
+  const [menuOpen, setMenuOpen] = useState(null);
   const [error, setError] = useState('');
   const [allNotices, setAllNotices] = useState(false);
 
@@ -213,19 +220,49 @@ export function NotificationsScreen({ data = {}, call, version = 0, onBack, onOp
           : item.approvalState === 'denied' ? 'Recusada'
             : 'Expirada'
     ) : null;
+    const canOpen = Boolean(item.botId && onOpenBot);
+    const hasMenu = unread || canOpen;
     return <View key={item.id} style={s.card}>
       <View style={s.row}>
-        <Avatar bot={bot} size={38} animated={false} state={pendingApproval ? 'waiting' : 'idle'} />
-        <View style={{ flex: 1, minWidth: 0 }}>
-          <View style={s.metaRow}>
-            <Text style={s.title} numberOfLines={2}>{header}</Text>
-            {unread ? <View accessibilityLabel="Não lida" style={s.dot} /> : null}
+        <Pressable
+          accessibilityRole={canOpen ? 'button' : undefined}
+          accessibilityLabel={canOpen ? `Abrir ${bot.name}` : undefined}
+          disabled={!canOpen}
+          onPress={canOpen ? () => { setMenuOpen(null); return openNotice(item); } : undefined}
+          style={({ pressed }) => [s.rowMain, pressed && canOpen && { opacity: 0.72 }]}>
+          <Avatar bot={bot} size={38} animated={false} state={pendingApproval ? 'waiting' : 'idle'} />
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <View style={s.metaRow}>
+              <Text style={s.title} numberOfLines={2}>{header}</Text>
+              {unread ? <View accessibilityLabel="Não lida" style={s.dot} /> : null}
+            </View>
+            {item.text ? <Text style={s.body}>{item.text}</Text> : null}
+            {approvalInfo ? <Text style={[s.status, pendingApproval && { color: C.amber }]}>{approvalInfo}</Text> : null}
+            {item.silent && !approvalInfo ? <Text style={s.status}>Chegou no silêncio</Text> : null}
           </View>
-          {item.text ? <Text style={s.body}>{item.text}</Text> : null}
-          {approvalInfo ? <Text style={[s.status, pendingApproval && { color: C.amber }]}>{approvalInfo}</Text> : null}
-          {item.silent && !approvalInfo ? <Text style={s.status}>Chegou no silêncio</Text> : null}
-        </View>
+        </Pressable>
+        {hasMenu ? <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Mais opções de ${bot.name}`}
+          accessibilityState={{ expanded: menuOpen === item.id }}
+          onPress={() => setMenuOpen(old => old === item.id ? null : item.id)}
+          style={({ pressed }) => [s.moreBtn, pressed && { opacity: 0.7 }]}>
+          <Icon name="more" size={18} color={C.muted} />
+        </Pressable> : null}
       </View>
+
+      {menuOpen === item.id ? <View style={s.menuBox}>
+        {canOpen ? <Pressable accessibilityRole="menuitem" accessibilityLabel={`Abrir conversa com ${bot.name}`}
+          onPress={() => { setMenuOpen(null); return openNotice(item); }} style={s.menuItem}>
+          <Icon name="chat" size={16} color={C.text} />
+          <Text style={s.menuText}>Abrir conversa</Text>
+        </Pressable> : null}
+        {unread ? <Pressable accessibilityRole="menuitem" accessibilityLabel={`Marcar aviso de ${bot.name} como lido`}
+          onPress={() => { setMenuOpen(null); return markOne(item.id); }} style={[s.menuItem, canOpen && s.menuRule]}>
+          <Icon name="check" size={16} color={C.accent} />
+          <Text style={s.menuText}>Marcar como lida</Text>
+        </Pressable> : null}
+      </View> : null}
 
       {replyOpen === item.id ? <View style={s.replyRow}>
         <TextInput
@@ -245,7 +282,7 @@ export function NotificationsScreen({ data = {}, call, version = 0, onBack, onOp
         <Pressable accessibilityRole="button" accessibilityLabel="Cancelar resposta" onPress={() => { setReplyOpen(null); setReplyText(''); }} style={s.pill}>
           <Text style={s.pillText}>Cancelar</Text>
         </Pressable>
-      </View> : <View style={s.actions}>
+      </View> : (pendingApproval || (item.canReply && item.botId)) ? <View style={s.actions}>
         {pendingApproval ? <>
           <Pressable accessibilityRole="button" accessibilityLabel={`Aprovar ${item.title || bot.name}`} disabled={busyId === item.id}
             onPress={() => answerApproval(item, true)} style={[s.pill, s.pillPrimary, busyId === item.id && { opacity: 0.5 }]}>
@@ -257,18 +294,10 @@ export function NotificationsScreen({ data = {}, call, version = 0, onBack, onOp
           </Pressable>
         </> : null}
         {!pendingApproval && item.canReply && item.botId ? <Pressable accessibilityRole="button" accessibilityLabel={`Responder ${bot.name}`}
-          onPress={() => { setReplyOpen(item.id); setReplyText(''); }} style={s.pill}>
+          onPress={() => { setMenuOpen(null); setReplyOpen(item.id); setReplyText(''); }} style={s.pill}>
           <Text style={s.pillText}>Responder</Text>
         </Pressable> : null}
-        {item.botId && onOpenBot ? <Pressable accessibilityRole="button" accessibilityLabel={`Abrir ${bot.name}`}
-          onPress={() => openNotice(item)} style={s.pill}>
-          <Text style={s.pillText}>Abrir</Text>
-        </Pressable> : null}
-        {unread ? <Pressable accessibilityRole="button" accessibilityLabel={`Marcar aviso de ${bot.name} como lido`}
-          onPress={() => markOne(item.id)} style={s.pill}>
-          <Text style={s.pillText}>Marcar como lida</Text>
-        </Pressable> : null}
-      </View>}
+      </View> : null}
     </View>;
   };
 

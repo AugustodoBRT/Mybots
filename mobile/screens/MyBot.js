@@ -4,7 +4,7 @@ import { useStore } from '../state/useStore';
 import { selectHome } from '../state/store';
 import { Avatar, claudeName } from '../components/shared';
 import { botStateInfo } from '../mascot-state';
-import { TopBar, RoundButton, Group, Pill, Note, Page } from '../components/kit';
+import { TopBar, RoundButton, Group, Heading, Pill, Note, Page } from '../components/kit';
 import { VisualView, StyleView, BrainView, BotMemoryView, DiaryView, InitiativeView, UsageView } from '../components/MyBotViews';
 import { FACE_COLORS, botColor } from '../../lib/mimo.mjs';
 import { desktop } from '../desktop';
@@ -12,7 +12,7 @@ import { C, F, themed } from '../theme';
 
 const s = themed(() => ({
   screen: { flex: 1, backgroundColor: C.bg },
-  hero: { alignItems: 'center', paddingTop: 2, paddingBottom: 16 },
+  hero: { alignItems: 'center', paddingTop: 2, paddingBottom: 8 },
   name: { color: C.text, fontFamily: F.b, fontSize: 22, letterSpacing: -0.3, marginTop: 6 },
   since: { color: C.muted, fontFamily: F.m, fontSize: 13.5, marginTop: 2 }
 }));
@@ -131,19 +131,25 @@ export function MyBotScreen({ onStyleSave, loadDiary, onMenu, menuDot, onNotific
       <Text style={s.since}>com você há {days} {days > 1 ? 'dias' : 'dia'} · {status.label}</Text>
     </View>
 
+    <Heading>Identidade</Heading>
     <Group rows={[
       { icon: 'spark', title: 'Visual', sub: `Cor ${colorName} · nome e função`, onPress: () => setView('visual') },
       { icon: 'face', title: 'Jeito de ser', sub: chief.soul?.trim() || (data.style?.length ? data.style[0] : 'Personalidade e limites'), onPress: () => setView('style') },
-      { icon: 'memory', title: 'Cérebro', sub: modelName(chief), onPress: () => setView('brain') },
+      { icon: 'memory', title: 'Cérebro', sub: modelName(chief), onPress: () => setView('brain') }
+    ]} />
+
+    <Heading>O que ele sabe</Heading>
+    <Group rows={[
       { icon: 'book', title: 'Memória', sub: memorySub, onPress: () => setView('memory') },
       loadDiary ? { icon: 'moon', title: 'Diário', sub: diarySub, onPress: () => setView('diary') } : null,
-      { icon: 'bell', title: 'Quando ele fala primeiro', sub: initiativeSummary(data.initiative), onPress: () => setView('initiative') },
       { icon: 'globe', title: 'Conectores', sub: connectorsCount ? 'E-mail, agenda e acessos' : 'Contas Google e permissões', onPress: () => onProfile(chief, 'tools') }
     ]} />
 
-    <Group style={{ marginTop: 12 }} rows={[
-      { icon: 'activity', title: 'Uso e limites', sub: 'Quanto as IAs gastaram e limites da conta', onPress: () => setView('usage') },
+    <Heading>Como trabalha</Heading>
+    <Group rows={[
+      { icon: 'bell', title: 'Quando ele fala primeiro', sub: initiativeSummary(data.initiative), onPress: () => setView('initiative') },
       { icon: 'bolt', title: 'Rotinas', sub: routines ? `${routines} ${routines > 1 ? 'ligadas' : 'ligada'}` : 'Nenhuma ainda', onPress: () => onProfile(chief, 'routines') },
+      { icon: 'activity', title: 'Uso e limites', sub: 'Quanto as IAs gastaram e limites da conta', onPress: () => setView('usage') },
       { icon: 'users', title: 'Seus bots', sub: others ? `${others} além do ${chief.name}` : 'Crie especialistas para cada assunto', onPress: onTeam },
       { icon: 'settings', title: 'Ajustes', onPress: onSettings }
     ]} />

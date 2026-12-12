@@ -192,7 +192,7 @@ test('Ajustes renderiza busca, páginas e dados existentes em tema claro e escur
     const ui = harness('components/Settings.js', look, 'android', 'SettingsSheet'), calls = [];
     const a = { mode: 'phone', backupNames: [], call: async (...args) => calls.push(args), reload: async () => {} };
     const props = { visible: true, onClose() {}, a };
-    assert.match(await ui.render(props), /Ajustes.*Buscar um ajuste.*Iniciativa e avisos.*Conectores.*Dispositivos.*Permissões.*Senhas e carteira.*Aparência.*Dados e backup/s);
+    assert.match(await ui.render(props), /Ajustes.*Buscar um ajuste.*Geral.*Aparência.*Iniciativa e avisos.*Conectores.*Permissões.*Carteira e senhas.*Dispositivos.*Dados e backup.*Ajuda/s);
     ui.inputs['Buscar um ajuste']('rondas');
     let html = await ui.render(props);
     assert.match(html, /Iniciativa e avisos/);

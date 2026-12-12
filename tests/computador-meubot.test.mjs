@@ -270,23 +270,18 @@ test('Computador renderiza visão geral, estados vazios, tema claro, PC e navega
   assert.match(html, /data-bg="#0C0D0E"/, 'tema escuro usa fundo 0C0D0E');
   assert.match(html, /Computador de casa/);
   assert.match(html, /ligado/);
-  assert.match(html, /Assumir controle/);
-  assert.match(html, /Ver ao vivo/);
+  assert.match(html, /Ver navegador ao vivo/);
+  assert.doesNotMatch(html, /Assumir controle/);
+  assert.doesNotMatch(html, />Agora</);
   assert.match(html, /1 aba do bot/);
   assert.match(html, /Bloquear a tela/);
   assert.match(html, /data-avatar="Bia"[^>]*data-animated="false"/, 'bichinho na lista fica parado');
 
-  // Navigate to Controle -> voltar
-  h.presses['Assumir controle']();
+  // Navigate to Ver navegador ao vivo -> voltar
+  h.presses['Ver navegador ao vivo']();
   html = h.render(Comp, props);
-  assert.match(html, /Arraste para mover o mouse/);
-  assert.match(html, /Devolver para o Pipo/);
-  h.presses['Teclado']();
-  html = h.render(Comp, props);
-  h.inputs['O que pedir no computador']('abra o terminal');
-  h.render(Comp, props);
-  h.presses['Pedir na conversa']();
-  assert.equal(asked.at(-1), 'No computador: abra o terminal');
+  assert.match(html, /Navegador ao vivo de Pipo/);
+  assert.match(html, /Eu faço o login/);
   h.presses['Voltar']();
 
   // Navigate to Arquivos -> empty state -> Pedir ao Pipo -> Voltar
@@ -565,11 +560,12 @@ test('Chromium: navega por todas as abas e sub-telas de Computador e Meu bot nos
 
   // --- COMPUTADOR ---
   await page.getByRole('button', { name: 'Computador' }).click();
-  await page.getByText('Assumir controle', { exact: true }).first().waitFor();
+  await page.getByText('Ver navegador ao vivo', { exact: true }).first().waitFor();
+  assert.equal(await page.getByText('Assumir controle', { exact: true }).count(), 0);
 
-  // Controle
-  await page.getByRole('button', { name: 'Assumir controle' }).click();
-  await page.getByText(/Arraste para mover o mouse/).first().waitFor();
+  // Ver navegador ao vivo -> voltar
+  await page.getByRole('button', { name: 'Ver navegador ao vivo' }).click();
+  await page.getByText('Você digita a senha. O Pipo não vê.', { exact: true }).first().waitFor();
   await page.getByRole('button', { name: 'Voltar' }).click();
 
   // Arquivos -> abrir documento -> voltar
@@ -638,7 +634,7 @@ test('Chromium: navega por todas as abas e sub-telas de Computador e Meu bot nos
   await app.rpc('person.update', { theme: 'light' });
   await page.waitForFunction(() => getComputedStyle(document.body).backgroundColor === 'rgb(247, 246, 242)', { timeout: 10000 });
   await page.getByRole('button', { name: 'Computador' }).click();
-  await page.getByText('Assumir controle', { exact: true }).first().waitFor();
+  await page.getByText('Ver navegador ao vivo', { exact: true }).first().waitFor();
 
   assert.deepEqual(errors, [], 'nenhum erro no console ou página');
 });

@@ -6,7 +6,7 @@ import { runInNewContext } from 'node:vm';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { PHONE_PALETTES } from '../mobile/palettes.js';
-import { ideaCatalog, offersFor } from '../mobile/state/ideas.js';
+import { canDraftWithChief, canOfferWeekly, ideaCatalog, offersFor } from '../mobile/state/ideas.js';
 import { matchCategories } from '../mobile/settings-search.js';
 import { Database } from '../supervisor/database.mjs';
 import { Attachments } from '../supervisor/attachments.mjs';
@@ -80,7 +80,7 @@ function harness(file, look = 'dark', platform = 'android', exportName) {
     '../file-references': { previewKind: file => file.name.endsWith('.pdf') ? 'pdf' : 'other' },
     '../native': { nativeAvailable: platform !== 'web', embeddedEnabled: () => false, embeddedSupported: () => false, passwordsList: async () => [] },
     '../desktop': { desktop: false, desktopBus: { emit() {} } }, '../settings-search.js': { matchCategories },
-    '../state/ideas': { offersFor, ideaCatalog },
+    '../state/ideas': { canDraftWithChief, canOfferWeekly, offersFor, ideaCatalog },
     '../diagnostics.js': { showDiagnostics: async () => {} }, '../password-groups.js': { passwordSummary: () => 'Nenhuma senha guardada' }
   };
   const modules = { react: hooks, 'react/jsx-runtime': require('react/jsx-runtime'), 'react-native': native,

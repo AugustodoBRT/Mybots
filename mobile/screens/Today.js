@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { View, Text, Pressable, Switch } from 'react-native';
 import { useStore } from '../state/useStore';
 import { selectHome } from '../state/store';
+import { canDraftWithChief, canOfferWeekly } from '../state/ideas';
 import { Avatar, ApprovalCard, Notice, UpdateCard, ItemsByDeadline, greeting, offline } from '../components/shared';
 import { DecisionCard } from '../components/Message';
 import { TopBar, RoundButton, Heading, Card, Group, Pill, Note, Page } from '../components/kit';
@@ -24,7 +25,7 @@ const hours = list => list.length > 1 ? `${list.slice(0, -1).join(', ')} e ${lis
  * How the Chefe takes the initiative (stage 2): the morning summary, the rounds, the quiet hours and what it watches. The switches
  * change it here; times and new watches are asked in the conversation ("me avise quando a Marina escrever").
  */
-function Initiative({ chief, value, onSet, onUnwatch }) {
+function Initiative({ chief, value, onSet, onUnwatch, canAskChief }) {
   const [busy, setBusy] = useState(null), [error, setError] = useState('');
   const run = async (key, work) => { setBusy(key); setError(''); try { await work(); } catch (e) { setError(e?.message || 'Não consegui mudar agora.'); } finally { setBusy(null); } };
   const toggle = key => <Switch accessibilityLabel={key} value={Boolean(value[key])} disabled={!onSet || busy === key} trackColor={{ false: C.line2, true: C.accent + '88' }} thumbColor={value[key] ? C.accent : C.muted}
@@ -40,7 +41,7 @@ function Initiative({ chief, value, onSet, onUnwatch }) {
         end: onUnwatch ? <Pressable accessibilityRole="button" accessibilityLabel={`Parar de vigiar ${item.what}`} hitSlop={8} disabled={busy === item.id} onPress={() => run(item.id, () => onUnwatch(item.id))} style={({ pressed }) => [s.stop, pressed && { opacity: 0.7 }]}><Text style={[s.stopText, { color: C.muted }]}>Tirar</Text></Pressable> : null }))
     ]} />
     {error ? <Text style={[s.helloSub, { color: C.red, fontSize: 13, marginTop: 6, marginLeft: 6 }]}>{error}</Text> : null}
-    <Note style={{ marginTop: 4 }}>Para mudar horários ou vigiar algo, peça na conversa: “me avise na hora quando a Marina escrever”.</Note>
+    {canAskChief ? <Note style={{ marginTop: 4 }}>Para mudar horários ou vigiar algo, peça na conversa.</Note> : null}
   </>;
 }
 
@@ -66,7 +67,7 @@ export function TodayScreen({ onInitiative, onUnwatch, onMenu, menuDot, onActivi
   const name = data.person?.name;
   const line = waiting ? `${waiting} ${waiting > 1 ? 'coisas esperam' : 'coisa espera'} você.` : tasks.length ? `${tasks.length} ${tasks.length > 1 ? 'trabalhos' : 'trabalho'} em andamento.` : items.length ? `${items.length} ${items.length > 1 ? 'pendências' : 'pendência'} na lista.` : 'Tudo em dia por aqui.';
   const activateWeekly = async () => { setWeekly('busy'); try { await onWeekly(); setWeekly('done'); } catch (e) { setWeekly(e?.message || 'Não consegui ativar.'); } };
-  const showWeekly = onWeekly && chief && !hidden.weekly && !(data.routines || []).some(item => item.origin === 'weekly');
+  const showWeekly = onWeekly && chief && !hidden.weekly && canOfferWeekly(data);
   return <View style={{ flex: 1, backgroundColor: C.bg }}>
     <TopBar title="Hoje" left={<RoundButton icon="menu" label={menuDot ? 'Abrir o menu, algo espera você' : 'Abrir o menu'} onPress={onMenu} dot={menuDot} />}
       right={<View style={{ flexDirection: 'row', gap: 8 }}>
@@ -112,7 +113,7 @@ export function TodayScreen({ onInitiative, onUnwatch, onMenu, menuDot, onActivi
             <Pill ghost title="Agora não" onPress={() => setHidden(old => ({ ...old, weekly: true }))} style={{ flex: 1 }} /></View>}
         </Card></> : null}
 
-      {chief && data.initiative ? <Initiative chief={chief} value={data.initiative} onSet={onInitiative} onUnwatch={onUnwatch} /> : null}
+      {chief && data.initiative ? <Initiative chief={chief} value={data.initiative} onSet={onInitiative} onUnwatch={onUnwatch} canAskChief={canDraftWithChief(data)} /> : null}
 
       {!waiting && !tasks.length && !items.length && !routines.length ? <Note style={{ marginTop: 18 }}>Quando um bot pedir sua decisão, começar um trabalho ou tiver um prazo, aparece aqui.</Note> : null}
     </Page>

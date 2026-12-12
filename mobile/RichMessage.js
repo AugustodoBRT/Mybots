@@ -69,7 +69,7 @@ export function Chart({ spec }) {
       return values.map((value, index) => {
         const sweep = value / total * Math.PI * 2; const end = angle + sweep;
         const shape = sweep >= Math.PI * 2 - 1e-6 ? <Circle key={'s' + index} cx={cx} cy={cy} r={r} fill={chartColors()[index % chartColors().length]} />
-          : <Path key={'s' + index} d={`M${cx},${cy} L${cx + r * Math.cos(angle)},${cy + r * Math.sin(angle)} A${r},${r} 0 ${sweep > Math.PI ? 1 : 0} 1 ${cx + r * Math.cos(end)},${cy + r * Math.sin(end)} Z`} fill={chartColors()[index % chartColors().length]} stroke="#1E2129" />;
+          : <Path key={'s' + index} d={`M${cx},${cy} L${cx + r * Math.cos(angle)},${cy + r * Math.sin(angle)} A${r},${r} 0 ${sweep > Math.PI ? 1 : 0} 1 ${cx + r * Math.cos(end)},${cy + r * Math.sin(end)} Z`} fill={chartColors()[index % chartColors().length]} stroke={C.surface} />;
         angle = end;
         return [shape, <Rect key={'k' + index} x={2 * r + 22} y={top + 6 + index * 18} width={10} height={10} fill={chartColors()[index % chartColors().length]} />,
           <SvgText key={'t' + index} x={2 * r + 37} y={top + 15 + index * 18} fill={C.text2} fontSize="11">{`${spec.labels[index].slice(0, 16)} · ${Math.round(value / total * 100)}%`}</SvgText>];
@@ -82,7 +82,7 @@ export function Chart({ spec }) {
     const parts = [];
     for (let step = 0; step <= 4; step++) {
       const value = min + span * step / 4;
-      parts.push(<Line key={'g' + step} x1={left} x2={right} y1={y(value)} y2={y(value)} stroke="#3A3F4B" />,
+      parts.push(<Line key={'g' + step} x1={left} x2={right} y1={y(value)} y2={y(value)} stroke={C.line} />,
         <SvgText key={'v' + step} x={left - 4} y={y(value) + 4} fill={C.muted} fontSize="9" textAnchor="end">{number(Math.round(value * 10) / 10)}</SvgText>);
     }
     spec.labels.forEach((label, index) => parts.push(<SvgText key={'l' + index} x={left + slot * (index + 0.5)} y={bottom + 12} fill={C.text2} fontSize="9" textAnchor="middle">{label.length > 9 ? label.slice(0, 8) + '…' : label}</SvgText>));

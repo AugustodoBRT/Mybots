@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { Modal, View, Text, Pressable, Animated, Easing, useWindowDimensions, ScrollView } from 'react-native';
+import { AccessibilityInfo, Modal, View, Text, Pressable, Animated, Easing, useWindowDimensions, ScrollView } from 'react-native';
 import { C, Icon, F, themed } from '../theme';
 import { TOP } from '../styles';
 import { desktop } from '../desktop';
@@ -22,7 +22,7 @@ const s = themed(() => ({
   dot: { width: 9, height: 9, borderRadius: 5, backgroundColor: C.accent },
   rule: { height: 1, backgroundColor: C.line, marginVertical: 10, marginHorizontal: 10 },
   section: { color: C.muted, fontFamily: F.s, fontSize: 13, marginTop: 14, marginBottom: 4, marginHorizontal: 10 },
-  foot: { color: C.faint, fontFamily: F.m, fontSize: 12.5, lineHeight: 18, paddingHorizontal: 12 }
+  foot: { color: C.faint, fontFamily: F.m, fontSize: 12.5, lineHeight: 18, paddingHorizontal: 12, paddingTop: 10, marginTop: 6, borderTopWidth: 1, borderTopColor: C.line }
 }));
 
 /** A bot's line under its name in "Seus bots": waiting for the person, working, stopped by an error, or done with something new. */
@@ -42,8 +42,16 @@ export function botStatus(bot, data) {
 export function Drawer({ visible, onClose, items, footer, head }) {
   const { width } = useWindowDimensions(); const panelWidth = Math.min(320, Math.round(width * 0.84));
   const slide = useRef(new Animated.Value(-panelWidth)).current;
-  useEffect(() => { if (visible) { slide.setValue(-panelWidth); Animated.timing(slide, { toValue: 0, duration: 220, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start(); } }, [visible]);
-  return <Modal transparent visible={visible} animationType="fade" onRequestClose={onClose}>
+  const reduceRef = useRef(Boolean(globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches));
+  useEffect(() => { AccessibilityInfo?.isReduceMotionEnabled?.().then(v => { reduceRef.current = Boolean(v); }).catch(() => {}); }, []);
+  useEffect(() => {
+    if (!visible) return;
+    const reduced = reduceRef.current || Boolean(globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+    if (reduced) { slide.setValue(0); return; }
+    slide.setValue(-panelWidth);
+    Animated.timing(slide, { toValue: 0, duration: 220, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
+  }, [visible, panelWidth]);
+  return <Modal transparent visible={visible} animationType={reduceRef.current ? 'none' : 'fade'} onRequestClose={onClose}>
     <View style={s.backdrop}>
       <Animated.View style={[s.panel, { width: panelWidth, transform: [{ translateX: slide }] }]} accessibilityViewIsModal>
         {head ? <View style={s.head}><Avatar bot={head.bot} size={46} animated={false} /><View style={{ flex: 1 }}><Text style={s.headName} numberOfLines={1}>{head.bot.name}</Text><Text style={s.headSub}>{head.sub}</Text></View></View>

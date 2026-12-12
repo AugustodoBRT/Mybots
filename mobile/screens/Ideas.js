@@ -9,6 +9,7 @@ const s = themed(() => ({
   hero: { minHeight: 150, padding: 20, justifyContent: 'center', gap: 8 },
   title: { fontFamily: F.b, color: C.text, fontSize: 25, lineHeight: 31, maxWidth: 370 },
   section: { marginBottom: 10 },
+  empty: { paddingVertical: 14, gap: 10 },
   note: { textAlign: 'left', paddingHorizontal: 0 }
 }));
 
@@ -28,9 +29,9 @@ export function IdeasScreen({ data = {}, onBack, onDraft, onCreateChief, onFeatu
         <Pill title="Criar o Chefe" onPress={onCreateChief} />
       </View> : null}
       <Heading>Para você agora</Heading>
-      {offers.length ? <Group rows={rows(offers)} /> : <Card>
+      {offers.length ? <Group rows={rows(offers)} /> : <Card style={s.empty}>
         <Note style={s.note}>As sugestões aparecem quando houver prazos próximos, espaço para uma rotina ou uma conta sem uso.</Note>
-        {onDraft ? <Pill ghost title="Organizar minhas pendências" onPress={() => onDraft(ideaCatalog[0].ideas[0].prompt)} style={{ marginBottom: 12 }} /> : null}
+        {onDraft ? <Pill ghost title="Organizar minhas pendências" onPress={() => onDraft(ideaCatalog[0].ideas[0].prompt)} /> : null}
       </Card>}
       {data.tour?.features.length ? <>
         <Heading>O que o MyBots sabe fazer</Heading>

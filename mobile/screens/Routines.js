@@ -18,7 +18,10 @@ const s = themed(() => ({
   switch: { minWidth: 48, height: 44, justifyContent: 'center', alignItems: 'center' },
   rail: { width: 46, height: 28, borderRadius: 14, backgroundColor: C.surface2, borderWidth: 1, borderColor: C.line, paddingHorizontal: 2, justifyContent: 'center' },
   knob: { width: 22, height: 22, borderRadius: 11, backgroundColor: C.text },
-  error: { color: C.red }
+  error: { color: C.red },
+  empty: { paddingVertical: 18, alignItems: 'center', gap: 10 },
+  emptyTitle: { color: C.text, fontFamily: F.b, fontSize: 16, textAlign: 'center' },
+  emptyNote: { textAlign: 'center', paddingHorizontal: 4 }
 }));
 
 function stamp(at, timeZone, near = true) {
@@ -149,8 +152,12 @@ export function RoutinesScreen({ routines = [], bots = [], timeZone, selected, o
           </View>;
         })}</Card></View>;
       })}
-      {!rows.length && <Heading>Nenhuma rotina ainda</Heading>}
-      <Note>Crie conversando. Experimente “todo dia útil às 7h me diga o tempo”.</Note>
+      {!rows.length ? <Card style={s.empty}>
+        <Icon name="bolt" size={26} color={C.accent} />
+        <Text style={s.emptyTitle}>Nenhuma rotina ainda</Text>
+        <Note style={s.emptyNote}>Crie conversando. Experimente “todo dia útil às 7h me diga o tempo”.</Note>
+        {onDraft ? <Pill title="Criar rotina" onPress={() => onDraft(NEW_ROUTINE)} /> : null}
+      </Card> : <Note>Crie conversando. Experimente “todo dia útil às 7h me diga o tempo”.</Note>}
     </Page>
   </View>;
 }

@@ -314,7 +314,8 @@ function AppMain() {
   const loadChat = useCallback(async (target, older = false, limit) => {
     const key = target.botId || target.roomId;
     const pending = loadingPages.current.get(key);
-    if (pending) { if (!older && pending.older) { await pending.work; return loadChat(target); } return pending.work; }
+    // The other kind of page is on its way: wait for it and then ask for this one, or the tap would be lost.
+    if (pending) { if (older !== pending.older) { await pending.work.catch(() => {}); return loadChat(target, older, limit); } return pending.work; }
     const before = older ? chatsRef.current[key]?.before : undefined;
     if (older && !before) return;
     const work = (async () => {

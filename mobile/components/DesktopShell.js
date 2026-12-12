@@ -213,7 +213,7 @@ function Welcome({ onCreateChief, data, error, onRespond, approvalBusy, onCreate
  * The computer's window: a narrow bar of icons, the list of conversations (one line each), the open conversation in the middle
  * with tabs on top, and a side panel that stays closed until asked. Ctrl+K searches, Ctrl+N creates a bot, Esc closes.
  */
-export function DesktopShell({ team, onTeam, onCreateChief, data: fallback, error, selected, roomId, onOpen, onRoom, onHome, onCreate, onNewRoom, onProfile, onActivity, onMaintenance, onSearch, onRespond, approvalBusy, onComplete, onConnection, call, page = null, onPage, pages = {}, filePanel, fileOpen, onFileClose, profilePanel, profileOpen, fileKey, onProfileClose, onBrowserControl, onSend, onFile, children }) {
+export function DesktopShell({ team, onTeam, onCreateChief, data: fallback, error, selected, roomId, onOpen, onRoom, onHome, onCreate, onNewRoom, onProfile, onMaintenance, onSearch, onRespond, approvalBusy, onComplete, onConnection, call, page = null, onPage, pages = {}, filePanel, fileOpen, onFileClose, profilePanel, profileOpen, fileKey, onProfileClose, onBrowserControl, onSend, onFile, children }) {
   const data = useStore(selectHome) || fallback;
   const { width } = useWindowDimensions(); const [collapsed, setCollapsed] = useState(false); const compact = collapsed;
   const [listWidth, setListWidth] = useState(244); const [palette, setPalette] = useState(false); const [help, setHelp] = useState(false); const [report, setReport] = useState(false);
@@ -305,7 +305,7 @@ export function DesktopShell({ team, onTeam, onCreateChief, data: fallback, erro
     ['bolt', 'Rotinas', () => openPage('routines'), page === 'routines', 0]
   ];
   const footRail = [
-    ['bell', 'Notificações', () => openPage('notifications'), ['notifications', 'activity', 'approvals'].includes(page), bellCount],
+    ['bell', 'Notificações', () => openPage('notifications'), page === 'notifications', bellCount],
     ['settings', 'Ajustes', () => openPage('settings'), page === 'settings', 0]
   ];
   const railButton = (icon, label, shown, onPress, on, count) => <Pressable key={label} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected: Boolean(on) }} onPress={onPress} style={({ hovered }) => [s.railItem, hovered && s.railHover, on && s.railOn]}>

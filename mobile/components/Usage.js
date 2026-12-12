@@ -1,11 +1,11 @@
 import { useState } from 'react';
-import { View, Text, Pressable, ActivityIndicator } from 'react-native';
+import { View, Text } from 'react-native';
 import Svg, { Line, Path, Circle, Text as SvgText } from 'react-native-svg';
 import { styles } from '../styles';
-import { C, Icon, F, themed, hueOf } from '../theme';
+import { C, F, themed, hueOf } from '../theme';
 import { desktop } from '../desktop';
 import { costOf } from '../../lib/pricing.mjs';
-import { Avatar, tokensLabel, PLAN_NAMES, WINDOW_NAMES, resetLabel, nativeMessage } from './shared';
+import { Avatar, tokensLabel } from './shared';
 
 const u = themed(() => ({
   card: { borderRadius: desktop ? 18 : 22, backgroundColor: C.surface, borderWidth: desktop ? 1 : 0, borderColor: C.line, padding: 18, marginBottom: 16 },
@@ -16,14 +16,13 @@ const u = themed(() => ({
   name: { color: C.text, fontFamily: F.b, fontSize: 15, flexShrink: 1 }, money: { color: C.text, fontFamily: F.b, fontSize: 16 },
   meta: { color: C.muted, fontFamily: F.m, fontSize: 12.5, marginTop: 3, lineHeight: 18 },
   share: { height: 5, borderRadius: 3, backgroundColor: C.line, overflow: 'hidden', marginTop: 7 }, shareFill: { height: 5, borderRadius: 3 },
-  limits: { flexDirection: 'row', flexWrap: 'wrap', gap: 16 }
 }));
 
 // US$ 1.234,56 in Brazilian format; anything above zero but under a cent still shows.
 export const usd = value => !value ? 'US$ 0,00' : value < 0.01 ? 'menos de US$ 0,01' : `US$ ${value.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 // An older supervisor on the phone does not send the spend in dollars: then the chart shows tokens and each bot's value is
 // worked out here from its tokens and the provider's main model (marked with ≈).
-export const hasCost = usage => (usage?.days || []).some(day => typeof day.cost === 'number');
+const hasCost = usage => (usage?.days || []).some(day => typeof day.cost === 'number');
 const botCost = (usage, id, period) => {
   const item = usage?.bots?.[id]; if (!item) return { value: 0, estimated: false };
   if (typeof item.cost?.[period] === 'number') return { value: item.cost[period], estimated: false };
@@ -33,7 +32,7 @@ const weekday = date => new Date(date + 'T12:00:00').toLocaleDateString('pt-BR',
 const niceMax = value => { const exp = 10 ** Math.floor(Math.log10(value)); const n = value / exp; return (n <= 1 ? 1 : n <= 2 ? 2 : n <= 5 ? 5 : 10) * exp; };
 
 /** The estimated spend of each day as a line, with the value over every point and the tokens under the day. */
-export function UsageChart({ days, byTokens = false }) {
+function UsageChart({ days, byTokens = false }) {
   const [width, setWidth] = useState(0); const height = 250; const narrow = width > 0 && width < 560; const pad = { left: narrow ? 58 : 74, right: narrow ? 14 : 26, top: 34, bottom: narrow ? 52 : 62 };
   const costs = days.map(day => byTokens ? day.input + day.output : day.cost || 0); const top = niceMax(Math.max(byTokens ? 1 : 0.01, ...costs));
   const label = value => byTokens ? tokensLabel(Math.round(value)) : usd(value).replace('US$ ', '$ ');
@@ -96,42 +95,4 @@ export function BotSpendCard({ usage, bots }) {
       {!rows.length ? <Text style={u.hint}>Crie um bot e o gasto de cada um aparece aqui.</Text> : null}
     </View>
   </View>;
-}
-
-/** One plan's limit windows (5 hours, week) with the button that asks again; `onRefresh(provider)` does the asking. */
-function LimitCard({ provider, item, connected, onRefresh }) {
-  const [busy, setBusy] = useState(false); const [note, setNote] = useState('');
-  const ask = async () => { setBusy(true); setNote(''); try { await onRefresh(provider); } catch (error) { setNote(nativeMessage(error)); } finally { setBusy(false); } };
-  const button = <Pressable accessibilityRole="button" disabled={busy} onPress={ask} style={styles.stopButton}>{busy ? <ActivityIndicator size="small" color={C.accent} /> : <Icon name="refresh" size={13} color={C.accent} />}<Text style={[styles.stopText, { color: C.accent }]}>{busy ? 'Consultando' : 'Consultar agora'}</Text></Pressable>;
-  if (!item) return <View style={[u.card, { flex: 1, minWidth: 290 }]}><Text style={u.title}>{PLAN_NAMES[provider]} · limite da assinatura</Text>
-    <Text style={u.hint}>{provider === 'claude' ? 'O Claude só informa o limite junto de uma resposta. Aparece aqui depois que um bot com Claude responder, ou consulte agora com uma resposta curtinha do Haiku.' : 'Ainda não consultado.'}</Text>
-    {note ? <Text style={[u.hint, { color: C.amber }]}>{note}</Text> : null}<View style={{ alignItems: 'flex-start', marginTop: 10 }}>{button}</View></View>;
-  return <View style={[u.card, { flex: 1, minWidth: 290 }]}>
-    <Text style={u.title}>{PLAN_NAMES[provider]}{item.plan ? ` ${item.plan[0].toUpperCase()}${item.plan.slice(1)}` : ''} · limite da assinatura</Text>
-    {item.windows.map(window => { const tone = window.used >= 90 ? C.red : window.used >= 70 ? C.amber : C.accent; return <View key={window.key} style={styles.limitRow}>
-      <View style={styles.limitHead}><Text style={styles.limitName}>{WINDOW_NAMES[window.key] || window.key}</Text><Text style={[styles.limitValue, { color: tone }]}>{window.used}% usado</Text></View>
-      <View style={styles.updateBar}><View style={[styles.updateFill, { width: `${Math.max(2, window.used)}%`, backgroundColor: tone }]} /></View>
-      <Text style={styles.limitMeta}>{resetLabel(window.resetsAt)}</Text>
-    </View>; })}
-    <Text style={styles.limitMeta}>Atualizado {new Date(item.checkedAt).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })} · vale para tudo que usa esta conta, não só o MyBots.</Text>
-    {note ? <Text style={[u.hint, { color: C.amber }]}>{note}</Text> : null}
-    {connected ? <View style={{ alignItems: 'flex-start', marginTop: 10 }}>{button}</View> : null}
-  </View>;
-}
-
-/** The plans' limits, side by side when there is room. */
-export function LimitsRow({ usage, connections, onRefresh }) {
-  const providers = ['codex', 'claude'].filter(provider => usage?.limits?.[provider] || connections?.[provider]?.loggedIn);
-  if (!providers.length) return null;
-  return <View style={u.limits}>{providers.map(provider => <LimitCard key={provider} provider={provider} item={usage?.limits?.[provider]} connected={connections?.[provider]?.loggedIn} onRefresh={onRefresh} />)}</View>;
-}
-
-/** Use on the phone: limits, the line of the week and each bot's spend, one under the other. */
-export function UsagePanel({ usage, bots, connections, onRefresh }) {
-  const any = (usage?.days || []).some(day => day.input + day.output > 0);
-  return <>
-    <LimitsRow usage={usage} connections={connections} onRefresh={onRefresh} />
-    {any ? <UsageChartCard usage={usage} bots={bots} /> : <View style={u.card}><Text style={u.title}>Uso</Text><Text style={u.hint}>Depois das primeiras respostas aparecem aqui o gasto estimado e os tokens de cada dia e de cada bot.</Text></View>}
-    <BotSpendCard usage={usage} bots={bots} />
-  </>;
 }

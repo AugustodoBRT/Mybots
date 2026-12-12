@@ -1,5 +1,5 @@
 // On Android, react-native-svg paints each <Svg> into a bitmap the size of the view in real pixels, and makes a new one
-// on every redraw. A view thousands of dp wide (a big memory map, a spread-out canvas) asks for hundreds of MB: Android
+// on every redraw. A view thousands of dp wide (a big memory map) asks for hundreds of MB: Android
 // refuses it ("trying to draw too large bitmap") and the app closes, or each frame takes a second. These helpers keep
 // that bitmap to roughly a few screens.
 

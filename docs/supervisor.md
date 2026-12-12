@@ -45,7 +45,7 @@ Cancelar uma tarefa ativa envia SIGTERM ao grupo real de processos, seguido de S
 
 WebSocket somente em `127.0.0.1`, porta padrão 3219 (configurável por `MYBOTS_PORT`). Primeiro frame autentica o token; nenhuma operação de dados é aceita antes. Token não aparece na URL. Há limite de tamanho, verificação de Origin, timeout de autenticação e ping/pong. [Implementação de referência do ws](https://github.com/websockets/ws).
 
-Pedidos: `{id, method, params}`; respostas: `{id, result}` ou `{id, error}`. Eventos: `{event, data}`. Métodos: `bots.list`, `bot.create`, `bot.update`, `bot.delete`, `bots.merge`, `chat.send`, `chat.history`, `tasks.list`, `task.cancel`, `activity.list`, `approval.respond`. Complementos da interface: `state.get`, `connection.refresh`, `backup.export`, `backup.create`, `backup.list`, `backup.read`, `backup.restore`, `environment.get`.
+Pedidos: `{id, method, params}`; respostas: `{id, result}` ou `{id, error}`. Eventos: `{event, data}`. Métodos: `bots.list`, `bot.create`, `bot.update`, `bot.delete`, `bots.merge`, `chat.send`, `chat.history`, `tasks.list`, `task.cancel`, `activity.timeline`, `approval.respond`. Complementos da interface: `state.get`, `connection.refresh`, `backup.export`, `backup.create`, `backup.list`, `backup.read`, `backup.restore`, `environment.get`.
 
 Eventos atuais: `task.progress`, `task.done`, `activity.new`, `connection.changed`. `approval.request` pertence ao suporte de ferramentas da etapa 2. `approval.respond` é recusado nesta etapa, sem executar ação alguma.
 

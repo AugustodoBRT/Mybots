@@ -1030,7 +1030,6 @@ export async function createSupervisor({ directory = join(homedir(), '.mybots'),
         case 'phone.stop': return phone.stop(params.source === 'computer' ? 'computer' : 'app');
         case 'phone.control': return phoneControl(params.who, 'app');
         case 'activity.timeline': return activityTimeline(db);
-        case 'activity.list': return db.all('SELECT * FROM activity ORDER BY id DESC LIMIT 100');
         case 'approval.history': return approvalHistory();
         case 'grants.set': return tools.grant(params.botId, params.tool, params.allowed);
         case 'approval.respond': { const res = tools.respond(params.approvalId, params.approved, params.actionHash, params.always ?? false, params.reason ?? ''); broadcast('notices.changed', markNoticeRead(db, { approvalId: params.approvalId })); return res; }

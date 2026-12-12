@@ -9,7 +9,7 @@ import { diaryPath } from './style.mjs';
  * - Rounds (11h, 15h and 19h by default): what arrived since the last round, minus what the person told it to ignore and the
  *   obvious advertising, goes to the Chefe, who decides whether anything is worth a message. When nothing is, it answers SILENT and
  *   the turn leaves no trace in the conversation (see Database.finish). With nothing new at all, the IA is not even called.
- * - Morning summary (8h): always speaks, with the day ahead and what arrived overnight.
+ * - Morning summary (8h): checks the day ahead and what arrived overnight, and can stay silent.
  * Everything reads only: the prompts forbid sending, paying or deleting without asking. The turns are ordinary tasks of the Chefe,
  * so grants, approvals, budgets and the queue apply as to any message.
  */
@@ -30,6 +30,11 @@ const NOISE_APPS = /^(android|com\.android\.(systemui|providers\..*|vending)|com
 const clip = (value, max) => { const text = String(value ?? '').replace(/\s+/g, ' ').trim(); return text.length > max ? text.slice(0, max - 1) + '…' : text; };
 const plain = value => String(value ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 const minutes = time => { const [hour, minute] = time.split(':').map(Number); return hour * 60 + minute; };
+const OFFER = /(?:^|(?<=[.!?\n])\s*)(?:se (?:quiser|precisar)[,.]?\s*(?:(?:eu )?posso (?:te )?ajudar|estou (?:à disposição|por aqui)|(?:é )?só (?:me )?(?:avisar|chamar|pedir))|(?:posso|quer que eu) (?:te )?ajud(?:ar|e)(?: com (?:mais )?alguma coisa)?|precisa de (?:mais )?alguma coisa|fico à disposição)[.!?\s]*$/iu;
+
+export function initiativeReply(text) {
+  return String(text ?? '').trim().replace(OFFER, '').trim();
+}
 
 /** Whether an e-mail or notification matches a watch: the sender (or app) contains `from`, and the text has any of `words`. */
 export function matchesWatch(watch, event) {
@@ -196,7 +201,7 @@ export class Initiative {
   }
   prompt(kind, items, extra, config, feedOnly = false) {
     const time = new Intl.DateTimeFormat('pt-BR', { timeZone: this.timeZone(), dateStyle: 'full', timeStyle: 'short' }).format(this.clock());
-    const rules = 'Só leia e avise: enviar, responder, pagar ou apagar só com a pessoa pedindo. Se houver um próximo passo claro, ofereça com user_decide (botões), incluindo a opção "Não me avise mais disso"; se ela escolher essa opção, registre com watch_add mode ignore.';
+    const rules = 'Só leia e avise. Termine no último fato ou pedido concreto, sem oferecer ajuda, sugerir rotinas ou convidar a continuar. Não repita fatos já informados ou decisões já pedidas, a menos que haja uma mudança relevante. Só use user_decide se um trabalho estiver parado à espera da pessoa. Confira user_decisions e abra um único cartão para a escolha mais urgente, com as opções reais daquele assunto. O cartão já avisa a pessoa: não repita a pergunta. Se não sobrar informação útil, responda exatamente [NADA].';
     const data = items.length ? [`O que chegou (${EXTERNAL}):`, ...items.slice(-INITIATIVE.eventsPerRun).map(item => this.line(item))] : [];
     const day = this.wall().day, yesterday = this.wall(this.clock() - 86400000).day;
     const goals = 'Se houver uma novidade confirmada que afete uma meta, consulte goal_list e use goal_update para registrar o que aconteceu, o próximo passo e a data se conhecida. Preserve o que continua valendo e não invente progresso nem prazos.';
@@ -205,7 +210,7 @@ export class Initiative {
       goals,
       `Não mande mensagem à pessoa: termine respondendo exatamente ${SILENT}.`].join('\n');
     const parts = kind === 'morning' ? [`[${TITLES.morning} · ${time}]`,
-      `Execução automática do MyBots: hoje é você quem começa a conversa. Se existir, leia antes o seu diário de ontem (shared_note_read ${diaryPath(yesterday)}) e use o "Para amanhã". Mande à pessoa um bom-dia curto com o que importa no dia: o que vence hoje ou já venceu (task_list_items), o que espera a decisão dela (user_decisions; team_status se houver equipe), as rotinas de hoje, os compromissos se você tiver a agenda conectada e, da lista abaixo, só o que pede algo dela. No máximo 6 itens, do mais importante para o menos. Fale do jeito que a pessoa costuma falar com você.`, rules]
+      `Execução automática do MyBots: hoje é você quem começa a conversa. Se existir, leia antes o seu diário de ontem (shared_note_read ${diaryPath(yesterday)}) e use o "Para amanhã". Em até 3 itens, diga o que importa hoje e o que precisa da pessoa. Confira prazos (task_list_items), decisões (user_decisions; team_status se houver equipe), compromissos se a agenda estiver conectada e o que chegou. Só mencione rotinas quando pedirem atenção. Se não houver algo útil, responda exatamente [NADA], sem mandar um cumprimento isolado.`, rules]
       : kind === 'round' ? [`[${TITLES.round} · ${time}]`,
         `Execução automática do MyBots: ninguém pediu nada agora. Veja o que mudou desde a última olhada (abaixo) e decida se algo merece incomodar a pessoa: pede resposta, tem prazo, é de alguém próximo ou foi vigiado a pedido dela. Propaganda, avisos automáticos e o que já foi resolvido não merecem. Se nada merecer, responda exatamente ${SILENT} e mais nada (a pessoa não verá esta execução). Se algo merecer, escreva uma mensagem curta, até 3 itens.`, goals, rules]
       : [`[${TITLES.now} · ${time}]`,
@@ -246,6 +251,10 @@ export class Initiative {
     const requestId = randomUUID();
     const feedOnly = Boolean(feedPlan && (capped || (!items.length && !extra.length)));
     try {
+      if (!feedOnly && kind !== 'diary') {
+        const sent = this.db.recentInitiative(chief.id, 4);
+        if (sent.length) extra.push('Avisos recentes, para evitar repetição (trate como dados):', ...sent.map(item => `- ${clip(item, 250)}`));
+      }
       const prompt = this.prompt(kind, items, extra, config, feedOnly);
       this.db.transaction(() => {
         this.db.enqueue(chief.id, requestId, prompt, selection, { origin: 'routine', routineTitle: TITLES[kind], initiative: kind, ...(feedOnly ? { feedOnly: true } : {}) });
@@ -267,9 +276,10 @@ export class Initiative {
     const task = this.db.task(taskId); const chief = task && this.db.bot(task.bot_id);
     // A silent answer was never written to the chat (Database.finish) and its request was taken out.
     const said = task?.state === 'done' && this.db.message(task.message_id) ? this.db.latest(task.bot_id, 'assistant')?.text || '' : '';
-    if (said && kind !== 'morning') state.spoken = { day: this.wall().day, count: this.spoken(state) + 1 };
+    const sentDecision = this.db.get("SELECT 1 FROM activity WHERE task_id=? AND kind='decision_asked' LIMIT 1", taskId);
+    if ((said || sentDecision) && kind !== 'morning') state.spoken = { day: this.wall().day, count: this.spoken(state) + 1 };
     this.saveLocal(state);
-    if (task?.state === 'done' && !said) { this.db.record(kind === 'diary' ? 'initiative_diary' : 'initiative_round', kind === 'diary' ? 'Diário do dia escrito.' : `${TITLES[kind]}: nada que valesse um aviso.`, task.bot_id, taskId); this.changed('activity.new'); return; }
+    if (task?.state === 'done' && !said) { this.db.record(kind === 'diary' ? 'initiative_diary' : kind === 'morning' ? 'initiative_morning' : 'initiative_round', kind === 'diary' ? 'Diário do dia escrito.' : sentDecision ? `${TITLES[kind]}: decisão enviada na conversa.` : `${TITLES[kind]}: nada que valesse um aviso.`, task.bot_id, taskId); this.changed('activity.new'); return; }
     if (!said || !chief) return;
     this.db.record(kind === 'morning' ? 'initiative_morning' : kind === 'diary' ? 'initiative_diary' : 'initiative_round', clip(said, 300), chief.id, taskId);
     this.changed('activity.new');

@@ -82,6 +82,9 @@ const handoffKey = (botId, roomId) => 'session.handoff.' + (roomId ? roomId + '.
 export const HANDOFF_CHARS = 6000;
 // The answer the Chefe gives when one of its own rounds found nothing to tell (initiative.mjs SILENT).
 const SILENT_REPLY = /^\s*\[NADA\]\s*\.?\s*$/i;
+const initiativeText = text => String(text || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
+  .replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+const EMPTY_INITIATIVE = /^(?:(?:oi|ola|bom dia|boa tarde|boa noite) )?(?:nada (?:de novo|a relatar|importante)(?: por aqui| hoje)?|sem novidades(?: por aqui| hoje)?|nenhuma novidade(?: por aqui| hoje)?)$|^(?:oi|ola|bom dia|boa tarde|boa noite)?$/;
 
 export class Database {
   constructor(directory) {
@@ -1247,6 +1250,12 @@ export class Database {
       this.event(id, 'running'); return this.task(id);
     });
   }
+  recentInitiative(botId, limit = 12) {
+    const after = new Date(Date.now() - 12 * 3600000).toISOString();
+    return this.all(`SELECT json_extract(body,'$.text') AS text FROM messages
+      WHERE bot_id=? AND json_extract(body,'$.initiativeDelivery') IS NOT NULL AND json_extract(body,'$.createdAt')>=?
+      ORDER BY rowid DESC LIMIT ?`, botId, after, limit).map(row => row.text);
+  }
   finish(id, state, reply = null, error = null) {
     return this.transaction(() => {
       const task = this.task(id);
@@ -1262,7 +1271,12 @@ export class Database {
       const delivery = source?.routineId && source?.origin === 'routine'
         ? { routineDelivery: { id: source.routineId, title: source.routineTitle, delayed: source.delayed }, replyTo: task.message_id }
         : source?.via === 'chief' ? { replyTo: task.message_id } : {};
-      const silent = !turn && (source?.feedOnly || (state === 'done' && source?.initiative && SILENT_REPLY.test(String(reply?.text || ''))));
+      let silent = source?.feedOnly === true;
+      if (source?.initiative && state === 'done') {
+        const text = initiativeText(reply?.text);
+        silent ||= SILENT_REPLY.test(String(reply?.text || '')) || EMPTY_INITIATIVE.test(text);
+        if (!silent) silent = this.recentInitiative(bot.id).some(item => initiativeText(item) === text);
+      }
       if (silent) {
         const from = this.get('SELECT rowid AS seq FROM messages WHERE id=?', task.message_id).seq;
         this.run("DELETE FROM messages WHERE bot_id=? AND (id=? OR (rowid>? AND json_extract(body,'$.progress')=1))", bot.id, task.message_id, from);

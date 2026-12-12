@@ -48,7 +48,7 @@ export const TOOL_DEFINITIONS = [
   { name: 'job.list', label: 'Ver jobs em fundo', description: 'Lista os comandos em fundo deste bot.', readOnly: true, defaultAllowed: true },
   { name: 'job.log', label: 'Ver a saída de um job', description: 'Lê o fim da saída de um comando em fundo.', readOnly: true, defaultAllowed: true },
   { name: 'job.stop', label: 'Parar um job', description: 'Para um comando em fundo deste bot.', defaultAllowed: true },
-  { name: 'user.decide', label: 'Pedir uma decisão', description: 'Pergunta algo à pessoa com opções para tocar (e sempre "Escrever minha resposta"); a resposta volta como mensagem.', defaultAllowed: true },
+  { name: 'user.decide', label: 'Pedir uma decisão', description: 'Pede uma escolha concreta quando um trabalho depende da pessoa. A resposta volta para o bot como mensagem.', defaultAllowed: true },
   { name: 'user.decisions', label: 'Ver decisões', description: 'Consulta o que a pessoa já decidiu e o que está esperando resposta.', readOnly: true, defaultAllowed: true },
   { name: 'delivery.write', label: 'Registrar entrega', description: 'Cria uma entrega datada deste bot.', defaultAllowed: true },
   { name: 'shared.index_read', label: 'Ler índice compartilhado', description: 'Consulta o índice das notas do Chefe.', readOnly: true },

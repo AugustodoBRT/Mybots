@@ -6,7 +6,7 @@ import { runInNewContext } from 'node:vm';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { PHONE_PALETTES } from '../mobile/palettes.js';
-import { ideaCatalog, offersFor } from '../mobile/state/ideas.js';
+import { canDraftWithChief, canOfferWeekly, ideaCatalog, offersFor } from '../mobile/state/ideas.js';
 import { matchCategories } from '../mobile/settings-search.js';
 import { Database } from '../supervisor/database.mjs';
 import { Attachments } from '../supervisor/attachments.mjs';
@@ -80,7 +80,7 @@ function harness(file, look = 'dark', platform = 'android', exportName) {
     '../file-references': { previewKind: file => file.name.endsWith('.pdf') ? 'pdf' : 'other' },
     '../native': { nativeAvailable: platform !== 'web', embeddedEnabled: () => false, embeddedSupported: () => false, passwordsList: async () => [] },
     '../desktop': { desktop: false, desktopBus: { emit() {} } }, '../settings-search.js': { matchCategories },
-    '../state/ideas': { offersFor, ideaCatalog },
+    '../state/ideas': { canDraftWithChief, canOfferWeekly, offersFor, ideaCatalog },
     '../diagnostics.js': { showDiagnostics: async () => {} }, '../password-groups.js': { passwordSummary: () => 'Nenhuma senha guardada' }
   };
   const modules = { react: hooks, 'react/jsx-runtime': require('react/jsx-runtime'), 'react-native': native,
@@ -142,8 +142,8 @@ test('Ideias oferece prazos, rotinas e conta sem bot e repassa somente o texto d
   const ui = harness('screens/Ideas.js');
   const drafts = [];
   const props = { onBack() {}, onDraft: prompt => drafts.push(prompt), data: {} };
-  assert.match(await ui.render(props), /Estou sempre pensando em maneiras de ajudar você.*Finanças/s);
-  props.data = { pendingItems: [{ state: 'open', due: date, title: 'Prova' }, { state: 'open', due: date, title: 'Matrícula' }],
+  assert.match(await ui.render(props), /Nenhuma ideia para você agora/);
+  props.data = { chiefCanBrowse: true, pendingItems: [{ state: 'open', due: date, title: 'Prova' }, { state: 'open', due: date, title: 'Matrícula' }],
     googleAccounts: ['conta@example.com', 'em-uso@example.com'], bots: [{ googleAccount: 'em-uso@example.com' }] };
   const populated = await ui.render(props);
   assert.match(populated, /Preparar o próximo prazo.*Revisar prazos todo dia.*conta@example.com/s);

@@ -23,11 +23,12 @@ export function TourTip({ tour, call, available, onShow }) {
     }, 900);
     return () => { current = false; clearTimeout(timer); };
   }, [id, available, call, shown?.day, tour?.day]);
-  const used = tour?.features.find(feature => feature.id === shown?.id)?.used;
+  const feature = tour?.features.find(feature => feature.id === shown?.id);
+  const relevant = feature?.available && !feature.used;
   useEffect(() => {
-    if (shown && !shown.closed && (!available || used || tour.quiet)) setShown({ ...shown, closed: true });
-  }, [shown, available, used, tour.quiet]);
-  if (!available || !shown || shown.closed || used || tour.quiet || shown.day !== tour.day) return null;
+    if (shown && !shown.closed && (!available || !relevant || tour.quiet)) setShown({ ...shown, closed: true });
+  }, [shown, available, relevant, tour.quiet]);
+  if (!available || !shown || shown.closed || !relevant || tour.quiet || shown.day !== tour.day) return null;
   const dismiss = () => setShown({ ...shown, closed: true });
   return <Card style={s.card}>
     <View style={s.heading}><Icon name={shown.icon} size={18} color={C.accent} /><Text style={s.title}>Dica do dia · {shown.title}</Text></View>

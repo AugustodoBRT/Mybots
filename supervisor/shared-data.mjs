@@ -99,6 +99,9 @@ export class Tables {
 
 export const DECISION_LIMITS = { options: 6, open: 20, question: 400, option: 100 };
 const TIMEOUTS = ['wait', 'remind', 'cancel'];
+const choiceText = value => fold(value).replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+const GENERIC_QUESTION = /^(?:(?:voce )?(?:quer|prefere|gostaria|deseja)(?: que eu| de)? (?:continuar|continue|prosseguir|prossiga|seguir|siga|ajuda|mais ajuda|mais detalhes)(?: com isso| com algo| por aqui)?|(?:posso|devo) (?:continuar|prosseguir|seguir)(?: com isso)?|(?:como )?posso (?:te |lhe )?ajudar(?: com (?:mais )?alguma coisa)?|(?:precisa|quer) (?:de )?ajuda|(?:quer que eu faca|precisa de) (?:mais )?alguma coisa|o que voce prefere|qual|qual opcao|vamos continuar|tudo bem|esta bom|esta certo)$/;
+const GENERIC_OPTION = /^(?:sim|nao|ok|claro|tanto faz|continuar|prosseguir|seguir|(?:me )?ajudar|(?:pedir )?mais detalhes|escrever (?:minha|outra) resposta|nao me avise mais disso)$/;
 
 /**
  * A question from a bot to the person with options to tap, and always "Escrever minha resposta" at the end. It shows as a card in the
@@ -110,12 +113,17 @@ export class Decisions {
   view(row) { const body = JSON.parse(row.body); return { id: row.id, botId: row.bot_id, bot: this.db.bot(row.bot_id)?.name || null, state: row.state, ...body, createdAt: row.created_at, updatedAt: row.updated_at }; }
   get(id) { const row = typeof id === 'string' && this.db.get('SELECT * FROM decisions WHERE id=?', id); if (!row) throw new Error('Decisão não encontrada.'); return this.view(row); }
   open(botId) { return this.db.all("SELECT * FROM decisions WHERE state='open'" + (botId ? ' AND bot_id=?' : '') + ' ORDER BY created_at', ...(botId ? [botId] : [])).map(row => this.view(row)); }
-  ask(botId, args) {
+  ask(botId, args, { taskId = null, initiative, greeting } = {}) {
+    if (greeting) throw new Error('Responda ao cumprimento direto na conversa, sem cartão.');
     const question = typeof args.question === 'string' ? args.question.trim() : '';
     if (!question || question.length > DECISION_LIMITS.question) throw new Error(`Escreva a pergunta (até ${DECISION_LIMITS.question} caracteres).`);
     const options = Array.isArray(args.options) ? args.options.map(item => typeof item === 'string' ? item.trim() : '') : [];
-    if (options.length < 1 || options.length > DECISION_LIMITS.options || options.some(item => !item || item.length > DECISION_LIMITS.option)) throw new Error(`Dê de 1 a ${DECISION_LIMITS.options} opções curtas (até ${DECISION_LIMITS.option} caracteres cada); "Escrever minha resposta" entra sozinha no fim.`);
-    if (new Set(options.map(fold)).size !== options.length) throw new Error('As opções precisam ser diferentes.');
+    if (options.length < 2 || options.length > DECISION_LIMITS.options || options.some(item => !item || item.length > DECISION_LIMITS.option)) throw new Error(`Dê de 2 a ${DECISION_LIMITS.options} opções concretas, com até ${DECISION_LIMITS.option} caracteres cada. O cartão já permite escrever uma resposta.`);
+    const labels = options.map(item => choiceText(item.split(' — ')[0]));
+    if (new Set(labels).size !== options.length) throw new Error('As opções precisam ser diferentes.');
+    if (GENERIC_QUESTION.test(choiceText(question)) || labels.some(item => !item || GENERIC_OPTION.test(item))) throw new Error('Use um cartão para um trabalho parado que dependa da pessoa. Informe a escolha e as opções concretas.');
+    if (initiative === 'diary') throw new Error('O diário é silencioso. Guarde a pendência para o próximo resumo.');
+    if (initiative && taskId && this.db.get("SELECT 1 FROM activity WHERE task_id=? AND kind='decision_asked' LIMIT 1", taskId)) throw new Error('Já foi enviado um cartão de decisão neste aviso.');
     const hours = args.deadline_hours === undefined ? null : args.deadline_hours;
     if (hours !== null && (!Number.isInteger(hours) || hours < 1 || hours > 720)) throw new Error('deadline_hours vai de 1 a 720 (até 30 dias).');
     const onTimeout = args.on_timeout === undefined ? (hours ? 'remind' : 'wait') : args.on_timeout;
@@ -123,21 +131,22 @@ export class Decisions {
     // A bot with a question still open says whether the new one replaces it (same subject) or is another subject (13/11/2026: the chief
     // asked four rephrasings of one question about Google Stitch in four minutes, all of them waiting on the person's screen).
     const mine = this.open(botId);
+    if (mine.some(item => choiceText(item.question) === choiceText(question) && item.id !== args.replaces)) throw new Error('Essa pergunta já está aberta para a pessoa.');
     if (args.replaces !== undefined && (typeof args.replaces !== 'string' || !mine.some(item => item.id === args.replaces))) throw new Error('Em replaces, mande o id de uma pergunta sua que ainda está aberta.');
     if (mine.length && args.replaces === undefined && args.new_topic !== true) throw new Error(`Você já tem ${mine.length > 1 ? 'perguntas abertas' : 'uma pergunta aberta'} para a pessoa: ${mine.map(item => `"${item.question.slice(0, 160)}" (id ${item.id})`).join('; ')}. Se a nova é sobre o mesmo assunto, mande replaces com o id dela (a antiga sai da tela da pessoa); se é outro assunto, mande new_topic true.`);
     const replaced = mine.filter(item => item.id === args.replaces);
-    for (const item of replaced) this.db.transaction(() => {
-      this.db.run("UPDATE decisions SET state='expired',updated_at=? WHERE id=?", now(), item.id);
-      this.db.updateMessage(item.messageId, { decision: { id: item.id, options: item.options, deadline: item.deadline, expired: true, replaced: true } });
-    });
-    if (this.open(botId).length >= DECISION_LIMITS.open) throw new Error(`Você já tem ${DECISION_LIMITS.open} decisões esperando a pessoa: espere respostas antes de perguntar mais.`);
+    if (mine.length - replaced.length >= DECISION_LIMITS.open) throw new Error(`Você já tem ${DECISION_LIMITS.open} decisões esperando a pessoa: espere respostas antes de perguntar mais.`);
     const bot = this.db.requireBot(botId), id = randomUUID(), stamp = now();
     const deadline = hours ? new Date(this.clock() + hours * 3600000).toISOString() : null;
     const body = { question, options, deadline, onTimeout, messageId: randomUUID() };
     this.db.transaction(() => {
+      for (const item of replaced) {
+        this.db.run("UPDATE decisions SET state='expired',updated_at=? WHERE id=?", stamp, item.id);
+        this.db.updateMessage(item.messageId, { decision: { id: item.id, options: item.options, deadline: item.deadline, expired: true, replaced: true } });
+      }
       this.db.run("INSERT INTO decisions(id,bot_id,body,state,created_at,updated_at) VALUES(?,?,?,'open',?,?)", id, bot.id, JSON.stringify(body), stamp, stamp);
       this.db.appendMessage(bot.id, { id: body.messageId, role: 'assistant', botId: bot.id, text: question, decision: { id, options, deadline }, status: 'complete', createdAt: stamp });
-      this.db.record('decision_asked', `${bot.name} pediu uma decisão: ${question.slice(0, 120)}`, bot.id);
+      this.db.record('decision_asked', `${bot.name} pediu uma decisão: ${question.slice(0, 120)}`, bot.id, taskId);
     });
     this.changed();
     this.notify({ title: `${bot.name} precisa de uma decisão`.slice(0, 80), body: `${question}\n${options.map((item, index) => `${index + 1}. ${item}`).join('\n')}`.slice(0, 500) }, { id: 'mybots-decision-' + id, botId: bot.id }).catch(() => {});

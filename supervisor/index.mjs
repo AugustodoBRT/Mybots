@@ -372,7 +372,13 @@ export async function createSupervisor({ directory = join(homedir(), '.mybots'),
     // For a paired Chefe with flexible routing, keep one Feed writer even if the devices lose contact.
     const feedOwner = bot => bot.home !== 'any' || kind === 'computer' || !(peer()?.known || link?.saved());
     initiative = new Initiative(db, { routines, queue, reviewMemory, feed, feedOwner, notify: tools.notify, changed: broadcast, ...(clock ? { clock: () => Number(clock()) } : {}) }); tools.initiative = initiative;
-    const tour = new Tour(db, initiative, { computer: kind === 'computer', paired: () => Boolean(peer()?.known || link?.saved()) });
+    const chiefReady = bot => {
+      if (!bot || !nodes.presence(bot).online || !statusFor(bot)?.loggedIn) return false;
+      if (!bot.aiAccount) return true;
+      const accountsOnLane = nodes.lane(bot) === 'pc' ? nodes.computer()?.accounts : aiLocal;
+      return Boolean(accountsOnLane?.[bot.provider || 'codex']?.some(account => account.id === bot.aiAccount && account.loggedIn));
+    };
+    const tour = new Tour(db, initiative, { computer: kind === 'computer', paired: () => Boolean(peer()?.known || link?.saved()), chiefReady });
     routines.quietUntil = () => {
       if (!initiative.quiet()) return null;
       return new Date(initiative.next([initiative.config().quiet[1]])).toISOString();
@@ -614,6 +620,7 @@ export async function createSupervisor({ directory = join(homedir(), '.mybots'),
       .sort((a, b) => String(b.resolvedAt || b.expiresAt).localeCompare(String(a.resolvedAt || a.expiresAt))).slice(0, 60);
     const state = (startup = false) => {
       const all = db.bots(); const live = all.filter(bot => !bot.deletedAt); const kept = new Set(live.map(bot => bot.id));
+      const chief = live.find(bot => bot.isChief);
       const activeTasks = db.activeTasks();
       return { schema: 1, mode: 'phone', supervisorMigrated: true, seq, reset: db.resetGeneration(), usage: startup ? { limits: db.limits() } : db.usage(), person: db.person(),
         rooms: rooms.list().map(roomSummary),
@@ -626,7 +633,7 @@ export async function createSupervisor({ directory = join(homedir(), '.mybots'),
           return version ? { ...item, displayName: `${item.displayName} ${version}`, modelId: resolved } : item;
         }), modelsError, defaultSelection: catalog().length ? selectionFor(catalog()) : null,
         botNotices: { lastPoll: lastPoll ? new Date(lastPoll).toISOString() : null, prefs: notificationPrefs(db) }, unreadNotices: unreadNoticeCount(db), browser: browser.status(), phone: phone.status(), apps: apps.status(), routines: routines.all().filter(item => kept.has(item.botId)), timeZone: routines.timeZone(),
-        initiative: initiative.status(), tour: tour.view(), memory: memorySettings(db), style: styleLines(db),
+        initiative: initiative.status(), chiefReady: chiefReady(chief), tour: tour.view(), memory: memorySettings(db), style: styleLines(db),
         pendingItems: db.all('SELECT * FROM pending_items ORDER BY created_at DESC').map(row => items.row(row)).filter(row => kept.has(row.botId)),
         decisions: decisions ? decisions.open().map(({ id, botId, bot, question, options, deadline }) => ({ id, botId, bot, question, options, deadline })) : [],
         approvals: [...tools.approvalCards('pending'), ...negotiations.cards()],
@@ -636,6 +643,9 @@ export async function createSupervisor({ directory = join(homedir(), '.mybots'),
         nextRoutineAt: nextWake(),
         ...(startup ? {} : {
           goals: listGoals(db), negotiations: negotiations.list(), budgets: db.budgets(), approvalHistory: approvalHistory(),
+          chiefCanBrowse: Boolean(chief && tools.policy(chief.id, 'browser') !== 'deny' &&
+            (nodes.lane(chief) === 'pc' || browser.available() || link.browserFor(chief))),
+          chiefCanReadEmail: Boolean(chief && tools.policy(chief.id, 'email.search') !== 'deny'),
           approvalPermissions: tools.approvalPermissions(), email: email.status(), connectors: bundle.status(), notifications: notificationStats(db),
           heartbeat: db.get('SELECT created_at FROM heartbeats ORDER BY id DESC LIMIT 1')?.created_at, lastWake,
           interruptions: db.all("SELECT id,kind,detail,created_at FROM activity WHERE kind IN ('heartbeat_late','supervisor_restarted') ORDER BY id DESC LIMIT 20")
@@ -848,7 +858,30 @@ export async function createSupervisor({ directory = join(homedir(), '.mybots'),
           const query = typeof params.query === 'string' ? params.query.slice(0, 200).trim() : '';
           const pinned = params.pinned === true;
           const limit = Number.isInteger(params.limit) ? Math.min(Math.max(params.limit, 1), 50) : 20;
-          if (!query && !pinned) return { query: '', chats: [], library: [], routines: [], goals: [], memory: [] };
+          if (!query && !pinned) {
+            const empty = { query: '', chats: [], library: [], routines: [], goals: [], memory: [] };
+            if (params.suggestions !== true) return empty;
+            const hasPinned = Boolean(db.get(`SELECT 1 FROM messages AS m JOIN bots AS b ON b.id=m.bot_id
+              WHERE json_extract(m.body,'$.pinned')=1 AND json_extract(b.body,'$.deletedAt') IS NULL
+              UNION ALL SELECT 1 FROM room_messages AS m JOIN rooms AS r ON r.id=m.room_id
+              WHERE json_extract(m.body,'$.pinned')=1 AND json_extract(r.body,'$.deletedAt') IS NULL LIMIT 1`));
+            const titles = [];
+            if (scope === 'all' || scope === 'goals') titles.push(...listGoals(db).slice(0, 6).map(item => item.title));
+            if (scope === 'all' || scope === 'routines') titles.push(...routines.all().filter(item => {
+              const bot = db.bot(item.botId);
+              return bot && !bot.deletedAt;
+            }).slice(0, 6).map(item => item.title));
+            if (scope === 'all' || scope === 'library') {
+              titles.push(...db.all(`SELECT n.title FROM notes n LEFT JOIN bots b ON b.id=n.bot_id
+                WHERE json_extract(b.body,'$.deletedAt') IS NULL AND (n.bot_id IS NULL OR b.id IS NOT NULL)
+                ORDER BY n.updated_at DESC LIMIT 6`).map(row => row.title));
+              titles.push(...db.all(`SELECT a.name FROM attachments a JOIN bots b ON b.id=a.bot_id
+                WHERE json_extract(b.body,'$.deletedAt') IS NULL ORDER BY a.created_at DESC LIMIT 6`).map(row => row.name));
+            }
+            const suggestions = [...new Map(titles.filter(title => typeof title === 'string' && /[\p{L}\p{N}]/u.test(title))
+              .map(title => [fold(title.trim()), title.trim().slice(0, 200)])).values()].slice(0, 10);
+            return { ...empty, suggestions, hasPinned };
+          }
           const words = fold(query).match(/[\p{L}\p{N}]+/gu)?.slice(0, 8) || [];
           const hasWords = text => { const f = fold(text); return words.length > 0 && words.every(word => f.includes(word)); };
           const want = key => scope === 'all' || scope === key;

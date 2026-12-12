@@ -435,7 +435,7 @@ export async function createSupervisor({ directory = join(homedir(), '.mybots'),
         db.putBot({ ...current, updatedAt: stamp });
       });
       db.record(failure ? 'skill_failed' : 'skill_ran', `${title}: ${summary}`.slice(0, 300), bot.id); broadcast('activity.new');
-      if (notice && !failure && (evenQuiet || !routines.quietUntil())) await deliver({ title, body: summary }, { id: 'mybots-skill-' + skill, botId: bot.id, botName: bot.name }).catch(() => {});
+      if (notice && !failure && (evenQuiet || !routines.quietUntil())) await deliver({ title, body: summary }, { id: 'mybots-skill-' + skill, botId: bot.id, botName: bot.name, ...(evenQuiet ? { ignoreQuiet: true } : {}) }).catch(() => {});
       if (failure) throw failure;
       return summary;
     };
@@ -1246,7 +1246,7 @@ export async function createSupervisor({ directory = join(homedir(), '.mybots'),
         case 'routines.list': return routines.all();
         case 'routine.preferences': return routines.preferences(params.id, params);
         case 'routine.runs': return routines.runs(params.id);
-        case 'routine.confirm': return routineConversation.confirm(params.id);
+        case 'routine.confirm': return routineConversation.confirm(params.id, params.evenQuiet);
         case 'routine.update': return routines.update(params.id, { enabled: params.enabled });
         case 'routine.delete': return routines.remove(params.id);
         case 'routine.run': return routines.runNow(params.id);

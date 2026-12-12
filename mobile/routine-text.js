@@ -108,6 +108,8 @@ export function nextRun(trigger, from, timeZone) {
   return null;
 }
 
+export const hasFixedTime = trigger => ['once', 'daily', 'monthly'].includes(trigger?.type);
+
 export function routineArguments(args) {
   const text = (name, max) => {
     if (typeof args[name] !== 'string' || !args[name].trim() || args[name].length > max || /\u0000/.test(args[name])) throw new Error('Preencha título (até 80) e instruções (até 2.000 caracteres).');

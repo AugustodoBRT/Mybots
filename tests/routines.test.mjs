@@ -23,6 +23,7 @@ async function setup(t, { execute, clock } = {}) {
     execute: execute || (async (bot, prompt) => { prompts.push(prompt); return { text: 'Resumo: 2 e-mails do SIGAA.', ...selection }; }) });
   t.after(async () => { release(); await app.close(); await rm(directory, { recursive: true, force: true }); });
   await app.rpc('state.get');
+  await app.rpc('initiative.set', { quietOn: false });
   const bot = app.db.create({ name: 'Faculdade', autonomy: 'local' }, selection);
   const post = body => fetch(`http://127.0.0.1:${app.port}/device/events`, { method: 'POST', headers: { Authorization: 'Bearer ' + app.token, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   const runAs = botId => {
@@ -136,7 +137,7 @@ test('routine runs go after queued conversation, respect the daily limit and pau
 });
 
 test('the phone wakes the supervisor for a due routine and learns when to wake it next (screen off)', async t => {
-  let at = Date.now();
+  let at = Date.parse('2026-12-10T15:00:00Z');
   const f = await setup(t, { clock: () => at });
   const routine = f.app.routines.create(f.bot.id, { title: 'Resumo', instructions: 'Resuma o dia.', trigger: { type: 'interval', everyMinutes: 15 } }, 'person');
   const wake = (body, token = f.app.token) => fetch(`http://127.0.0.1:${f.app.port}/device/wake`, { method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });

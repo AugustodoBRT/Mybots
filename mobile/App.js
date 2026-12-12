@@ -939,7 +939,7 @@ function AppMain() {
   };
   const draftRoutine = text => { closeRoutines(); draftForChief(text); };
   routineHandler.current = {
-    confirm: id => callNotes('routine.confirm', { id }),
+    confirm: (id, evenQuiet) => callNotes('routine.confirm', { id, ...(evenQuiet !== undefined && { evenQuiet }) }),
     edit: proposal => { draftRoutine(editRoutine(proposal.title)); routineEditId.current = proposal.id; },
     open: openRoutines,
     openBot: openDesktopBot

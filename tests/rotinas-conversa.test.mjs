@@ -139,8 +139,8 @@ test('o lembrete chega na hora como uma entrega, sem fila, e o horário seguinte
 test('o silêncio adia o lembrete, admite exceção e respeita o aviso desligado', t => {
   const f = fixture(t, { at: '2026-12-11T00:00:00.000Z' });
   const waiting = f.send('me lembra de tomar água amanhã às 2');
-  f.conversation.confirm(waiting.id);
-  const exception = f.send('me lembra de pegar o remédio amanhã às 2 mesmo no silêncio');
+  f.conversation.confirm(waiting.id, false);
+  const exception = f.send('me lembra de pegar o remédio amanhã às 2');
   f.conversation.confirm(exception.id);
   const noNotice = f.send('me lembra de soltar o cachorro amanhã às 8 sem notificação');
   f.conversation.confirm(noNotice.id);
@@ -253,7 +253,7 @@ test('completa o horário na mensagem seguinte e mantém o conteúdo do lembrete
 
 test('uma tarefa no silêncio entrega na conversa sem notificação do supervisor', t => {
   const f = fixture(t, { at: '2026-12-11T00:00:00.000Z' });
-  const card = f.send('Todo dia às 2 me manda o resumo do e-mail');
+  const card = f.send('Todo dia às 2 me manda o resumo do e-mail, respeite o silêncio');
   f.conversation.confirm(card.id);
   f.tick('2026-12-11T05:00:00.000Z');
   f.finish(f.db.tasks()[0].id, 'Uma mensagem precisa de resposta.');

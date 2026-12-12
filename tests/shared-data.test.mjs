@@ -168,6 +168,7 @@ test('phase 2: open decisions are in the state for the waiting panel, and one ta
 
 test('phase 3: the person chooses who reads and writes a table, and a monthly limit stops a bot routines (not its conversation)', async t => {
   const f = await setup(t);
+  await f.app.rpc('initiative.set', { quietOn: false });
   const vagas = f.runAs(f.vagas.id), chief = f.runAs(f.chief.id);
   await chief.call('table.add', { table: 'gastos', row: { item: 'Livro', valor: 50 } });
   await f.app.rpc('table.access', { table: 'gastos', read: [f.chief.id], write: [f.chief.id] });
@@ -178,7 +179,6 @@ test('phase 3: the person chooses who reads and writes a table, and a monthly li
   await assert.rejects(vagas.call('table.add', { table: 'gastos', row: { item: 'x' } }), /não liberou escrever/);
   assert.equal((await f.app.rpc('tables.list', {})).tables[0].access.write[0], f.chief.id);
   // Budget: with a limit already reached, the routine is skipped and the person is told.
-  f.app.initiative.set({ quietOn: false });
   f.app.db.finish(vagas.task.id, 'cancelled', null, 'fim'); f.app.db.finish(chief.task.id, 'cancelled', null, 'fim');
   await f.app.rpc('budget.set', { botId: f.vagas.id, usd: 0.5 });
   f.app.db.run("INSERT INTO usage(id,bot_id,task_id,provider,model,input,cached,output,created_at) VALUES(?,?,?,?,?,?,?,?,?)", randomUUID(), f.vagas.id, null, 'claude', 'claude-opus-5-5', 100000, 0, 100000, new Date().toISOString());

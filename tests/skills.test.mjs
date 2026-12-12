@@ -43,6 +43,7 @@ test('a proposal is checked: name, a run function, real domains and a sane routi
 test('proposing installs directly with full access: a new phone bot, a daily routine without IA, and a test run on the phone', async t => {
   const script = [[['skill_propose', { name: 'buscar_vagas', title: 'Buscar vagas', description: 'Estágios e júnior em TI', code: JOBS, sites: ['portal.gupy.io'], example_input: { cidade: 'BH' }, new_bot: { name: 'Vagas' }, daily_at: '08:00' }]]];
   const { app, notices } = await setup(t, script);
+  await app.rpc('initiative.set', { quietOn: false });
   const programmer = await app.rpc('bot.create', { name: 'Programador', ...selection, access: 'full' });
   const sent = app.rpc('chat.send', { botId: programmer.id, requestId: randomUUID(), text: 'cria o bot de vagas' });
   await sent; await until(() => !app.db.tasks().some(task => ['queued', 'running', 'waiting_approval'].includes(task.state)));

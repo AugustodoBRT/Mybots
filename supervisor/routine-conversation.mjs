@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { now, uuid } from './database.mjs';
-import { ALL_DAYS, describeTrigger, instant, routineArguments, routineTrigger } from '../mobile/routine-text.js';
+import { ALL_DAYS, describeTrigger, hasFixedTime, instant, routineArguments, routineTrigger } from '../mobile/routine-text.js';
 
 const fold = value => value.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
 const tidy = value => value.trim().replace(/^[\s,;:.!?-]+|[\s,;:.!?-]+$/g, '').trim();
@@ -14,6 +14,7 @@ const TOMORROW = /\bamanha\b/;
 const TODAY = /\bhoje\b/;
 const TIME = /\b(?:as|para(?:\s+as)?)\s+(\d{1,2})(?::(\d{2})|h(\d{2})?|\s+horas?)?(?![\w:])/;
 const QUIET = /\bmesmo (?:no silencio|em horario de silencio)\b/;
+const RESPECT_QUIET = /\brespeit\w* o silencio\b/;
 const NO_NOTICE = /\bsem (?:notificacao|notificacoes)\b/;
 
 export function parseRoutineSchedule(text, { at, timeZone, previous, allowSingleTime = false } = {}) {
@@ -117,13 +118,13 @@ export class RoutineConversation {
 
     const reminder = /\b(?:(?:me\s+)?lemb(?:ra|re)(?:-me)?\s+(?:de|do|da|sobre)|lembrete\s+(?:para|de))\b/.test(plain);
     const task = /\b(?:me\s+(?:manda|mande|envia|envie|avisa|avise|diga|diz|traz|traga)|resume|resuma|verifica|verifique|confere|confira|executa|execute|faz|faca|manda|mande|me\s+da)\b/.test(plain);
-    if (!reminder && !task && recent && (/^(?:as|para|amanha|daqui|todo|toda|dia|dias)\b/.test(plain) || QUIET.test(plain) || NO_NOTICE.test(plain))) return this.adjust(recent, text, clock);
+    if (!reminder && !task && recent && (/^(?:as|para|amanha|daqui|todo|toda|dia|dias)\b/.test(plain) || QUIET.test(plain) || RESPECT_QUIET.test(plain) || NO_NOTICE.test(plain))) return this.adjust(recent, text, clock);
     const schedule = parseRoutineSchedule(text, { ...clock, allowSingleTime: reminder || explicit });
     if (!schedule || (!reminder && !task && !explicit)) {
       if (reminder || explicit) return { text: 'Quando deve rodar? Por exemplo, amanhã às 9h ou toda sexta às 9h.', question: original };
       return null;
     }
-    const spans = [...schedule.spans, plain.match(QUIET), plain.match(NO_NOTICE)].filter(Boolean);
+    const spans = [...schedule.spans, plain.match(QUIET), plain.match(RESPECT_QUIET), plain.match(NO_NOTICE)].filter(Boolean);
     const instructions = subject(text, spans);
     if (!instructions) return { text: 'O que você quer que eu faça nesse horário?' };
     const title = instructions.replace(/^(?:o|a|os|as|um|uma)\s+/i, '').trim();
@@ -134,7 +135,7 @@ export class RoutineConversation {
   }
   options(text) {
     const plain = fold(text);
-    return { ...(QUIET.test(plain) ? { evenQuiet: true } : /\brespeit\w* o silencio\b/.test(plain) ? { evenQuiet: false } : {}),
+    return { ...(RESPECT_QUIET.test(plain) ? { evenQuiet: false } : QUIET.test(plain) ? { evenQuiet: true } : {}),
       ...(NO_NOTICE.test(plain) ? { notify: false } : /\bcom notificacao\b/.test(plain) ? { notify: true } : {}) };
   }
   adjust(message, text, clock) {
@@ -172,7 +173,8 @@ export class RoutineConversation {
     const bot = this.db.requireBot(proposal.botId);
     const id = randomUUID();
     const { replaces, ...body } = proposal;
-    const saved = { ...body, id, conversationId: chief.id, executor: body.executor || this.executor(bot, body.trigger, body.kind === 'reminder'), state: 'pending', botName: bot.name, when: describeTrigger(body.trigger, this.routines.timeZone(), true), kind: body.kind || 'task', notify: body.notify !== false, evenQuiet: body.evenQuiet === true };
+    const evenQuiet = body.evenQuiet ?? (body.action === 'create' && hasFixedTime(body.trigger));
+    const saved = { ...body, id, conversationId: chief.id, executor: body.executor || this.executor(bot, body.trigger, body.kind === 'reminder'), state: 'pending', botName: bot.name, when: describeTrigger(body.trigger, this.routines.timeZone(), true), kind: body.kind || 'task', notify: body.notify !== false, evenQuiet };
     if (saved.action === 'create') Object.assign(saved, routineArguments(saved));
     if (['create', 'update'].includes(saved.action) && saved.trigger.type === 'once' && !this.routines.next(saved.trigger))
       throw new Error('Esse horário já passou. Escolha um novo horário.');
@@ -196,17 +198,19 @@ export class RoutineConversation {
     const saved = this.db.transaction(() => this.offer(chief, proposal, source.id));
     return { proposed: true, id: saved.id, message: 'A proposta está na conversa. A pessoa confirma pelo cartão.' };
   }
-  setState(id, state) {
+  setState(id, state, options = {}) {
     const message = this.db.message(id);
-    this.db.updateMessage(id, { routineProposal: { ...message.routineProposal, state } });
+    this.db.updateMessage(id, { routineProposal: { ...message.routineProposal, ...options, state } });
   }
-  confirm(id) {
+  confirm(id, evenQuiet) {
     if (!uuid(id)) throw new Error('Proposta inválida.');
+    if (evenQuiet !== undefined && typeof evenQuiet !== 'boolean') throw new Error('Opção de silêncio inválida.');
     return this.db.transaction(() => {
       const proposal = this.db.message(id)?.routineProposal;
       if (!proposal) throw new Error('Proposta de rotina não encontrada.');
       if (proposal.state === 'accepted') return { accepted: true };
       if (proposal.state !== 'pending') throw new Error('Esta proposta já foi substituída.');
+      if (evenQuiet !== undefined && ['create', 'update'].includes(proposal.action)) proposal.evenQuiet = evenQuiet;
       if (proposal.action === 'create') {
         if (!this.db.get('SELECT 1 FROM routines WHERE id=?', id)) this.routines.create(proposal.botId, proposal, 'conversation', { id, executor: proposal.executor, conversationId: proposal.conversationId });
       } else {
@@ -216,7 +220,7 @@ export class RoutineConversation {
         else if (['pause', 'resume'].includes(proposal.action)) this.routines.update(routine.id, { enabled: proposal.action === 'resume' });
         else this.routines.reschedule(routine.id, proposal.trigger, { notify: proposal.notify, evenQuiet: proposal.evenQuiet });
       }
-      this.setState(id, 'accepted');
+      this.setState(id, 'accepted', { evenQuiet: proposal.evenQuiet });
       return { accepted: true };
     });
   }

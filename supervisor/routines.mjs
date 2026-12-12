@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { now, uuid } from './database.mjs';
-import { routineArguments, routineTrigger, describeTrigger, matchesNotification, nextRun, validTimeZone } from '../mobile/routine-text.js';
+import { routineArguments, routineTrigger, describeTrigger, hasFixedTime, matchesNotification, nextRun, validTimeZone } from '../mobile/routine-text.js';
 import { DEVICE_NOTICE } from './device.mjs';
 
 export const LIMITS = { perBot: 20, runsPerDay: 48, eventCooldownMs: 5 * 60000, eventsPerRun: 20, skipNoticeMs: 3600000 };
@@ -90,10 +90,11 @@ export class Routines {
     const stamp = this.stamp();
     if (routine.trigger.type === 'once' && !this.next(routine.trigger)) throw new Error('Esse horário já passou. Escolha um novo horário.');
     const device = executor || this.executorFor(bot, routine.trigger, args.kind === 'reminder');
-    const policy = origin === 'conversation' ? { kind: args.kind === 'reminder' ? 'reminder' : 'task', evenQuiet: args.evenQuiet === true, notify: args.notify !== false, conversationId } : {};
+    const policy = origin === 'conversation' ? { kind: args.kind === 'reminder' ? 'reminder' : 'task', notify: args.notify !== false, conversationId } : {};
+    const evenQuiet = args.evenQuiet ?? hasFixedTime(routine.trigger);
     this.db.transaction(() => {
       this.db.run('INSERT INTO routines(id,bot_id,body,enabled,next_run_at,last_event_at,pending,created_at,updated_at) VALUES(?,?,?,1,?,?,0,?,?)',
-        id, bot.id, JSON.stringify({ ...routine, notify: true, ...policy, executor: device, origin }), this.next(routine.trigger), stamp, stamp, stamp);
+        id, bot.id, JSON.stringify({ ...routine, notify: true, ...policy, evenQuiet, executor: device, origin }), this.next(routine.trigger), stamp, stamp, stamp);
       this.db.record('routine_created', `Rotina “${routine.title}” criada: ${describeTrigger(routine.trigger)}.`, bot.id);
     });
     this.changed('routine.changed'); return this.get(id);
@@ -119,7 +120,7 @@ export class Routines {
     const id = randomUUID(); const stamp = now();
     this.db.transaction(() => {
       this.db.run('INSERT INTO routines(id,bot_id,body,enabled,next_run_at,last_event_at,pending,created_at,updated_at) VALUES(?,?,?,1,?,?,0,?,?)',
-        id, bot.id, JSON.stringify({ title: title.slice(0, 80), instructions: `Roda a habilidade ${title} e manda o resultado.`, trigger, skill, input, notify: true, executor: this.executorFor(bot, trigger, false), origin: 'skill' }), this.next(trigger), stamp, stamp, stamp);
+        id, bot.id, JSON.stringify({ title: title.slice(0, 80), instructions: `Roda a habilidade ${title} e manda o resultado.`, trigger, skill, input, notify: true, evenQuiet: true, executor: this.executorFor(bot, trigger, false), origin: 'skill' }), this.next(trigger), stamp, stamp, stamp);
       this.db.record('routine_created', `Rotina “${title}” criada: ${describeTrigger(trigger)}, com a habilidade (sem IA).`, bot.id);
     });
     this.changed('routine.changed'); return this.get(id);

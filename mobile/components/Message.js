@@ -11,6 +11,7 @@ import { FileChip, FileCard, RichText } from '../RichMessage';
 import { ImageBubble } from './ImageBubble';
 import { isPicture } from '../attachment-images';
 import { copyText } from '../native';
+import { RoutineSwitch } from '../screens/Routines';
 
 /** On the computer, a quiet button that opens the message options; it shows while the pointer is over the message. */
 function MoreButton({ onPress }) {
@@ -85,12 +86,15 @@ function RoutineProposal({ proposal }) {
   const [pending, setPending] = useState(false);
   const [accepted, setAccepted] = useState(false);
   const [failure, setFailure] = useState('');
+  const [quietChoice, setQuietChoice] = useState(undefined);
   const [heading, action, done] = PROPOSAL_ACTION[proposal.action];
   const reminder = proposal.kind === 'reminder';
+  const canEdit = ['create', 'update'].includes(proposal.action);
+  const evenQuiet = proposal.state === 'pending' ? quietChoice ?? Boolean(proposal.evenQuiet) : Boolean(proposal.evenQuiet);
   const confirm = async () => {
     if (pending || !routineHandler.current) return;
     setPending(true); setFailure('');
-    try { await routineHandler.current.confirm(proposal.id); setAccepted(true); }
+    try { await routineHandler.current.confirm(proposal.id, quietChoice); setAccepted(true); }
     catch (error) { setFailure(error.message); }
     finally { setPending(false); }
   };
@@ -105,12 +109,16 @@ function RoutineProposal({ proposal }) {
     <Text style={{ color: C.muted, fontFamily: F.m, lineHeight: 19, fontSize: 13 }}>{proposal.when}{'\n'}{proposal.botName} · {reminder ? 'Lembrete' : 'Tarefa'}{proposal.room ? ` · ${proposal.room}` : ''}</Text>
     {proposal.action !== 'delete' && <Text style={{ color: C.muted, fontFamily: F.m, lineHeight: 19, fontSize: 13 }}>
       {reminder ? 'Só entrega o lembrete.' : 'O bot usa as permissões atuais. Se uma ação pedir aprovação, você decide durante a execução.'}{' '}
-      {proposal.notify ? 'Com notificação' : 'Sem notificação'}{proposal.evenQuiet ? ', mesmo no silêncio.' : '.'}
+      {proposal.notify ? 'Com notificação' : 'Sem notificação'}{state && evenQuiet ? ', mesmo no silêncio.' : '.'}
     </Text>}
+    {!state && canEdit ? <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+      <Text style={{ flex: 1, color: C.text, fontFamily: F.m, fontSize: 13 }}>Mesmo no silêncio</Text>
+      <RoutineSwitch label="Mesmo no silêncio" value={evenQuiet} disabled={pending} onPress={() => setQuietChoice(!evenQuiet)} />
+    </View> : null}
     {state ? <Text style={{ color: C.muted, fontFamily: F.s, fontSize: 13 }}>{state}</Text> :
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
         <RoutineButton label={pending ? 'Salvando…' : action} onPress={confirm} primary disabled={pending} />
-        {['create', 'update'].includes(proposal.action) && <RoutineButton label="Mudar" onPress={() => routineHandler.current?.edit(proposal)} disabled={pending} />}
+        {canEdit && <RoutineButton label="Mudar" onPress={() => routineHandler.current?.edit(proposal)} disabled={pending} />}
       </View>}
     {failure ? <Text accessibilityLiveRegion="polite" style={styles.messageErrorText}>{failure}</Text> : null}
   </View>;

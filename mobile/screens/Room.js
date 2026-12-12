@@ -112,17 +112,25 @@ function RoomView({ memoryVersion, savedDraft, savedFiles, drafts, draftKeys, on
     return () => { for (const [name, handler] of events) globalThis.removeEventListener(name, handler); setDragging(false); };
   }, []);
   const mention = bot => { setDraft(old => (old.trim() ? old.replace(/\s*$/, ' ') : '') + `@${bot.name} `); input.current?.focus(); };
-  const retry = useLiveCallback((text, message) => { const asked = shown.find(item => item.id === message.replyTo); const bot = byId[message.botId]; if (asked && bot) send(`@${bot.name} ${asked.text.replace(/@\S+\s?/g, '').trim() || asked.text}`); });
+  const isSide = Boolean(room.side);
+  const owner = members[0];
+  const retry = useLiveCallback((text, message) => { const asked = shown.find(item => item.id === message.replyTo); const bot = byId[message.botId]; if (asked && bot) send(isSide ? (asked.text || '') : `@${bot.name} ${asked.text.replace(/@\S+\s?/g, '').trim() || asked.text}`); });
   return <View style={styles.chatScreen}>
     <View style={styles.chatHeader}>
-      {onBack ? <IconButton icon="back" label="Voltar" onPress={onBack} size={40} /> : null}
-      <RoomFaces bots={members} size={desktop ? 30 : 40} />
+      {onBack ? (isSide
+        ? <Pressable accessibilityRole="button" accessibilityLabel={`Voltar à principal${owner ? ` (${owner.name})` : ''}`} onPress={onBack}
+            style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 44, paddingHorizontal: 10, borderRadius: 22, backgroundColor: C.surface }, pressed && styles.pressed]}>
+            <Icon name="back" size={18} color={C.text} />
+            <Text style={{ color: C.text, fontSize: 13, fontWeight: '600' }}>Principal</Text>
+          </Pressable>
+        : <IconButton icon="back" label="Voltar" onPress={onBack} size={40} />) : null}
+      {isSide && owner ? <Avatar bot={owner} size={desktop ? 32 : 40} animated={false} /> : <RoomFaces bots={members} size={desktop ? 30 : 40} />}
       <View style={styles.chatTitleCopy}>
         <Text style={styles.chatTitle} numberOfLines={1}>{room.name}</Text>
         {working.length ? <View style={styles.botWorking}><Text style={[styles.chatSubtitle, { color: C.accent }]} numberOfLines={1}>{working.filter(bot => !drafts?.[room.id + ':' + bot.id] || approvals.some(item => item.botId === bot.id)).map(bot => bot.name).join(', ')} respondendo</Text><Dots /></View>
-          : <Text style={styles.chatSubtitle} numberOfLines={1}>{members.map(bot => bot.name).join(', ')}</Text>}
+          : <Text style={styles.chatSubtitle} numberOfLines={1}>{isSide ? `${owner?.name || 'Bot'} · assunto separado` : members.map(bot => bot.name).join(', ')}</Text>}
       </View>
-      <IconButton icon="more" label="Editar sala" onPress={onEdit} size={40} />
+      <IconButton icon="more" label={isSide ? 'Opções da conversa' : 'Editar sala'} onPress={onEdit} size={isSide ? 44 : 40} />
     </View>
     <KeyboardArea>
     <View style={styles.messagesWrap}>
@@ -136,11 +144,14 @@ function RoomView({ memoryVersion, savedDraft, savedFiles, drafts, draftKeys, on
       onEndReached={more ? () => onEarlier().catch(() => {}) : undefined} onEndReachedThreshold={0.25}
       ListFooterComponent={more ? <EarlierButton onPress={onEarlier} /> : null}
       ListEmptyComponent={room.messageCount ? null : <View>
-      {<View style={styles.chatEmpty}><RoomFaces bots={members} size={72} />
+      {isSide ? <View style={styles.chatEmpty}>{owner ? <Avatar bot={owner} size={72} animated={false} /> : null}
+        <Text style={styles.chatEmptyTitle}>{room.name}</Text>
+        <Text style={styles.chatEmptyText}>Assunto separado com {owner?.name || 'o bot'}. O que você conversar aqui não mistura com a conversa principal.</Text></View>
+        : <View style={styles.chatEmpty}><RoomFaces bots={members} size={72} />
         <Text style={styles.chatEmptyTitle}>{room.name}</Text>
         <Text style={styles.chatEmptyText}>Escreva para todos ou chame alguém com @. Os bots também podem se chamar entre si.</Text></View>}
       </View>}
-      renderItem={({ item }) => item.role === 'system' ? <Text style={styles.roomGone}>{item.text}</Text> : item.role === 'user' || byId[item.botId] ? <Actionable message={item} onHold={hold}><Message group message={item} bot={byId[item.botId] || members[0]} models={data.models || []} busy={sending} onRetry={retry} onFile={openFile} fileBusy={fileBusy} onHold={hold} focused={highlightedId === item.id} onNextStep={onDeliveryStep ? nextStep : undefined} hasChief={hasChief} /></Actionable> : <Text style={styles.roomGone}>Um bot que saiu da sala respondeu aqui.</Text>}
+      renderItem={({ item }) => item.role === 'system' ? <Text style={styles.roomGone}>{item.text}</Text> : item.role === 'user' || byId[item.botId] ? <Actionable message={item} onHold={hold}><Message group={!isSide} message={item} bot={byId[item.botId] || members[0]} models={data.models || []} busy={sending} onRetry={retry} onFile={openFile} fileBusy={fileBusy} onHold={hold} focused={highlightedId === item.id} onNextStep={onDeliveryStep ? nextStep : undefined} hasChief={hasChief} /></Actionable> : <Text style={styles.roomGone}>Um bot que saiu da sala respondeu aqui.</Text>}
       ListHeaderComponent={<View style={{ gap: 16 }}>
       {approvals.map(approval => <ApprovalPrompt key={approval.id} approval={approval} botName={byId[approval.botId]?.name} onRespond={onRespond}
         onEdit={(item, note) => onRespond(item, false, false, note)} busy={approvalBusy === approval.id} />)}
@@ -159,16 +170,16 @@ function RoomView({ memoryVersion, savedDraft, savedFiles, drafts, draftKeys, on
     <View style={[styles.composerArea, readingColumn, !desktop && true && BOTTOM ? { paddingBottom: BOTTOM + 8 } : null]}>
       {memory.memoryless ? <Text style={styles.thinkingStep}>Conversa sem memória</Text> : null}
       {error ? <Text style={styles.composerError}>{error}</Text> : null}
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.mentionBar} contentContainerStyle={{ gap: 8 }} keyboardShouldPersistTaps="handled">
+      {!isSide ? <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.mentionBar} contentContainerStyle={{ gap: 8 }} keyboardShouldPersistTaps="handled">
         {members.map(bot => <Pressable key={bot.id} accessibilityRole="button" accessibilityLabel={`Chamar ${bot.name}`} onPress={() => mention(bot)} style={({ pressed }) => [styles.mentionChip, named.includes(bot) && styles.mentionChipOn, pressed && styles.pressed]}>
           <Avatar bot={bot} size={22} animated={false} tile={false} /><Text style={[styles.mentionText, named.includes(bot) && { color: C.accent }]}>@{bot.name}</Text></Pressable>)}
-      </ScrollView>
+      </ScrollView> : null}
       {files.length ? <ScrollView horizontal style={styles.fileTray} contentContainerStyle={{ gap: 8 }} keyboardShouldPersistTaps="handled">{files.map((file, index) =>
         <View key={index} style={styles.fileChip}><FileChip file={file} onRemove={() => setFiles(old => old.filter((_, i) => i !== index))} /></View>)}</ScrollView> : null}
       <Composer inputRef={input} bot={members[0]} value={draft} setValue={setDraft} onStop={working.length === 1 ? () => onCancel(working[0].id) : null} canSend={(Boolean(draft.trim()) || files.length > 0) && !sending && !memory.busy} phone={phone} call={call} onError={setError}
         onAttach={memoryItems.length ? () => setAttachOpen(true) : pwa || desktop ? attachWeb : phone ? attach : null} attachDisabled={memory.busy || sending || (!memoryItems.length && files.length >= MAX_FILES)}
-        onSend={textOverride => send(typeof textOverride === 'string' ? textOverride : draft)} accessibilityLabel="Mensagem para a sala"
-        placeholder={named.length ? `Só ${named.map(bot => bot.name).join(' e ')} ${named.length > 1 ? 'respondem' : 'responde'}…` : 'Sem @, todos os bots respondem…'} />
+        onSend={textOverride => send(typeof textOverride === 'string' ? textOverride : draft)} accessibilityLabel={isSide ? 'Sua mensagem' : 'Mensagem para a sala'}
+        placeholder={isSide ? 'Escreva sobre este assunto…' : named.length ? `Só ${named.map(bot => bot.name).join(' e ')} ${named.length > 1 ? 'respondem' : 'responde'}…` : 'Sem @, todos os bots respondem…'} />
       {attachOpen ? <AttachSheet visible onClose={() => setAttachOpen(false)} list={memoryItems}
         grid={[{ key: 'file', label: 'Arquivo', icon: 'file', onPress: pwa || desktop ? attachWeb : attach, disabled: files.length >= MAX_FILES }]} /> : null}
     </View>

@@ -164,10 +164,10 @@ function HomeView({ tabs = false, onRoutines, onWeekly, onMemory, team, onHome, 
         </View>)}
       </View> : null}
       {(data?.approvals || []).map(approval => <ApprovalCard key={approval.id} approval={approval} bot={(data?.bots || []).find(bot => bot.id === approval.botId)} onRespond={onRespond} busy={approvalBusy === approval.id} />)}
-      {phone && (data?.rooms?.length || bots.length >= 2) ? <>
+      {phone && ((data?.rooms || []).some(room => !room.deletedAt && !room.side) || bots.length >= 2) ? <>
         <View style={s.heading}><Text style={s.headingText}>Salas</Text>
           <Pressable accessibilityRole="button" accessibilityLabel="Nova sala" disabled={bots.length < 2} onPress={onNewRoom} style={({ pressed }) => [s.headingAction, bots.length < 2 && { opacity: 0.4 }, pressed && { opacity: 0.6 }]}><Icon name="plus" size={16} color={C.accent} stroke={2.2} /><Text style={s.headingActionText}>Nova</Text></Pressable></View>
-        {(data?.rooms || []).length ? data.rooms.map(room => <RoomRow key={room.id} room={room} bots={data.bots || []} data={data} onPress={() => onRoom(room.id)} />)
+        {(data?.rooms || []).some(room => !room.deletedAt && !room.side) ? (data?.rooms || []).filter(room => !room.deletedAt && !room.side).map(room => <RoomRow key={room.id} room={room} bots={data.bots || []} data={data} onPress={() => onRoom(room.id)} />)
           : <Text style={s.hint}>Junte vários bots numa conversa: eles respondem um de cada vez e podem se chamar com @.</Text>}
       </> : null}
       {bots.length ? <View style={s.heading}><Text style={s.headingText}>Seus bots</Text>
@@ -213,8 +213,8 @@ export function TeamScreen({ onBack, onOpen, onProfile, onCreate, onRoom, onNewR
       {bots.length ? <Heading>Especialistas</Heading> : null}
       <Group rows={bots.map(bot => ({ key: bot.id, title: bot.name, sub: line(bot), label: `Conversar com ${bot.name}`, picture: <Avatar bot={bot} size={46} state={stateOf(bot, data)} animated={false} />, onPress: () => onOpen(bot.id),
         end: <Pressable accessibilityRole="button" accessibilityLabel={`Perfil de ${bot.name}`} hitSlop={8} onPress={() => onProfile(bot)} style={s.more}>{bot.unread ? <Text style={s.unread}>{bot.unread > 99 ? '99+' : bot.unread}</Text> : <Icon name="more" size={20} color={C.muted} />}</Pressable> }))} />
-      {bots.length >= 2 || data.rooms?.length ? <Heading>Salas</Heading> : null}
-      <Group rows={[...(data.rooms || []).map(room => { const members = room.botIds.map(id => all.find(bot => bot.id === id)).filter(Boolean); const latest = latestInRoom(room);
+      {bots.length >= 2 || (data.rooms || []).some(room => !room.deletedAt && !room.side) ? <Heading>Salas</Heading> : null}
+      <Group rows={[...(data.rooms || []).filter(room => !room.deletedAt && !room.side).map(room => { const members = room.botIds.map(id => all.find(bot => bot.id === id)).filter(Boolean); const latest = latestInRoom(room);
         return { key: room.id, title: room.name, sub: latest ? plain(latest.text) : members.map(bot => bot.name).join(', '), picture: <RoomFaces bots={members} size={34} />, onPress: () => onRoom(room.id) }; }),
         bots.length >= 2 ? { key: 'new-room', icon: 'users', title: 'Nova sala', sub: 'Vários bots na mesma conversa', onPress: onNewRoom } : null]} />
       {!bots.length ? <Note style={{ marginTop: 16 }}>Crie especialistas para cada parte da sua vida: faculdade, e-mails, contas. O Chefe organiza todos.</Note> : null}

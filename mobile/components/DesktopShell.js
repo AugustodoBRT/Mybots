@@ -35,9 +35,18 @@ const s = themed(() => ({
   hintItem: { flexDirection: 'row', alignItems: 'center', gap: 5 }, hintText: { color: C.muted, fontFamily: F.m, fontSize: 12 },
   ringText: { color: C.muted, fontFamily: F.m, fontSize: 11, marginTop: 1 },
   list: {},
-  chief: { flexDirection: 'row', alignItems: 'center', gap: 11, padding: 10, marginHorizontal: 8, marginBottom: 6, borderRadius: 18, backgroundColor: C.surface },
+  chief: { flexDirection: 'row', alignItems: 'center', marginHorizontal: 8, marginBottom: 6, borderRadius: 18, backgroundColor: C.surface },
+  chiefMain: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 9, paddingVertical: 10, paddingLeft: 10, paddingRight: 2, minHeight: 58 },
   chiefOn: { backgroundColor: C.surface2 },
   chiefTag: { color: C.accent, fontFamily: F.s, fontSize: 10.5 },
+  botWrap: { flexDirection: 'row', alignItems: 'center', minHeight: 44, marginHorizontal: 8, marginVertical: 1, borderRadius: 16 },
+  botMain: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44, paddingVertical: 8, paddingLeft: 10, paddingRight: 2 },
+  sideBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 14 },
+  sideChatRow: { flexDirection: 'row', alignItems: 'center', minHeight: 44, marginLeft: 22, marginRight: 8, marginVertical: 1, borderRadius: 14 },
+  sideChatBtn: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44, paddingLeft: 10, paddingRight: 4 },
+  sideChatText: { flex: 1, color: C.text2, fontFamily: F.m, fontSize: 13 },
+  sideAllBtn: { minHeight: 44, justifyContent: 'center', marginLeft: 32, marginRight: 8, paddingHorizontal: 10, borderRadius: 12 },
+  sideAllText: { color: C.accent, fontFamily: F.s, fontSize: 12.5 },
   listHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingTop: 16, paddingBottom: 10 },
   listTitle: { color: C.text, fontFamily: F.x, fontSize: 16, letterSpacing: -0.4 },
   find: { flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: 12, marginBottom: 8, paddingLeft: 13, paddingRight: 8, minHeight: 44, borderRadius: 22, backgroundColor: C.surface },
@@ -143,7 +152,11 @@ function Palette({ visible, onClose, bots, rooms, onOpen, onRoom, onSearch, onCr
   ];
   const items = [
     ...bots.filter(bot => !needle || bot.name.toLowerCase().includes(needle)).map(bot => ({ key: 'b' + bot.id, group: 'Bots', label: bot.name, note: bot.isChief ? 'Chefe' : '', face: <Avatar bot={bot} size={30} animated={false} />, go: () => onOpen(bot.id) })),
-    ...rooms.filter(room => !needle || room.name.toLowerCase().includes(needle)).map(room => ({ key: 'r' + room.id, group: 'Salas', label: room.name, note: `${room.botIds?.length || 0} bots`, face: boxed(<Icon name="bots" size={19} color={C.muted} />), go: () => onRoom(room.id) })),
+    ...rooms.filter(room => !room.side && (!needle || room.name.toLowerCase().includes(needle))).map(room => ({ key: 'r' + room.id, group: 'Salas', label: room.name, note: `${room.botIds?.length || 0} bots`, face: boxed(<Icon name="bots" size={19} color={C.muted} />), go: () => onRoom(room.id) })),
+    ...rooms.filter(room => room.side && (!needle || room.name.toLowerCase().includes(needle))).map(room => {
+      const owner = bots.find(b => room.botIds?.includes(b.id));
+      return { key: 's' + room.id, group: 'Conversas laterais', label: room.name, note: owner?.name || '', face: owner ? <Avatar bot={owner} size={26} animated={false} /> : boxed(<Icon name="chat" size={17} color={C.muted} />), go: () => onRoom(room.id) };
+    }),
     ...screens,
     ...actions
   ];
@@ -213,16 +226,22 @@ function Welcome({ onCreateChief, data, error, onRespond, approvalBusy, onCreate
  * The computer's window: a narrow bar of icons, the list of conversations (one line each), the open conversation in the middle
  * with tabs on top, and a side panel that stays closed until asked. Ctrl+K searches, Ctrl+N creates a bot, Esc closes.
  */
-export function DesktopShell({ team, onTeam, onCreateChief, data: fallback, error, selected, roomId, onOpen, onRoom, onHome, onCreate, onNewRoom, onProfile, onMaintenance, onSearch, onRespond, approvalBusy, onComplete, onConnection, call, page = null, onPage, pages = {}, filePanel, fileOpen, onFileClose, profilePanel, profileOpen, fileKey, onProfileClose, onBrowserControl, onSend, onFile, children }) {
+export function DesktopShell({ team, onTeam, onCreateChief, data: fallback, error, selected, roomId, onOpen, onRoom, onHome, onCreate, onNewRoom, onNewSideChat, onSideMenu, onProfile, onMaintenance, onSearch, onRespond, approvalBusy, onComplete, onConnection, call, page = null, onPage, pages = {}, filePanel, fileOpen, onFileClose, profilePanel, profileOpen, fileKey, onProfileClose, onBrowserControl, onSend, onFile, children }) {
   const data = useStore(selectHome) || fallback;
   const { width } = useWindowDimensions(); const [collapsed, setCollapsed] = useState(false); const compact = collapsed;
-  const [listWidth, setListWidth] = useState(244); const [palette, setPalette] = useState(false); const [help, setHelp] = useState(false); const [report, setReport] = useState(false);
+  const [listWidth, setListWidth] = useState(272); const [palette, setPalette] = useState(false); const [help, setHelp] = useState(false); const [report, setReport] = useState(false);
   const [menu, setMenu] = useState(null);
   // The right bot panel (Muse web style): collapsible, defaults open in a conversation; can switch temporarily to browser, profile or file.
   const [side, setSide] = useState({ open: true, view: 'bot' }); const [wide, setWide] = useState(false); const [full, setFull] = useState(false);
   const [rooms, setRooms] = useState(true); const [tabs, setTabs] = useState([]);
+  const [sideCollapsed, setSideCollapsed] = useState({});
+  const [sideAll, setSideAll] = useState({});
   const bots = useMemo(() => [...(data.bots || [])].filter(bot => !bot.deletedAt).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)), [data.bots]);
-  const roomList = data.rooms || [];
+  const allRooms = useMemo(() => (data.rooms || []).filter(item => !item.deletedAt), [data.rooms]);
+  const roomList = useMemo(() => allRooms.filter(item => !item.side), [allRooms]);
+  const sidesOf = botId => allRooms
+    .filter(item => item.side && item.botIds?.includes(botId))
+    .sort((a, b) => String(b.updatedAt || b.createdAt || '').localeCompare(String(a.updatedAt || a.createdAt || '')));
   const current = selected ? { kind: 'bot', id: selected } : roomId ? { kind: 'room', id: roomId } : null;
   // One tab per conversation opened.
   useEffect(() => {
@@ -285,10 +304,12 @@ export function DesktopShell({ team, onTeam, onCreateChief, data: fallback, erro
       globalThis.removeEventListener?.('keydown', escape);
     };
   }, [onCreate, onSearch, onPage, onHome, onFileClose, onProfileClose, full, palette, menu, help, report, fileOpen, profileOpen, side.open, side.view, page]);
-  const divider = useMemo(() => { let start = 244; return PanResponder.create({ onStartShouldSetPanResponder: () => true, onPanResponderGrant: () => { start = listWidthRef.current; },
+  const divider = useMemo(() => { let start = 272; return PanResponder.create({ onStartShouldSetPanResponder: () => true, onPanResponderGrant: () => { start = listWidthRef.current; },
     onPanResponderMove: (_, gesture) => setListWidth(Math.max(210, Math.min(340, start + gesture.dx))) }); }, []);
-  const listWidthRef = useRef(244); listWidthRef.current = listWidth;
-  const bot = selected ? bots.find(item => item.id === selected) : null; const chiefHome = Boolean(bot?.isChief); const room = roomId ? roomList.find(item => item.id === roomId) : null;
+  const listWidthRef = useRef(272); listWidthRef.current = listWidth;
+  const bot = selected ? bots.find(item => item.id === selected) : null; const chiefHome = Boolean(bot?.isChief); const room = roomId ? allRooms.find(item => item.id === roomId) : null;
+  const panelBot = bot || (room?.side ? bots.find(item => room.botIds?.includes(item.id)) : null);
+  const panelRoom = room?.side ? null : room;
   const phoneOnline = data.supervisorConnected !== false; const waiting = (data.approvals || []).length + (data.decisions || []).length;
   const bellCount = countBell(data);
   const working = (data.active || []).filter(id => !offline(data, id));
@@ -312,8 +333,19 @@ export function DesktopShell({ team, onTeam, onCreateChief, data: fallback, erro
   const railButton = (icon, label, shown, onPress, on, count) => <Pressable key={label} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected: Boolean(on) }} onPress={onPress} style={({ hovered }) => [s.railItem, hovered && s.railHover, on && s.railOn]}>
     <Icon name={icon} size={18} color={on ? C.accent : C.muted} /><Text style={[s.railText, on && { color: C.text, fontFamily: F.s }]} numberOfLines={1}>{shown}</Text>
     {count > 0 ? <View style={s.railBadge}><Text style={s.railBadgeText}>{count > 99 ? '99+' : count}</Text></View> : null}</Pressable>;
-  const nameOf = tab => (tab.kind === 'room' ? roomList.find(item => item.id === tab.id)?.name : bots.find(item => item.id === tab.id)?.name) || '…';
-  const faceOf = tab => tab.kind === 'room' ? <Icon name="bots" size={16} color={C.muted} /> : <Avatar bot={bots.find(item => item.id === tab.id) || { name: '?' }} size={20} animated={false} />;
+  const nameOf = tab => (tab.kind === 'room' ? allRooms.find(item => item.id === tab.id)?.name : bots.find(item => item.id === tab.id)?.name) || '…';
+  const faceOf = tab => {
+    if (tab.kind === 'room') {
+      const targetRoom = allRooms.find(item => item.id === tab.id);
+      if (targetRoom?.side) {
+        const owner = bots.find(item => targetRoom.botIds?.includes(item.id));
+        return <Avatar bot={owner || { name: '?' }} size={20} animated={false} />;
+      }
+      return <Icon name="bots" size={16} color={C.muted} />;
+    }
+    return <Avatar bot={bots.find(item => item.id === tab.id) || { name: '?' }} size={20} animated={false} />;
+  };
+  const liveTabs = tabs.filter(tab => (tab.kind === 'room' ? allRooms.some(item => item.id === tab.id) : bots.some(item => item.id === tab.id)));
   const effectiveListWidth = compact ? 60 : Math.min(listWidth, Math.max(200, Math.round(width * 0.24)));
   const revealOpen = side.open && (Boolean(fileOpen && filePanel) || Boolean(profileOpen && profilePanel) || (Boolean(current) && !team && !page));
   const panelWidth = wide && side.view === 'browser' ? Math.min(760, Math.max(400, Math.round(width * 0.45))) : Math.min(320, Math.max(260, width - 80));
@@ -334,33 +366,119 @@ export function DesktopShell({ team, onTeam, onCreateChief, data: fallback, erro
         <View style={s.listHead}><Text style={s.listTitle}>Conversas</Text><View style={{ flexDirection: 'row', gap: 6 }}><IconButton icon="plus" label="Novo bot (Ctrl+N)" onPress={onCreate} size={34} tint={C.accent} /></View></View>
         <Pressable accessibilityRole="search" accessibilityLabel="Buscar bot ou sala (Ctrl+K)" onPress={() => setPalette(true)} style={s.find}><Icon name="search" size={15} color={C.faint} /><Text style={s.findText} numberOfLines={1}>Buscar bot ou sala</Text><View style={{ flexDirection: 'row', gap: 3 }}><Kbd>Ctrl</Kbd><Kbd>K</Kbd></View></Pressable></>}
       <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 12 }}>
-        {chief ? (() => { const line = botLine(chief, data); return compact
-          ? <Row compact selected={chiefHome} label={`Conversar com ${chief.name}, o Chefe`} onPress={onHome} face={<Avatar bot={chief} size={34} state={line.state} animated={false} />} />
-          : <Pressable accessibilityRole="button" accessibilityLabel={`Conversar com ${chief.name}, o Chefe`} accessibilityState={{ selected: chiefHome }} onPress={onHome} style={({ hovered }) => [s.chief, hovered && { backgroundColor: C.surface2 }, chiefHome && s.chiefOn]}>
-            <Avatar bot={chief} size={40} state={line.state} animated={false} />
-            <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}><Text style={[s.name, { fontSize: 14 }]} numberOfLines={1}>{chief.name}</Text><Text style={s.chiefTag}>Chefe</Text><View style={{ flex: 1 }} /><View style={{ flexDirection: 'row', gap: 3 }}><Kbd>Ctrl</Kbd><Kbd>1</Kbd></View></View>
-              <Text style={[s.line, line.tone && { color: line.tone }]} numberOfLines={1}>{busy ? `${busy} trabalhando` : 'Coordena sua equipe'}</Text></View>
-          </Pressable>; })() : null}
-        {roomList.length || bots.length >= 2 ? <>
-          {compact ? null : <View style={s.sectionRow}>
-            <Pressable accessibilityRole="button" accessibilityLabel={rooms ? 'Recolher salas' : 'Expandir salas'} accessibilityState={{ expanded: rooms }} onPress={() => setRooms(value => !value)} style={s.sectionToggle}>
-              <Icon name={rooms ? 'down' : 'right'} size={14} color={C.muted} /><Text style={s.sectionText}>Salas</Text>
-            </Pressable>
-            <Pressable accessibilityRole="button" accessibilityLabel="Nova sala" disabled={bots.length < 2} onPress={onNewRoom} style={({ pressed }) => [s.sectionBtn, pressed && { opacity: 0.7 }, bots.length < 2 && { opacity: 0.4 }]}>
+        {(() => {
+          const renderSideBlock = owner => {
+            if (compact) return null;
+            const list = sidesOf(owner.id);
+            if (!list.length || sideCollapsed[owner.id]) return null;
+            const showAll = Boolean(sideAll[owner.id]);
+            const shown = showAll ? list : list.slice(0, 3);
+            return <View>
+              {shown.map(item => <View key={item.id} style={[s.sideChatRow, item.id === roomId && s.rowOn]}>
+                <Pressable accessibilityRole="button" accessibilityLabel={`Abrir assunto ${item.name}`} accessibilityState={{ selected: item.id === roomId }}
+                  onPress={() => onRoom(item.id)}
+                  onContextMenu={event => { event?.preventDefault?.(); onSideMenu?.(item); }}
+                  style={({ hovered }) => [s.sideChatBtn, hovered && item.id !== roomId && s.rowHover]}>
+                  <Icon name="chat" size={14} color={item.id === roomId ? C.accent : C.muted} />
+                  <Text style={[s.sideChatText, item.id === roomId && { color: C.text, fontFamily: F.s }, item.unread > 0 && { fontFamily: F.b, color: C.text }]} numberOfLines={1}>{item.name}</Text>
+                  {item.unread > 0 ? <View accessibilityLabel="Mensagem nova" style={s.unread} /> : null}
+                </Pressable>
+                {onSideMenu ? <Pressable accessibilityRole="button" accessibilityLabel={`Opções da conversa ${item.name}`}
+                  onPress={() => onSideMenu(item)} style={({ hovered }) => [s.sideBtn, hovered && s.rowHover]}>
+                  <Icon name="more" size={15} color={C.muted} />
+                </Pressable> : null}
+              </View>)}
+              {list.length > 3 ? <Pressable accessibilityRole="button"
+                accessibilityLabel={showAll ? `Mostrar menos conversas de ${owner.name}` : `Ver todas as conversas de ${owner.name}`}
+                onPress={() => setSideAll(old => ({ ...old, [owner.id]: !old[owner.id] }))}
+                style={({ hovered }) => [s.sideAllBtn, hovered && s.rowHover]}>
+                <Text style={s.sideAllText}>{showAll ? 'Mostrar menos' : `Ver todas (${list.length})`}</Text>
+              </Pressable> : null}
+            </View>;
+          };
+          const botControls = (owner, list) => <View style={{ flexDirection: 'row', alignItems: 'center', paddingRight: 2 }}>
+            {list.length > 0 ? <Pressable accessibilityRole="button"
+              accessibilityLabel={sideCollapsed[owner.id] ? `Expandir conversas laterais de ${owner.name}` : `Recolher conversas laterais de ${owner.name}`}
+              accessibilityState={{ expanded: !sideCollapsed[owner.id] }}
+              onPress={() => setSideCollapsed(old => ({ ...old, [owner.id]: !old[owner.id] }))}
+              style={({ hovered }) => [s.sideBtn, hovered && s.rowHover]}>
+              <Icon name={sideCollapsed[owner.id] ? 'right' : 'down'} size={14} color={C.muted} />
+            </Pressable> : null}
+            {onNewSideChat ? <Pressable accessibilityRole="button" accessibilityLabel={`Nova conversa sobre um assunto com ${owner.name}`}
+              onPress={() => onNewSideChat(owner)}
+              style={({ hovered }) => [s.sideBtn, hovered && s.rowHover]}>
               <Icon name="plus" size={15} color={C.muted} />
-            </Pressable>
-          </View>}
-          {rooms || compact ? roomList.map(item => { const members = item.botIds.map(id => bots.find(entry => entry.id === id)).filter(Boolean); const latest = latestInRoom(item); const working = members.filter(entry => item.active?.includes(entry.id));
-            const who = latest?.role === 'user' ? 'Você' : members.find(entry => entry.id === latest?.botId)?.name;
-            return <Row key={item.id} compact={compact} selected={item.id === roomId} label={`Abrir a sala ${item.name}`} onPress={() => onRoom(item.id)} face={<RoomFaces bots={members} size={30} />} title={item.name} time={latest ? shortTime(latest.createdAt) : ''}
-              line={working.length ? `${working.map(entry => entry.name).join(', ')} respondendo` : latest ? `${who || 'Bot'}: ${plain(latest.text)}` : members.map(entry => entry.name).join(', ')} tone={working.length ? C.accent : null} />; }) : null}
-        </> : null}
-        {compact ? null : <View style={s.section}><Text style={s.sectionText}>Bots</Text></View>}
-        {bots.filter(item => !item.isChief).map(item => { const line = botLine(item, data); return <Row key={item.id} compact={compact} selected={item.id === selected} label={`Conversar com ${item.name}`} onPress={() => onOpen(item.id)}
-          onMenu={event => setMenu({ x: event.clientX || 0, y: event.clientY || 0, bot: item })} face={<Avatar bot={item} size={32} state={line.state} animated={false} />}
-          title={item.isChief ? item.name + ' · Chefe' : item.name} time={latestOf(item) ? shortTime(item.updatedAt) : ''} line={line.text} tone={line.tone} unread={item.unread > 0} />; })}
-        {!bots.filter(item => !item.isChief).length && !compact ? <Text style={[s.line, { padding: 16 }]}>Nenhum bot ainda. Crie o primeiro com o + acima.</Text> : null}
+            </Pressable> : null}
+          </View>;
+          return <>
+            {chief ? (() => {
+              const line = botLine(chief, data);
+              const chiefSides = sidesOf(chief.id);
+              return compact
+                ? <Row compact selected={chiefHome} label={`Conversar com ${chief.name}, o Chefe`} onPress={onHome} face={<Avatar bot={chief} size={34} state={line.state} animated={false} />} />
+                : <View key={chief.id}>
+                  <View style={[s.chief, chiefHome && s.chiefOn]}>
+                    <Pressable accessibilityRole="button" accessibilityLabel={`Conversar com ${chief.name}, o Chefe`} accessibilityState={{ selected: chiefHome }}
+                      onPress={onHome} style={({ hovered }) => [s.chiefMain, hovered && !chiefHome && { backgroundColor: C.surface2, borderRadius: 18 }]}>
+                      <Avatar bot={chief} size={40} state={line.state} animated={false} />
+                      <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}><Text style={[s.name, { fontSize: 14 }]} numberOfLines={1}>{chief.name}</Text><Text style={s.chiefTag}>Chefe</Text></View>
+                        <Text style={[s.line, line.tone && { color: line.tone }]} numberOfLines={1}>{busy ? `${busy} trabalhando` : 'Coordena sua equipe'}</Text>
+                      </View>
+                    </Pressable>
+                    {botControls(chief, chiefSides)}
+                  </View>
+                  {renderSideBlock(chief)}
+                </View>;
+            })() : null}
+            {roomList.length || bots.length >= 2 ? <>
+              {compact ? null : <View style={s.sectionRow}>
+                <Pressable accessibilityRole="button" accessibilityLabel={rooms ? 'Recolher salas' : 'Expandir salas'} accessibilityState={{ expanded: rooms }} onPress={() => setRooms(value => !value)} style={s.sectionToggle}>
+                  <Icon name={rooms ? 'down' : 'right'} size={14} color={C.muted} /><Text style={s.sectionText}>Salas</Text>
+                </Pressable>
+                <Pressable accessibilityRole="button" accessibilityLabel="Nova sala" disabled={bots.length < 2} onPress={onNewRoom} style={({ pressed }) => [s.sectionBtn, pressed && { opacity: 0.7 }, bots.length < 2 && { opacity: 0.4 }]}>
+                  <Icon name="plus" size={15} color={C.muted} />
+                </Pressable>
+              </View>}
+              {rooms || compact ? roomList.map(item => { const members = item.botIds.map(id => bots.find(entry => entry.id === id)).filter(Boolean); const latest = latestInRoom(item); const working = members.filter(entry => item.active?.includes(entry.id));
+                const who = latest?.role === 'user' ? 'Você' : members.find(entry => entry.id === latest?.botId)?.name;
+                return <Row key={item.id} compact={compact} selected={item.id === roomId} label={`Abrir a sala ${item.name}`} onPress={() => onRoom(item.id)} face={<RoomFaces bots={members} size={30} />} title={item.name} time={latest ? shortTime(latest.createdAt) : ''}
+                  line={working.length ? `${working.map(entry => entry.name).join(', ')} respondendo` : latest ? `${who || 'Bot'}: ${plain(latest.text)}` : members.map(entry => entry.name).join(', ')} tone={working.length ? C.accent : null} />; }) : null}
+            </> : null}
+            {compact ? null : <View style={s.section}><Text style={s.sectionText}>Bots</Text></View>}
+            {bots.filter(item => !item.isChief).map(item => {
+              const line = botLine(item, data);
+              const itemSides = sidesOf(item.id);
+              if (compact) {
+                return <Row key={item.id} compact selected={item.id === selected} label={`Conversar com ${item.name}`} onPress={() => onOpen(item.id)}
+                  onMenu={event => setMenu({ x: event.clientX || 0, y: event.clientY || 0, bot: item })} face={<Avatar bot={item} size={32} state={line.state} animated={false} />}
+                  title={item.name} time={latestOf(item) ? shortTime(item.updatedAt) : ''} line={line.text} tone={line.tone} unread={item.unread > 0} />;
+              }
+              return <View key={item.id}>
+                <View style={[s.botWrap, item.id === selected && s.rowOn]}>
+                  <Pressable accessibilityRole="button" accessibilityLabel={`Conversar com ${item.name}`} accessibilityState={{ selected: item.id === selected }}
+                    onPress={() => onOpen(item.id)} onContextMenu={event => { event?.preventDefault?.(); setMenu({ x: event.clientX || 0, y: event.clientY || 0, bot: item }); }}
+                    style={({ hovered }) => [s.botMain, hovered && item.id !== selected && s.rowHover]}>
+                    <Avatar bot={item} size={32} state={line.state} animated={false} />
+                    <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+                      <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 6 }}>
+                        <Text style={[s.name, item.unread > 0 && { fontFamily: F.b }]} numberOfLines={1}>{item.name}</Text>
+                        <Text style={[s.time, item.unread > 0 && { color: C.accent }]}>{latestOf(item) ? shortTime(item.updatedAt) : ''}</Text>
+                      </View>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                        <Text style={[s.line, { flex: 1 }, item.unread > 0 && { color: C.text2 }, line.tone && { color: line.tone }]} numberOfLines={1}>{line.text}</Text>
+                        {item.unread > 0 ? <View accessibilityLabel="Mensagem nova" style={s.unread} /> : null}
+                      </View>
+                    </View>
+                  </Pressable>
+                  {botControls(item, itemSides)}
+                </View>
+                {renderSideBlock(item)}
+              </View>;
+            })}
+            {!bots.filter(item => !item.isChief).length && !compact ? <Text style={[s.line, { padding: 16 }]}>Nenhum bot ainda. Crie o primeiro com o + acima.</Text> : null}
+          </>;
+        })()}
       </ScrollView>
       {compact ? null : <Pressable accessibilityRole="button" onPress={onConnection} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44, paddingHorizontal: 14, paddingVertical: 10, borderTopWidth: 1, borderTopColor: C.line }}>
         <View style={[{ width: 8, height: 8, borderRadius: 4, backgroundColor: C.faint }, phoneOnline && { backgroundColor: C.good }]} /><Text style={s.line}>{data.source === 'local' ? (!phoneOnline ? 'Iniciando o MyBots do computador…' : data.sync ? (data.sync.state === 'syncing' ? 'Sincronizando com o celular…' : data.sync.online ? 'Sincronizado com o celular' : 'Celular fora de alcance · só neste computador') : 'Só neste computador') : phoneOnline ? 'Celular conectado' : 'Celular fora de alcance'}</Text></Pressable>}
@@ -372,7 +490,7 @@ export function DesktopShell({ team, onTeam, onCreateChief, data: fallback, erro
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flex: 1 }} contentContainerStyle={{ gap: 2, alignItems: 'center', paddingHorizontal: 6 }}>
           {chief ? <Pressable accessibilityRole="tab" accessibilityLabel={`${chief.name}, o Chefe`} accessibilityState={{ selected: chiefHome }} onPress={onHome} style={({ hovered }) => [s.tab, s.tabHome, hovered && s.rowHover, chiefHome && s.tabOn]}>
             <Avatar bot={chief} size={20} animated={false} /><Text style={[s.tabText, chiefHome && s.tabTextOn]} numberOfLines={1}>{chief.name}</Text><Icon name="spark" size={12} color={C.accent} /></Pressable> : null}
-          {tabs.map(tab => { const on = current.kind === tab.kind && current.id === tab.id; return <View key={tab.kind + tab.id} style={[s.tabWrap, on && s.tabOn]}>
+          {liveTabs.map(tab => { const on = current.kind === tab.kind && current.id === tab.id; return <View key={tab.kind + tab.id} style={[s.tabWrap, on && s.tabOn]}>
             <Pressable accessibilityRole="tab" accessibilityLabel={nameOf(tab)} accessibilityState={{ selected: on }} onPress={() => go(tab)} style={({ hovered }) => [s.tabBtn, !on && hovered && s.rowHover]}>
               {faceOf(tab)}<Text style={[s.tabText, on && s.tabTextOn]} numberOfLines={1}>{nameOf(tab)}</Text>
             </Pressable>
@@ -408,17 +526,17 @@ export function DesktopShell({ team, onTeam, onCreateChief, data: fallback, erro
               <IconButton icon={wide ? 'shrink' : 'expand'} label={wide ? 'Estreitar a barra' : 'Alargar a barra'} onPress={() => setWide(value => !value)} size={32} />
               <IconButton icon="close" label="Recolher painel do bot" onPress={() => setSide(old => ({ ...old, open: false, view: 'bot' }))} size={32} />
             </View>
-            {native && !ownAccountBrowser(bot) ? <>{bot && data.browser?.control?.[bot.id] === 'person' ? <View style={{ padding: 12 }}><ReturnCard bot={bot} onReturn={() => onBrowserControl(bot.id, 'bot')} /></View> : null}
-              <BrowserCards onOpen={() => setFull(true)} /></> : !bot ? <Text style={[s.line, { padding: 24, textAlign: 'center' }]}>Abra a conversa de um bot para ver o navegador dele.</Text>
-              : browserMode(bot) === 'claude' ? <BotBrowserPanel bot={bot} browser={data.browser} pc call={call} onControl={who => onBrowserControl(bot.id, who)} onClose={() => setSide(old => ({ ...old, view: 'bot' }))} side onFile={onFile} />
-              : <>{data.browser?.control?.[bot.id] === 'person' ? <View style={{ padding: 12 }}><ReturnCard bot={bot} onReturn={() => onBrowserControl(bot.id, 'bot')} /></View> : null}
-                <BrowserCards key={bot.id} bot={bot} call={call} onOpen={() => setFull(true)} /></>}
+            {native && !ownAccountBrowser(panelBot) ? <>{panelBot && data.browser?.control?.[panelBot.id] === 'person' ? <View style={{ padding: 12 }}><ReturnCard bot={panelBot} onReturn={() => onBrowserControl(panelBot.id, 'bot')} /></View> : null}
+              <BrowserCards onOpen={() => setFull(true)} /></> : !panelBot ? <Text style={[s.line, { padding: 24, textAlign: 'center' }]}>Abra a conversa de um bot para ver o navegador dele.</Text>
+              : browserMode(panelBot) === 'claude' ? <BotBrowserPanel bot={panelBot} browser={data.browser} pc={true} call={call} onControl={who => onBrowserControl(panelBot.id, who)} onClose={() => setSide(old => ({ ...old, view: 'bot' }))} side onFile={onFile} />
+              : <>{data.browser?.control?.[panelBot.id] === 'person' ? <View style={{ padding: 12 }}><ReturnCard bot={panelBot} onReturn={() => onBrowserControl(panelBot.id, 'bot')} /></View> : null}
+                <BrowserCards key={panelBot.id} bot={panelBot} call={call} onOpen={() => setFull(true)} /></>}
           </View>
-          : <DesktopBotPanel bot={bot} room={room} data={data} call={call} onClose={() => setSide(old => ({ ...old, open: false }))} onProfile={target => onProfile?.(target)} onBrowser={() => setSide(old => ({ ...old, view: 'browser' }))} onPage={openPage} onRespond={onRespond} approvalBusy={approvalBusy} onRoom={targetId => { onPage(null); onRoom?.(targetId); }} onOpen={targetId => { onPage(null); onOpen?.(targetId); }} />}
+          : <DesktopBotPanel bot={panelBot} room={panelRoom} data={data} call={call} onClose={() => setSide(old => ({ ...old, open: false }))} onProfile={target => onProfile?.(target)} onBrowser={() => setSide(old => ({ ...old, view: 'browser' }))} onPage={openPage} onRespond={onRespond} approvalBusy={approvalBusy} onRoom={targetId => { onPage(null); onRoom?.(targetId); }} onOpen={targetId => { onPage(null); onOpen?.(targetId); }} />}
       </SideFrame>
     </DesktopReveal>
-    {full && (bot || native) ? <BrowserFull bot={bot} data={data} call={call} onControl={who => onBrowserControl(bot?.id, who)} onFile={onFile} onClose={() => setFull(false)} onSend={onSend} /> : null}
-    <Palette visible={palette} onClose={() => setPalette(false)} bots={bots} rooms={roomList} onOpen={id => { onPage(null); onOpen(id); }} onRoom={id => { onPage(null); onRoom(id); }} onSearch={onSearch} onCreate={onCreate} onNewRoom={onNewRoom} onPage={openPage} onHelp={() => setHelp(true)} onReport={() => setReport(true)} />
+    {full && (panelBot || native) ? <BrowserFull bot={panelBot} data={data} call={call} onControl={who => onBrowserControl(panelBot?.id, who)} onFile={onFile} onClose={() => setFull(false)} onSend={onSend} /> : null}
+    <Palette visible={palette} onClose={() => setPalette(false)} bots={bots} rooms={allRooms} onOpen={id => { onPage(null); onOpen(id); }} onRoom={id => { onPage(null); onRoom(id); }} onSearch={onSearch} onCreate={onCreate} onNewRoom={onNewRoom} onPage={openPage} onHelp={() => setHelp(true)} onReport={() => setReport(true)} />
     <Help visible={help} onClose={() => setHelp(false)} onGuide={() => { setHelp(false); onPage('guide'); }} />
     <ReportSheet visible={report} onClose={() => setReport(false)} />
     {menu ? <Modal transparent visible animationType="none" onRequestClose={() => setMenu(null)}><Pressable style={{ flex: 1 }} onPress={() => setMenu(null)} onContextMenu={event => { event?.preventDefault?.(); setMenu(null); }}>

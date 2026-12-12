@@ -15,6 +15,12 @@ const s = themed(() => ({
   headSub: { color: C.muted, fontFamily: F.m, fontSize: 12.5 },
   searchBtn: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: C.surface },
   item: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 48, paddingHorizontal: 10, borderRadius: 16 },
+  itemRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  itemEnd: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
+  sideItem: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44, paddingLeft: 24, paddingRight: 10, borderRadius: 14 },
+  sideText: { color: C.text2, fontFamily: F.m, fontSize: 14, lineHeight: 19 },
+  sideAll: { minHeight: 44, justifyContent: 'center', paddingLeft: 56, paddingRight: 10, borderRadius: 14 },
+  sideAllText: { color: C.accent, fontFamily: F.s, fontSize: 13 },
   itemOn: { backgroundColor: C.surface },
   itemIcon: { width: 24, height: 24, alignItems: 'center', justifyContent: 'center' },
   itemText: { color: C.text, fontFamily: F.s, fontSize: 15.5, lineHeight: 20 },
@@ -61,12 +67,36 @@ export function Drawer({ visible, onClose, items, footer, head, onSearch }) {
         {head ? <View style={s.head}><Avatar bot={head.bot} size={46} animated={false} /><View style={{ flex: 1, minWidth: 0 }}><Text style={s.headName} numberOfLines={1}>{head.bot.name}</Text><Text style={s.headSub} numberOfLines={1}>{head.sub}</Text></View>{searchButton}</View>
           : <View style={s.brand}><Text style={s.brandText}>mybots</Text><View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: C.accent, marginTop: 8 }} /><View style={{ flex: 1 }} />{searchButton}</View>}
         <ScrollView>
-          {items.map(item => item.rule ? <View key={item.key} style={s.rule} /> : item.section ? <Text key={item.key} style={s.section}>{item.section}</Text> : <Pressable key={item.key} accessibilityRole="button" accessibilityLabel={item.label} accessibilityState={{ selected: Boolean(item.on) }}
-            onPress={() => { onClose(); item.onPress?.(); }} style={({ pressed }) => [s.item, item.on && s.itemOn, item.bot && { minHeight: 56 }, pressed && { opacity: 0.7 }]}>
-            {item.bot ? <Avatar bot={item.bot} size={38} animated={false} /> : <View style={s.itemIcon}><Icon name={item.icon} size={22} color={item.on ? C.accent : C.text} /></View>}
-            <View style={{ flex: 1, justifyContent: 'center' }}><Text style={[s.itemText, item.on && s.itemTextOn]} numberOfLines={1}>{item.label}</Text>{item.sub ? <Text style={[s.sub, item.subColor && { color: item.subColor }]} numberOfLines={1}>{item.sub}</Text> : null}</View>
-            {item.dot ? <View style={s.dot} accessibilityLabel="precisa de você" /> : item.count ? <Text style={s.count}>{item.count}</Text> : null}
-          </Pressable>)}
+          {items.map(item => {
+            if (item.rule) return <View key={item.key} style={s.rule} />;
+            if (item.section) return <Text key={item.key} style={s.section}>{item.section}</Text>;
+            if (item.sideAll) {
+              return <Pressable key={item.key} accessibilityRole="button" accessibilityLabel={item.accessibilityLabel || item.label} onPress={item.onPress}
+                style={({ pressed }) => [s.sideAll, pressed && { opacity: 0.7 }]}>
+                <Text style={s.sideAllText}>{item.label}</Text>
+              </Pressable>;
+            }
+            const rowStyle = item.sideChat ? [s.sideItem, item.on && s.itemOn] : [s.item, item.on && s.itemOn, item.bot && { minHeight: 56 }];
+            const mainPress = <Pressable key={item.end ? undefined : item.key} accessibilityRole="button" accessibilityLabel={item.label} accessibilityState={{ selected: Boolean(item.on) }}
+              onPress={() => { if (!item.keepOpen) onClose(); item.onPress?.(); }} style={({ pressed }) => [...rowStyle, item.end && { flex: 1, minWidth: 0 }, pressed && { opacity: 0.7 }]}>
+              {item.bot ? <Avatar bot={item.bot} size={38} animated={false} />
+                : <View style={s.itemIcon}><Icon name={item.icon || 'chat'} size={item.sideChat ? 17 : 22} color={item.on ? C.accent : item.sideChat ? C.muted : C.text} /></View>}
+              <View style={{ flex: 1, minWidth: 0, justifyContent: 'center' }}>
+                <Text style={[item.sideChat ? s.sideText : s.itemText, item.on && s.itemTextOn]} numberOfLines={1}>{item.label}</Text>
+                {item.sub ? <Text style={[s.sub, item.subColor && { color: item.subColor }]} numberOfLines={1}>{item.sub}</Text> : null}
+              </View>
+              {item.dot ? <View style={s.dot} accessibilityLabel="precisa de você" /> : item.count ? <Text style={s.count}>{item.count}</Text> : null}
+            </Pressable>;
+            if (!item.end) return mainPress;
+            return <View key={item.key} style={s.itemRow}>
+              {mainPress}
+              <Pressable accessibilityRole="button" accessibilityLabel={item.end.label}
+                onPress={() => { if (!item.end.keepOpen) onClose(); item.end.onPress?.(); }}
+                style={({ pressed }) => [s.itemEnd, pressed && { opacity: 0.7 }]}>
+                <Icon name={item.end.icon} size={18} color={C.muted} />
+              </Pressable>
+            </View>;
+          })}
         </ScrollView>
         {footer ? <Text style={s.foot}>{footer}</Text> : null}
       </Animated.View>

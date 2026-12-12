@@ -321,8 +321,9 @@ export function SearchSheet({ visible, initialQuery = '', call, bots = [], rooms
             {hasQuery && results ? <>
               {renderGroup('Conversas', chats, (item, idx) => {
                 const who = nameOfChat(item);
+                const chatRoom = item.kind === 'room' ? rooms.find(r => r.id === item.ownerId) : null;
                 const snippet = item.snippet || item.message.text || '';
-                const sub = `${who}${item.kind === 'room' ? ' · sala' : ''} · ${relativeDay(item.message.createdAt)}`;
+                const sub = `${who}${item.kind === 'room' ? (chatRoom?.side ? ' · assunto' : ' · sala') : ''} · ${relativeDay(item.message.createdAt)}`;
                 return <Pressable key={item.message.id} accessibilityRole="button"
                   accessibilityLabel={`Abrir mensagem de ${who}: ${snippet}`}
                   onPress={() => { remember(query); onOpen?.(item); onClose(); }}

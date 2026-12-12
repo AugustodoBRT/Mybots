@@ -14,7 +14,7 @@ const NEGOTIATION_STATUS = { active: 'em andamento', awaiting_you: 'espera você
 /** Salas page on desktop: lists all multi-bot rooms and creates new ones. */
 export function RoomsPage({ rooms = [], bots = [], onRoom, onNewRoom, onEditRoom }) {
   const liveBots = bots.filter(bot => !bot.deletedAt);
-  const rows = rooms.filter(room => !room.deletedAt).map(room => {
+  const rows = rooms.filter(room => !room.deletedAt && !room.side).map(room => {
     const members = (room.botIds || []).map(id => liveBots.find(bot => bot.id === id)).filter(Boolean);
     const latest = latestInRoom(room);
     const who = latest?.role === 'user' ? 'Você' : members.find(bot => bot.id === latest?.botId)?.name;

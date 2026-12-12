@@ -5,7 +5,7 @@ import { styles } from '../styles';
 import { C, Icon, F, themed } from '../theme';
 import { embeddedEnabled, embeddedSupported, nativeAvailable, passwordsList } from '../native';
 import { desktop, desktopBus } from '../desktop';
-import { Avatar, PersonName, ComputerPanel, DesktopPair, WidgetRow, PhoneAccess, ScreenOff, UpdateCard } from './shared';
+import { Avatar, PersonName, ComputerPanel, DesktopPair, WidgetRow, PhoneAccess, ScreenOff, UpdateCard, WalletPanel } from './shared';
 import { GoogleAccounts } from './GoogleAccounts';
 import { AiAccounts } from './AiAccounts';
 import { EmbeddedConnect } from './EmbeddedConnect';
@@ -73,6 +73,37 @@ function aiSummary(aiAccounts) {
   const extra = new Set(); let count = 0;
   for (const device of [aiAccounts?.here, aiAccounts?.computer]) for (const [provider, list] of Object.entries(device?.accounts || {})) for (const item of list) if (!item.default) { count++; extra.add(provider); }
   return count ? `${count} ${count > 1 ? 'contas extras' : 'conta extra'} em ${extra.size} ${extra.size > 1 ? 'IAs' : 'IA'}` : 'Mais de uma conta de Claude, Codex e outras';
+}
+
+const NEGOTIATION_STATUS = { active: 'em andamento', awaiting_you: 'espera você', closed: 'encerrada', cancelled: 'cancelada', expired: 'vencida' };
+
+/** Maquete: Carteira nos Ajustes (no celular mostra os cartões; no PC explica que cartões ficam no celular e lista negociações). */
+function WalletSettingsPage({ bots = [], negotiations = [], onOpenProfile, remote }) {
+  const rows = (negotiations || []).filter(item => bots.some(bot => bot.id === item.botId));
+  return <>
+    {!desktop && nativeAvailable && !remote ? <WalletPanel bots={bots} /> : <Card style={s.padded}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 8 }}>
+        <View style={{ width: 40, height: 40, borderRadius: 13, alignItems: 'center', justifyContent: 'center', backgroundColor: C.surface2 }}>
+          <Icon name="wallet" size={19} color={C.accent} />
+        </View>
+        <Text style={{ color: C.text, fontFamily: F.b, fontSize: 16 }}>Carteira no celular</Text>
+      </View>
+      <Note style={s.note}>Os cartões e regras de pagamento ficam guardados só no celular, onde o MyBots confere a loja e preenche o pagamento com segurança.</Note>
+    </Card>}
+    <Heading>Negociações</Heading>
+    {rows.length ? <Group rows={rows.map(item => {
+      const bot = bots.find(entry => entry.id === item.botId);
+      return {
+        key: item.id,
+        title: item.objective,
+        sub: `${bot?.name || 'Bot'} · ${NEGOTIATION_STATUS[item.status] || item.status}`,
+        picture: bot ? <Avatar bot={bot} size={38} animated={false} /> : undefined,
+        onPress: bot && onOpenProfile ? () => onOpenProfile(bot, 'negotiate') : undefined
+      };
+    })} /> : <Card style={s.padded}>
+      <Note style={s.note}>Nenhuma negociação aberta. Abra o perfil de um bot na aba Negociar para definir um mandato de compra ou venda.</Note>
+    </Card>}
+  </>;
 }
 
 const s = themed(() => ({
@@ -228,10 +259,11 @@ export function SettingsSheet({ visible, inline, onClose, a }) {
     { key: 'devices', icon: 'laptop', title: 'Dispositivos', summary: 'Celular, computador e pareamento', keywords: ['sincronizar', 'qr', 'widget', 'bateria', 'tela apagada', 'usar só neste celular', 'parear'] },
     { key: 'permissions', icon: 'shield', title: 'Permissões', summary: 'Acesso dos bots, tabelas e limites', keywords: ['github', 'tela', 'comandos', 'orçamento', 'gastos'] },
     ...(nativeAvailable || desktop ? [{ key: 'secrets', icon: 'key', title: nativeAvailable && !desktop ? 'Senhas e carteira' : 'Senhas', summary: passwords ? passwordSummary(passwords, bots) : 'Senhas de sites e acesso por bot', keywords: ['cartões', 'compras', 'pagamento', 'importar', 'cofre'] }] : []),
+    ...(desktop || (nativeAvailable && !remote) ? [{ key: 'wallet', icon: 'wallet', title: 'Carteira', summary: desktop ? 'Cartões no celular e negociações' : 'Cartões, limites e negociações', keywords: ['cartão', 'cartões', 'compras', 'pagamento', 'negociações'] }] : []),
     { key: 'appearance', icon: 'sun', title: 'Aparência', summary: 'Tema claro, escuro ou do sistema', keywords: ['visual', 'cores'] },
     { key: 'backup', icon: 'download', title: 'Dados e backup', summary: 'Cópias dos dados, importação e reset', keywords: ['restaurar', 'salvar', 'diagnóstico', 'copiar', 'conversas', 'resetar', 'apagar'] },
     { key: 'about', icon: 'info', title: 'Novidades', summary: a.update?.info?.currentName ? `MyBots ${a.update.info.currentName}` : 'Versão, atualizações e privacidade', keywords: ['versão', 'atualização', 'privacidade'] },
-    { key: 'report', icon: 'alert', title: 'Ajuda e relatar problema', summary: 'Guia de uso, diagnóstico e sugestões', keywords: ['erro', 'defeito', 'diagnóstico', 'melhoria', 'passo a passo'] }
+    { key: 'report', icon: 'alert', title: 'Ajuda', summary: 'Como usar, diagnóstico e reportar problema', keywords: ['erro', 'defeito', 'diagnóstico', 'melhoria', 'passo a passo', 'reportar', 'atalhos', 'guia', 'como usar'] }
   ];
   const shown = matchCategories(query, categories);
   const active = page || (wide ? 'general' : null);
@@ -316,7 +348,7 @@ export function SettingsSheet({ visible, inline, onClose, a }) {
       <Heading>Limites e tabelas</Heading>
       {group([
         { icon: 'list', title: 'Tabelas e limites', sub: 'Leitura, escrita e orçamento mensal por bot', onPress: () => setPage('controls') },
-        nativeAvailable && !desktop && { icon: 'wallet', title: 'Carteira', sub: 'Limites para compras e quais bots podem usar os cartões', onPress: () => { onClose(); a.openWallet(); } }
+        nativeAvailable && !desktop && !remote && { icon: 'wallet', title: 'Carteira', sub: 'Limites para compras e quais bots podem usar os cartões', onPress: () => setPage('wallet') }
       ])}
       {!desktop && !remote && nativeAvailable ? <PhoneAccess stats={data?.notifications} lastPoll={data?.botNotices?.lastPoll} /> : null}
     </>;
@@ -325,9 +357,10 @@ export function SettingsSheet({ visible, inline, onClose, a }) {
       <Note style={s.note}>O bot pode preencher uma senha no site autorizado. A IA não lê a senha.</Note>
       {group([
         { icon: 'key', title: 'Senhas guardadas', sub: passwords ? passwordSummary(passwords, bots) : 'Abrir a lista', onPress: () => setPage('passwords') },
-        !desktop && { icon: 'wallet', title: 'Carteira', sub: 'Cartões, limites e extrato', onPress: () => { onClose(); a.openWallet(); } }
+        !desktop && { icon: 'wallet', title: 'Carteira', sub: 'Cartões, limites e extrato', onPress: () => setPage('wallet') }
       ])}
     </>;
+    if (key === 'wallet') return <WalletSettingsPage bots={bots} negotiations={data?.negotiations || []} onOpenProfile={openProfile} remote={remote} />;
     if (key === 'appearance') return <AppearancePage value={data?.person?.theme || 'dark'} onSave={theme => savePerson({ theme })} />;
     if (key === 'backup') return <>
       <Note style={s.note}>Suas conversas ficam nos seus aparelhos.</Note>
@@ -355,7 +388,10 @@ export function SettingsSheet({ visible, inline, onClose, a }) {
       </> : null}
     </>;
     if (key === 'report') return <>
-      {group([{ icon: 'book', title: 'Como usar o MyBots', sub: 'Guia para começar', onPress: onGuide }])}
+      {group([
+        { icon: 'book', title: 'Como usar o MyBots', sub: 'Guia para começar', onPress: onGuide },
+        ...(desktop ? [{ icon: 'info', title: 'Atalhos do teclado', sub: 'Ctrl+K, Ctrl+Shift+F, Ctrl+N, Ctrl+1…', onPress: () => { onClose(); desktopBus.emit('open-help'); } }] : [])
+      ])}
       {backupAvailable ? <><Heading>Diagnóstico</Heading>
         <Card style={[s.padded, s.stack]}>
           <Pill title="Ver diagnóstico do aparelho" icon="info" ghost disabled={a.busy} onPress={() => a.maintenance(() =>

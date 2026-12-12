@@ -35,7 +35,7 @@ const ASKS = [
  * Computador (maquetes 30–36 e 57): visão geral do PC pareado (ou da própria janela do PC), prévia, controle,
  * documentos/arquivos, navegador dos bots, trabalhos em segundo plano, senhas e pareamento.
  */
-export function ComputerScreen({ onMenu, menuDot, call, reload, remote, pcLink, pcVia, setupBusy, setupError, pairPc, forgetPc, useComputerOnly, onAsk, onOpenBot, onFileAction, fileBusy, fileNote, allowShare = false }) {
+export function ComputerScreen({ onMenu, onNotifications, bellCount = 0, call, reload, remote, pcLink, pcVia, setupBusy, setupError, pairPc, forgetPc, useComputerOnly, onAsk, onOpenBot, onFileAction, fileBusy, fileNote, allowShare = false }) {
   const data = useStore(selectHome);
   const [view, setView] = useState(null);
   const [openFile, setOpenFile] = useState(null);
@@ -131,8 +131,11 @@ export function ComputerScreen({ onMenu, menuDot, call, reload, remote, pcLink, 
 
   return <View style={s.screen}>
     <TopBar title="Computador"
-      left={<RoundButton icon="menu" label={menuDot ? 'Abrir o menu, algo espera você' : 'Abrir o menu'} onPress={onMenu} dot={menuDot} />}
-      right={<RoundButton icon="plus" label={onDesktop ? 'Conectar celular' : 'Parear computador'} onPress={() => setView('pair')} />} />
+      left={<RoundButton icon="menu" label="Abrir o menu" onPress={onMenu} />}
+      right={<View style={{ flexDirection: 'row', gap: 8 }}>
+        {!desktop && onNotifications ? <RoundButton icon="bell" label={bellCount ? `Notificações, ${bellCount} ${bellCount === 1 ? 'pendência ou aviso' : 'pendências ou avisos'}` : 'Notificações'} count={bellCount} onPress={onNotifications} /> : null}
+        <RoundButton icon="plus" label={onDesktop ? 'Conectar celular' : 'Parear computador'} onPress={() => setView('pair')} />
+      </View>} />
     <Page>
       <View style={s.statusRow}>
         <View style={[s.dot, { backgroundColor: dotColor }]} />

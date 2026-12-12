@@ -7,6 +7,7 @@ import { botStateInfo } from '../mascot-state';
 import { TopBar, RoundButton, Group, Pill, Note, Page } from '../components/kit';
 import { VisualView, StyleView, BrainView, BotMemoryView, DiaryView, InitiativeView, UsageView } from '../components/MyBotViews';
 import { FACE_COLORS, botColor } from '../../lib/mimo.mjs';
+import { desktop } from '../desktop';
 import { C, F, themed } from '../theme';
 
 const s = themed(() => ({
@@ -32,10 +33,12 @@ function initiativeSummary(initiative) {
  * Meu bot (maquetes 37, 38, 41–43 e 58): o Chefe no centro com o bichinho animado e estado escrito,
  * seguido de Visual, Jeito de ser, Cérebro, Memória (tópicos + atalho), Diário, Iniciativa, Conectores e Uso.
  */
-export function MyBotScreen({ onStyleSave, loadDiary, onMenu, menuDot, onProfile, onMemory, onOpenMap, onCanvas, onTeam, onUsage, onSettings, onCreateChief, call, reload, onAsk, onRefreshLimits }) {
+export function MyBotScreen({ onStyleSave, loadDiary, onMenu, menuDot, onNotifications, bellCount = 0, onProfile, onMemory, onOpenMap, onCanvas, onTeam, onUsage, onSettings, onCreateChief, call, reload, onAsk, onRefreshLimits, initialView = null }) {
   const data = useStore(selectHome);
-  const [view, setView] = useState(null);
+  const [view, setView] = useState(initialView);
   const [meta, setMeta] = useState({ memoryCount: null, memoryPaused: false, diaryDay: undefined });
+
+  useEffect(() => { if (initialView) setView(initialView); }, [initialView]);
 
   useEffect(() => {
     if (!view) return undefined;
@@ -61,7 +64,8 @@ export function MyBotScreen({ onStyleSave, loadDiary, onMenu, menuDot, onProfile
   if (!data) return null;
   const bots = (data.bots || []).filter(bot => !bot.deletedAt);
   const chief = bots.find(bot => bot.isChief);
-  const top = <TopBar title="Meu bot" left={<RoundButton icon="menu" label={menuDot ? 'Abrir o menu, algo espera você' : 'Abrir o menu'} onPress={onMenu} dot={menuDot} />} />;
+  const bell = !desktop && onNotifications ? <RoundButton icon="bell" label={bellCount ? `Notificações, ${bellCount} ${bellCount === 1 ? 'pendência ou aviso' : 'pendências ou avisos'}` : 'Notificações'} count={bellCount} onPress={onNotifications} /> : null;
+  const top = <TopBar title="Meu bot" left={<RoundButton icon="menu" label="Abrir o menu" onPress={onMenu} />} right={bell} />;
 
   if (!chief) {
     return <View style={s.screen}>{top}<Page>

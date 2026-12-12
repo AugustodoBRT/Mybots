@@ -81,7 +81,7 @@ export function PersonMemoryScreen({ call, version, initialArea = null, onClose,
     sub: item.lines.length === 1 ? '1 lembrança' : `${item.lines.length} lembranças`, onPress: () => { setMessage(''); setArea(item.id); } }));
   const title = topic?.title || (area === 'history' ? 'Histórico' : 'Memória');
   return <View style={s.screen}>
-    <TopBar title={title} left={!desktop || area || confirm ? <RoundButton icon="back" label="Voltar" onPress={back} /> : null} />
+    <TopBar title={title} left={onClose || area || confirm ? <RoundButton icon="back" label="Voltar" onPress={back} /> : null} />
     <HistoryImport visible={importing} onClose={() => setImporting(false)} call={call} onOpenChief={onOpenChief} />
     <Page tabs={false}>
       {error ? <Note style={{ color: C.red }}>{error}</Note> : null}

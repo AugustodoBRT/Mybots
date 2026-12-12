@@ -18,7 +18,7 @@ const steps = () => [
   ['plus', 'Crie seus bots', 'Um para cada assunto: estudos, vagas, finanças… Em cada um você escolhe a IA e o modelo, no alto da conversa.'],
   ['check', 'Você decide o que importa', 'Antes de ações sensíveis aparece um cartão para aprovar ou recusar.'],
   ['bolt', 'Peça rotinas', 'Por exemplo: "todo dia às 8h, veja minhas tarefas e me avise".'],
-  ['alert', 'Algo errado?', desktop ? 'O botão Reportar, na barra lateral, manda direto para quem faz o MyBots.' : 'Em Ajustes → Reportar você manda direto para quem faz o MyBots.']
+  ['alert', 'Algo errado?', 'Em Ajustes → Ajuda você manda direto para quem faz o MyBots.']
 ];
 
 // On the computer's window: each AI with its state and one button that opens a terminal already doing the next step.

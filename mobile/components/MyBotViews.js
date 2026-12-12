@@ -555,6 +555,13 @@ export function UsageView({ data, onRefreshLimits, onUsage, onBack }) {
         <Text style={s.emptyTitle}>Sem respostas registradas ainda</Text>
         <Text style={s.emptySub}>Depois das primeiras conversas, aparecem aqui os tokens e o gasto estimado de cada bot na semana.</Text>
       </Card>}
+      {data.interruptions?.length ? <>
+        <Heading>Interrupções</Heading>
+        <Group rows={data.interruptions.slice(0, 5).map(item => ({
+          key: item.id, icon: 'clock', title: item.detail,
+          sub: new Date(item.created_at).toLocaleString('pt-BR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })
+        }))} />
+      </> : null}
     </Page>
     {onUsage ? <View style={s.footer}>
       <Pill title="Ver atividade completa" ghost onPress={onUsage} />

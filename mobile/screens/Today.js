@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { View, Text, Pressable } from 'react-native';
+import { desktop } from '../desktop';
 import { useStore } from '../state/useStore';
 import { selectHome } from '../state/store';
-import { canDraftWithChief, canOfferWeekly } from '../state/ideas';
+import { canDraftWithChief, canOfferWeekly, ideaCatalog, offersFor } from '../state/ideas';
 import { Avatar, ApprovalCard, Notice, UpdateCard, ItemsByDeadline, greeting, offline } from '../components/shared';
 import { DecisionCard } from '../components/Message';
 import { TopBar, RoundButton, Heading, Card, Group, Pill, Note, Page } from '../components/kit';
@@ -16,6 +17,9 @@ const s = themed(() => ({
   question: { color: C.text, fontFamily: F.s, fontSize: 15.5, marginTop: 3 },
   stop: { paddingHorizontal: 14, minHeight: 44, borderRadius: 22, justifyContent: 'center', backgroundColor: C.surface2 },
   stopText: { color: C.red, fontFamily: F.b, fontSize: 13 },
+  sectionHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  allBtn: { flexDirection: 'row', alignItems: 'center', gap: 3, minHeight: 44, paddingLeft: 10, paddingRight: 4, marginTop: 6 },
+  allText: { color: C.accent, fontFamily: F.s, fontSize: 13.5 },
   switchBtn: { minWidth: 48, height: 44, justifyContent: 'center', alignItems: 'center' },
   switchRail: { width: 46, height: 28, borderRadius: 14, backgroundColor: C.surface2, borderWidth: 1, borderColor: C.line, paddingHorizontal: 2, justifyContent: 'center' },
   switchKnob: { width: 22, height: 22, borderRadius: 11, backgroundColor: C.text }
@@ -54,15 +58,35 @@ function Initiative({ chief, value, onSet, onUnwatch, canAskChief }) {
 }
 
 const TASK_WORDS = { queued: 'na fila', running: 'trabalhando', waiting_approval: 'esperando você' };
+const GOAL_AREAS = { saude: 'Saúde', relacionamentos: 'Relacionamentos', financas: 'Finanças', carreira: 'Carreira', interesses: 'Interesses', produtividade: 'Produtividade', outra: 'Outra' };
 const time = iso => new Date(iso).toLocaleString('pt-BR', { weekday: 'short', hour: '2-digit', minute: '2-digit' }).replace('.', '');
 
+function SectionHead({ title, onAll, label }) {
+  return <View style={s.sectionHead}>
+    <Heading style={{ marginTop: 14, marginBottom: 8 }}>{title}</Heading>
+    {onAll ? <Pressable accessibilityRole="button" accessibilityLabel={label || `Ver tudo: ${title}`} onPress={onAll}
+      style={({ pressed }) => [s.allBtn, pressed && { opacity: 0.7 }]}>
+      <Text style={s.allText}>Ver tudo</Text>
+      <Icon name="right" size={14} color={C.accent} />
+    </Pressable> : null}
+  </View>;
+}
+
 /**
- * Hoje (redesign, stage 1): the day in one place, with what the app already knows. What waits for the person first (decisions and
- * approvals), then what is being done, the deadlines and the routines ahead. The Chefe greets from the top.
+ * Hoje (redesign, stage 1 + menu enxuto): the day in one place, with what waits, tasks, deadlines, routines,
+ * Metas, Feed and Ideias (at most 3 items per section, empty sections hidden).
  */
-export function TodayScreen({ onInitiative, onUnwatch, onMenu, menuDot, onActivity, onNotifications, unreadNotices = 0, onRespond, approvalBusy, onCancelTask, onComplete, onRoutines, onWeekly, onOpenChat, error, onRetry, onLogs, onConnection, update, onUpdate, onUpdateDismiss }) {
+export function TodayScreen({ onInitiative, onUnwatch, onMenu, onNotifications, bellCount = 0, unreadNotices = 0, onRespond, approvalBusy, onCancelTask, onComplete, onRoutines, onGoals, onFeed, onIdeas, onDraft, onWeekly, onOpenChat, call, feedVersion = 0, initialFeed = null, error, onRetry, onLogs, onConnection, update, onUpdate, onUpdateDismiss }) {
   const data = useStore(selectHome);
   const [weekly, setWeekly] = useState(''); const [hidden, setHidden] = useState({});
+  const [feed, setFeed] = useState(initialFeed);
+  useEffect(() => {
+    if (initialFeed) { setFeed(initialFeed); return undefined; }
+    if (typeof call !== 'function') return undefined;
+    let live = true;
+    call('feed.get', {}).then(value => { if (live && value) setFeed(value); }).catch(() => {});
+    return () => { live = false; };
+  }, [call, feedVersion, initialFeed]);
   if (!data) return null;
   const bots = (data.bots || []).filter(bot => !bot.deletedAt);
   const chief = bots.find(bot => bot.isChief);
@@ -72,16 +96,18 @@ export function TodayScreen({ onInitiative, onUnwatch, onMenu, menuDot, onActivi
   const tasks = (data.tasks || []).filter(task => TASK_WORDS[task.state]);
   const items = (data.pendingItems || []).filter(item => item.state === 'open');
   const routines = (data.routines || []).filter(item => item.enabled && item.nextRunAt && botOf(item.botId)).sort((a, b) => a.nextRunAt.localeCompare(b.nextRunAt));
+  const activeGoals = (data.goals || []).filter(goal => !goal.completedAt);
+  const feedPosts = (initialFeed || feed)?.posts || [];
+  const ideaItems = onDraft ? [...offersFor(data), ...ideaCatalog(data).flatMap(cat => cat.ideas.map(idea => ({ ...idea, sub: idea.sub || cat.title })))] : [];
   const name = data.person?.name;
   const line = waiting ? `${waiting} ${waiting > 1 ? 'coisas esperam' : 'coisa espera'} você.` : tasks.length ? `${tasks.length} ${tasks.length > 1 ? 'trabalhos' : 'trabalho'} em andamento.` : items.length ? `${items.length} ${items.length > 1 ? 'pendências' : 'pendência'} na lista.` : 'Tudo em dia por aqui.';
   const activateWeekly = async () => { setWeekly('busy'); try { await onWeekly(); setWeekly('done'); } catch (e) { setWeekly(e?.message || 'Não consegui ativar.'); } };
   const showWeekly = onWeekly && chief && !hidden.weekly && canOfferWeekly(data);
+  const bellTotal = bellCount || unreadNotices;
+  const hasAnything = waiting || tasks.length || items.length || routines.length || activeGoals.length || feedPosts.length || ideaItems.length;
   return <View style={{ flex: 1, backgroundColor: C.bg }}>
-    <TopBar title="Hoje" left={<RoundButton icon="menu" label={menuDot ? 'Abrir o menu, algo espera você' : 'Abrir o menu'} onPress={onMenu} dot={menuDot} />}
-      right={<View style={{ flexDirection: 'row', gap: 8 }}>
-        {onNotifications ? <RoundButton icon="bell" label={unreadNotices ? 'Notificações, há avisos não lidos' : 'Notificações'} dot={unreadNotices > 0} onPress={onNotifications} /> : null}
-        <RoundButton icon="activity" label="Tudo o que aconteceu" onPress={onActivity} />
-      </View>} />
+    <TopBar title="Hoje" left={<RoundButton icon="menu" label="Abrir o menu" onPress={onMenu} />}
+      right={!desktop && onNotifications ? <RoundButton icon="bell" label={bellTotal ? `Notificações, ${bellTotal} ${bellTotal === 1 ? 'pendência ou aviso' : 'pendências ou avisos'}` : 'Notificações'} count={bellTotal} onPress={onNotifications} /> : null} />
     <Page>
       <Pressable accessibilityRole="button" accessibilityLabel={chief ? `Conversar com ${chief.name}` : 'Conversa'} onPress={onOpenChat} style={s.hello}>
         {chief ? <Avatar bot={chief} size={58} state={waiting ? 'waiting' : 'idle'} mood={waiting ? 'acenando' : undefined} animated={false} /> : null}
@@ -99,17 +125,45 @@ export function TodayScreen({ onInitiative, onUnwatch, onMenu, menuDot, onActivi
       </Card>)}
       {approvals.map(approval => <ApprovalCard key={approval.id} approval={approval} bot={botOf(approval.botId)} onRespond={onRespond} busy={approvalBusy === approval.id} />)}
 
-      {tasks.length ? <Heading>Fazendo agora</Heading> : null}
-      <Group rows={tasks.map(task => { const bot = botOf(task.bot_id) || { name: 'Bot' }; return {
-        key: task.id, title: bot.name, sub: offline(data, task.bot_id) ? 'esperando o computador' : TASK_WORDS[task.state],
-        picture: <Avatar bot={bot} size={40} state={task.state === 'waiting_approval' ? 'waiting' : 'working'} animated={false} />,
-        end: <Pressable accessibilityRole="button" accessibilityLabel={`Parar ${bot.name}`} onPress={() => onCancelTask(task.id)} style={({ pressed }) => [s.stop, pressed && { opacity: 0.7 }]}><Text style={s.stopText}>Parar</Text></Pressable> }; })} />
+      {tasks.length ? <>
+        <SectionHead title="Fazendo agora" onAll={tasks.length > 3 ? onNotifications : null} label="Ver tudo: Fazendo agora" />
+        <Group rows={tasks.slice(0, 3).map(task => { const bot = botOf(task.bot_id) || { name: 'Bot' }; return {
+          key: task.id, title: bot.name, sub: offline(data, task.bot_id) ? 'esperando o computador' : TASK_WORDS[task.state],
+          picture: <Avatar bot={bot} size={40} state={task.state === 'waiting_approval' ? 'waiting' : 'working'} animated={false} />,
+          end: <Pressable accessibilityRole="button" accessibilityLabel={`Parar ${bot.name}`} onPress={() => onCancelTask(task.id)} style={({ pressed }) => [s.stop, pressed && { opacity: 0.7 }]}><Text style={s.stopText}>Parar</Text></Pressable> }; })} />
+      </> : null}
 
       {items.length ? <><Heading>Prazos e pendências</Heading><ItemsByDeadline items={items} bots={bots} onComplete={onComplete} /></> : null}
 
-      {routines.length ? <Heading>Rotinas que vêm aí</Heading> : null}
-      <Group rows={[...routines.slice(0, 4).map(item => ({ key: item.id, icon: 'bolt', title: item.title, sub: `${time(item.nextRunAt)} · ${botOf(item.botId)?.name}`, onPress: onRoutines })),
-        routines.length > 4 ? { key: 'all', icon: 'list', title: `Ver todas (${routines.length})`, onPress: onRoutines } : null]} />
+      {routines.length ? <>
+        <SectionHead title="Rotinas que vêm aí" onAll={routines.length > 3 ? onRoutines : null} label="Ver todas as rotinas" />
+        <Group rows={routines.slice(0, 3).map(item => ({ key: item.id, icon: 'bolt', title: item.title, sub: `${time(item.nextRunAt)} · ${botOf(item.botId)?.name}`, onPress: onRoutines }))} />
+      </> : null}
+
+      {activeGoals.length ? <>
+        <SectionHead title="Metas" onAll={onGoals} />
+        <Group rows={activeGoals.slice(0, 3).map(goal => ({
+          key: goal.id, icon: 'calendar', tint: C.accent, title: goal.title,
+          sub: [GOAL_AREAS[goal.area], goal.progress, goal.nextStep && `Próximo passo: ${goal.nextStep}`].filter(Boolean).join(' · ') || 'Em andamento',
+          subLines: 1, onPress: onGoals
+        }))} />
+      </> : null}
+
+      {feedPosts.length ? <>
+        <SectionHead title="Feed" onAll={onFeed} />
+        <Group rows={feedPosts.slice(0, 3).map(post => ({
+          key: post.id, icon: 'book', tint: C.accent, title: post.title,
+          sub: `${post.topic} · ${post.text}`, subLines: 2, onPress: onFeed
+        }))} />
+      </> : null}
+
+      {ideaItems.length ? <>
+        <SectionHead title="Ideias" onAll={onIdeas} />
+        <Group rows={ideaItems.slice(0, 3).map(item => ({
+          key: item.title, icon: item.icon || 'spark', tint: C.accent, title: item.title,
+          sub: item.sub, subLines: 1, onPress: () => onDraft(item.prompt)
+        }))} />
+      </> : null}
 
       {showWeekly ? <><Heading>Para começar</Heading>
         <Card style={{ paddingVertical: 14 }}>
@@ -123,7 +177,7 @@ export function TodayScreen({ onInitiative, onUnwatch, onMenu, menuDot, onActivi
 
       {chief && data.initiative ? <Initiative chief={chief} value={data.initiative} onSet={onInitiative} onUnwatch={onUnwatch} canAskChief={canDraftWithChief(data)} /> : null}
 
-      {!waiting && !tasks.length && !items.length && !routines.length ? <Note style={{ marginTop: 18 }}>Quando um bot pedir sua decisão, começar um trabalho ou tiver um prazo, aparece aqui.</Note> : null}
+      {!hasAnything ? <Note style={{ marginTop: 18 }}>Quando um bot pedir sua decisão, começar um trabalho ou tiver um prazo, aparece aqui.</Note> : null}
     </Page>
   </View>;
 }

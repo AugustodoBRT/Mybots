@@ -20,7 +20,7 @@ const s = themed(() => ({
   error: { color: C.red }
 }));
 
-export function FeedScreen({ call, version, onMenu, onDiscuss, nextRound, canPublish }) {
+export function FeedScreen({ call, version, onMenu, onBack, onDiscuss, nextRound, canPublish }) {
   const [feed, setFeed] = useState(null);
   const [error, setError] = useState('');
   const [draft, setDraft] = useState(null);
@@ -54,6 +54,7 @@ export function FeedScreen({ call, version, onMenu, onDiscuss, nextRound, canPub
   return <View style={s.screen}>
     <TopBar title={editing ? 'Instruções do Feed' : 'Feed'}
       left={editing ? <RoundButton icon="back" label="Voltar ao Feed" onPress={() => { if (!busy) { setDraft(null); setError(''); } }} />
+        : onBack ? <RoundButton icon="back" label="Voltar" onPress={onBack} />
         : desktop ? null : <RoundButton icon="menu" label="Abrir o menu" onPress={onMenu} />}
       right={!editing && feed ? <RoundButton icon="settings" label="Instruções do Feed" onPress={() => { setError(''); setDraft(feed.instructions); }} /> : null} />
     <Page tabs={false} style={s.page}>

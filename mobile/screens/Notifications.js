@@ -2,8 +2,10 @@ import { useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { desktop } from '../desktop';
 import { C, F, Icon, themed } from '../theme';
-import { Avatar } from '../components/shared';
-import { Card, LoadingCard, Note, Page, RoundButton, TopBar } from '../components/kit';
+import { ApprovalCard, Avatar } from '../components/shared';
+import { DecisionCard } from '../components/Message';
+import { ActivityFeed } from '../components/Activity';
+import { Card, Heading, LoadingCard, Note, Page, RoundButton, TopBar } from '../components/kit';
 
 const s = themed(() => ({
   screen: { flex: 1, backgroundColor: C.bg },
@@ -20,6 +22,8 @@ const s = themed(() => ({
   row: { flexDirection: 'row', alignItems: 'flex-start', gap: 11 },
   metaRow: { flexDirection: 'row', alignItems: 'center', gap: 7 },
   title: { flex: 1, color: C.text, fontFamily: F.b, fontSize: 14, lineHeight: 19 },
+  ask: { color: C.muted, fontFamily: F.s, fontSize: 12.5 },
+  question: { color: C.text, fontFamily: F.s, fontSize: 15.5, marginTop: 3 },
   dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: C.accent },
   body: { color: C.text2, fontFamily: F.m, fontSize: 13.5, lineHeight: 19, marginTop: 2 },
   status: { color: C.muted, fontFamily: F.m, fontSize: 12, marginTop: 4 },
@@ -54,10 +58,10 @@ export function filterNotices(items = [], botId = null) {
 }
 
 /**
- * Histórico de notificações (maquete 25): mostra o que cada bot avisou,
- * com filtro por bot, marcar como lido e ações rápidas (Aprovar/Recusar/Responder/Abrir).
+ * Sino único (maquete 25 + Aprovações + Atividade):
+ * "Precisa de você" (aprovações e decisões) primeiro, depois "Avisos" e "O que foi feito".
  */
-export function NotificationsScreen({ data = {}, call, version = 0, onBack, onOpenBot, onRespond, initialItems = null, initialFilter = null }) {
+export function NotificationsScreen({ data = {}, call, version = 0, onBack, onOpenBot, onRespond, approvalBusy = null, onOrigin, initialItems = null, initialFilter = null }) {
   const [items, setItems] = useState(() => initialItems || []);
   const [loading, setLoading] = useState(!initialItems && Boolean(call));
   const [filter, setFilter] = useState(initialFilter);
@@ -67,16 +71,16 @@ export function NotificationsScreen({ data = {}, call, version = 0, onBack, onOp
   const [error, setError] = useState('');
 
   useEffect(() => {
-    if (!call) return undefined;
+    if (!call || initialItems) return undefined;
     let alive = true;
     call('notices.list', { limit: 150 })
       .then(result => { if (alive && Array.isArray(result?.items)) setItems(result.items); })
       .catch(failure => { if (alive) setError(failure?.message || 'Não consegui carregar as notificações.'); })
       .finally(() => { if (alive) setLoading(false); });
     return () => { alive = false; };
-  }, [call, version]);
+  }, [call, version, Boolean(initialItems)]);
 
-  const bots = data?.bots || [];
+  const bots = (data?.bots || []).filter(bot => !bot.deletedAt);
   const botOf = item => bots.find(bot => bot.id === item.botId) || {
     id: item.botId,
     name: item.botName || 'MyBots',
@@ -85,17 +89,34 @@ export function NotificationsScreen({ data = {}, call, version = 0, onBack, onOp
 
   const botFilters = useMemo(() => {
     const map = new Map();
+    const ensure = (id, name) => {
+      if (!id) return null;
+      if (!map.has(id)) map.set(id, { id, name: name || 'Bot', unread: 0, total: 0 });
+      return map.get(id);
+    };
     for (const item of items) {
-      if (!item.botId) continue;
-      const entry = map.get(item.botId) || { id: item.botId, name: botOf(item).name, unread: 0, total: 0 };
+      const entry = ensure(item.botId, botOf(item).name);
+      if (!entry) continue;
       entry.total++;
       if (!item.readAt) entry.unread++;
-      map.set(item.botId, entry);
+    }
+    for (const approval of data?.approvals || []) {
+      const owner = bots.find(b => b.id === approval.botId);
+      const entry = ensure(approval.botId, owner?.name);
+      if (entry) entry.total++;
     }
     return [...map.values()];
-  }, [items, bots]);
+  }, [items, bots, data?.approvals]);
+
+  const filterName = filter ? bots.find(b => b.id === filter)?.name : null;
+  const decisions = useMemo(() => (data?.decisions || []).filter(item => !filter || item.botId === filter || (filterName && item.bot === filterName)), [data?.decisions, filter, filterName]);
+  const approvals = useMemo(() => (data?.approvals || []).filter(item => !filter || item.botId === filter), [data?.approvals, filter]);
+  const approvalIds = useMemo(() => new Set(approvals.map(a => a.id)), [approvals]);
 
   const shown = useMemo(() => filterNotices(items, filter), [items, filter]);
+  const pendingApprovalNotices = useMemo(() => shown.filter(item => item.approvalId && item.actionHash && item.approvalState === 'pending' && !approvalIds.has(item.approvalId)), [shown, approvalIds]);
+  const noticeList = useMemo(() => shown.filter(item => !(item.approvalId && item.actionHash && item.approvalState === 'pending')), [shown]);
+
   const unreadTotal = useMemo(() => items.filter(item => !item.readAt).length, [items]);
   const unreadShown = useMemo(() => shown.filter(item => !item.readAt).length, [shown]);
 
@@ -168,12 +189,99 @@ export function NotificationsScreen({ data = {}, call, version = 0, onBack, onOp
   };
 
   const activeFilterName = botFilters.find(entry => entry.id === filter)?.name;
+  const hasWaiting = decisions.length > 0 || approvals.length > 0 || pendingApprovalNotices.length > 0;
+  const waitingTotal = decisions.length + approvals.length + pendingApprovalNotices.length;
+  const subParts = [
+    waitingTotal ? `${waitingTotal} esperando você` : '',
+    unreadTotal ? `${unreadTotal} ${unreadTotal === 1 ? 'não lida' : 'não lidas'}` : ''
+  ].filter(Boolean);
+
+  const renderNoticeCard = item => {
+    const bot = botOf(item);
+    const pendingApproval = Boolean(item.approvalId && item.actionHash && item.approvalState === 'pending');
+    const unread = !item.readAt;
+    const when = noticeTimeLabel(item.createdAt);
+    const header = when ? `${item.title || bot.name} · ${when}` : (item.title || bot.name);
+    const approvalInfo = item.approvalId ? (
+      pendingApproval ? (item.expiresLabel || 'Aguardando sua aprovação')
+        : item.approvalState === 'consumed' ? 'Aprovada'
+          : item.approvalState === 'denied' ? 'Recusada'
+            : 'Expirada'
+    ) : null;
+    return <View key={item.id} style={s.card}>
+      <View style={s.row}>
+        <Avatar bot={bot} size={38} animated={false} state={pendingApproval ? 'waiting' : 'idle'} />
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <View style={s.metaRow}>
+            <Text style={s.title} numberOfLines={2}>{header}</Text>
+            {unread ? <View accessibilityLabel="Não lida" style={s.dot} /> : null}
+          </View>
+          {item.text ? <Text style={s.body}>{item.text}</Text> : null}
+          {approvalInfo ? <Text style={[s.status, pendingApproval && { color: C.amber }]}>{approvalInfo}</Text> : null}
+          {item.silent && !approvalInfo ? <Text style={s.status}>Chegou no silêncio</Text> : null}
+        </View>
+      </View>
+
+      {replyOpen === item.id ? <View style={s.replyRow}>
+        <TextInput
+          accessibilityLabel={`Responder para ${bot.name}`}
+          value={replyText}
+          onChangeText={setReplyText}
+          placeholder={`Responder para ${bot.name}…`}
+          placeholderTextColor={C.faint}
+          editable={busyId !== item.id}
+          onSubmitEditing={() => sendReply(item)}
+          style={s.replyInput}
+        />
+        <Pressable accessibilityRole="button" accessibilityLabel="Enviar resposta" disabled={busyId === item.id || !replyText.trim()}
+          onPress={() => sendReply(item)} style={[s.pill, s.pillPrimary, (!replyText.trim() || busyId === item.id) && { opacity: 0.45 }]}>
+          <Text style={[s.pillText, s.pillPrimaryText]}>Enviar</Text>
+        </Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel="Cancelar resposta" onPress={() => { setReplyOpen(null); setReplyText(''); }} style={s.pill}>
+          <Text style={s.pillText}>Cancelar</Text>
+        </Pressable>
+      </View> : <View style={s.actions}>
+        {pendingApproval ? <>
+          <Pressable accessibilityRole="button" accessibilityLabel={`Aprovar ${item.title || bot.name}`} disabled={busyId === item.id}
+            onPress={() => answerApproval(item, true)} style={[s.pill, s.pillPrimary, busyId === item.id && { opacity: 0.5 }]}>
+            <Text style={[s.pillText, s.pillPrimaryText]}>Aprovar</Text>
+          </Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel={`Recusar ${item.title || bot.name}`} disabled={busyId === item.id}
+            onPress={() => answerApproval(item, false)} style={[s.pill, busyId === item.id && { opacity: 0.5 }]}>
+            <Text style={s.pillText}>Recusar</Text>
+          </Pressable>
+        </> : null}
+        {!pendingApproval && item.canReply && item.botId ? <Pressable accessibilityRole="button" accessibilityLabel={`Responder ${bot.name}`}
+          onPress={() => { setReplyOpen(item.id); setReplyText(''); }} style={s.pill}>
+          <Text style={s.pillText}>Responder</Text>
+        </Pressable> : null}
+        {item.botId && onOpenBot ? <Pressable accessibilityRole="button" accessibilityLabel={`Abrir ${bot.name}`}
+          onPress={() => openNotice(item)} style={s.pill}>
+          <Text style={s.pillText}>Abrir</Text>
+        </Pressable> : null}
+        {unread ? <Pressable accessibilityRole="button" accessibilityLabel={`Marcar aviso de ${bot.name} como lido`}
+          onPress={() => markOne(item.id)} style={s.pill}>
+          <Text style={s.pillText}>Marcar como lida</Text>
+        </Pressable> : null}
+      </View>}
+    </View>;
+  };
+
+  const emptyCard = <Card style={s.empty}>
+    <Icon name="bell" size={28} color={C.muted} />
+    <Text style={[s.title, { textAlign: 'center', flex: 0 }]}>
+      {activeFilterName ? `Nenhum aviso de ${activeFilterName}` : 'Tudo em dia por aqui'}
+    </Text>
+    <Note style={{ paddingVertical: 0 }}>
+      Quando um bot pedir sua aprovação, mandar um aviso ou concluir uma tarefa, aparece aqui.
+    </Note>
+  </Card>;
 
   return <View style={s.screen}>
     <TopBar
       title="Notificações"
-      sub={unreadTotal ? `${unreadTotal} ${unreadTotal === 1 ? 'não lida' : 'não lidas'}` : 'Tudo lido'}
-      left={desktop ? null : <RoundButton icon="back" label="Voltar" onPress={onBack} />}
+      sub={subParts.length ? subParts.join(' · ') : 'Tudo lido'}
+      left={desktop && !onBack ? null : onBack ? <RoundButton icon="back" label="Voltar" onPress={onBack} /> : null}
       right={unreadShown ? <RoundButton icon="check" label="Marcar tudo como lido" onPress={markAll} /> : null}
     />
     <Page tabs={false}>
@@ -199,84 +307,28 @@ export function NotificationsScreen({ data = {}, call, version = 0, onBack, onOp
 
       {error ? <Note style={{ color: C.red, textAlign: 'left', paddingHorizontal: 4 }}>{error}</Note> : null}
 
-      {loading ? <LoadingCard label="Carregando notificações…" /> : shown.length ? shown.map(item => {
-        const bot = botOf(item);
-        const pendingApproval = Boolean(item.approvalId && item.actionHash && item.approvalState === 'pending');
-        const unread = !item.readAt;
-        const when = noticeTimeLabel(item.createdAt);
-        const header = when ? `${item.title || bot.name} · ${when}` : (item.title || bot.name);
-        const approvalInfo = item.approvalId ? (
-          pendingApproval ? (item.expiresLabel || 'Aguardando sua aprovação')
-            : item.approvalState === 'consumed' ? 'Aprovada'
-              : item.approvalState === 'denied' ? 'Recusada'
-                : 'Expirada'
-        ) : null;
-        return <View key={item.id} style={s.card}>
-          <View style={s.row}>
-            <Avatar bot={bot} size={38} animated={false} state={pendingApproval ? 'waiting' : 'idle'} />
-            <View style={{ flex: 1, minWidth: 0 }}>
-              <View style={s.metaRow}>
-                <Text style={s.title} numberOfLines={2}>{header}</Text>
-                {unread ? <View accessibilityLabel="Não lida" style={s.dot} /> : null}
-              </View>
-              {item.text ? <Text style={s.body}>{item.text}</Text> : null}
-              {approvalInfo ? <Text style={[s.status, pendingApproval && { color: C.amber }]}>{approvalInfo}</Text> : null}
-              {item.silent && !approvalInfo ? <Text style={s.status}>Chegou no silêncio</Text> : null}
-            </View>
-          </View>
+      {loading ? <LoadingCard label="Carregando notificações…" /> : null}
 
-          {replyOpen === item.id ? <View style={s.replyRow}>
-            <TextInput
-              accessibilityLabel={`Responder para ${bot.name}`}
-              value={replyText}
-              onChangeText={setReplyText}
-              placeholder={`Responder para ${bot.name}…`}
-              placeholderTextColor={C.faint}
-              editable={busyId !== item.id}
-              onSubmitEditing={() => sendReply(item)}
-              style={s.replyInput}
-            />
-            <Pressable accessibilityRole="button" accessibilityLabel="Enviar resposta" disabled={busyId === item.id || !replyText.trim()}
-              onPress={() => sendReply(item)} style={[s.pill, s.pillPrimary, (!replyText.trim() || busyId === item.id) && { opacity: 0.45 }]}>
-              <Text style={[s.pillText, s.pillPrimaryText]}>Enviar</Text>
-            </Pressable>
-            <Pressable accessibilityRole="button" accessibilityLabel="Cancelar resposta" onPress={() => { setReplyOpen(null); setReplyText(''); }} style={s.pill}>
-              <Text style={s.pillText}>Cancelar</Text>
-            </Pressable>
-          </View> : <View style={s.actions}>
-            {pendingApproval ? <>
-              <Pressable accessibilityRole="button" accessibilityLabel={`Aprovar ${item.title || bot.name}`} disabled={busyId === item.id}
-                onPress={() => answerApproval(item, true)} style={[s.pill, s.pillPrimary, busyId === item.id && { opacity: 0.5 }]}>
-                <Text style={[s.pillText, s.pillPrimaryText]}>Aprovar</Text>
-              </Pressable>
-              <Pressable accessibilityRole="button" accessibilityLabel={`Recusar ${item.title || bot.name}`} disabled={busyId === item.id}
-                onPress={() => answerApproval(item, false)} style={[s.pill, busyId === item.id && { opacity: 0.5 }]}>
-                <Text style={s.pillText}>Recusar</Text>
-              </Pressable>
-            </> : null}
-            {!pendingApproval && item.canReply && item.botId ? <Pressable accessibilityRole="button" accessibilityLabel={`Responder ${bot.name}`}
-              onPress={() => { setReplyOpen(item.id); setReplyText(''); }} style={s.pill}>
-              <Text style={s.pillText}>Responder</Text>
-            </Pressable> : null}
-            {item.botId && onOpenBot ? <Pressable accessibilityRole="button" accessibilityLabel={`Abrir ${bot.name}`}
-              onPress={() => openNotice(item)} style={s.pill}>
-              <Text style={s.pillText}>Abrir</Text>
-            </Pressable> : null}
-            {unread ? <Pressable accessibilityRole="button" accessibilityLabel={`Marcar aviso de ${bot.name} como lido`}
-              onPress={() => markOne(item.id)} style={s.pill}>
-              <Text style={s.pillText}>Marcar como lida</Text>
-            </Pressable> : null}
-          </View>}
-        </View>;
-      }) : <Card style={s.empty}>
-        <Icon name="bell" size={28} color={C.muted} />
-        <Text style={[s.title, { textAlign: 'center', flex: 0 }]}>
-          {activeFilterName ? `Nenhum aviso de ${activeFilterName}` : 'Nenhum aviso por enquanto'}
-        </Text>
-        <Note style={{ paddingVertical: 0 }}>
-          Quando um bot pedir sua aprovação, terminar uma rotina ou mandar um lembrete, o histórico aparece aqui.
-        </Note>
-      </Card>}
+      {hasWaiting ? <>
+        <Heading>Precisa de você</Heading>
+        {decisions.map(item => <Card key={item.id} style={{ paddingVertical: 14, marginBottom: 10 }}>
+          <Text style={s.ask}>{item.bot || 'Bot'} pergunta</Text>
+          <Text style={s.question}>{item.question}</Text>
+          <DecisionCard decision={item} />
+        </Card>)}
+        {approvals.map(approval => <ApprovalCard key={approval.id} approval={approval} bot={bots.find(b => b.id === approval.botId)} onRespond={onRespond} busy={approvalBusy === approval.id} />)}
+        {pendingApprovalNotices.map(renderNoticeCard)}
+      </> : null}
+
+      {!loading && noticeList.length ? <>
+        <Heading>Avisos</Heading>
+        {noticeList.map(renderNoticeCard)}
+      </> : null}
+
+      {!initialItems && call ? <ActivityFeed call={call} revision={data?.activity?.[0]?.id} bots={bots} onOrigin={onOrigin}
+        filterBotId={filter || ''} emptyNote={false} heading="O que foi feito"
+        empty={!loading && !hasWaiting && !noticeList.length ? emptyCard : null} />
+        : (!loading && !hasWaiting && !noticeList.length ? emptyCard : null)}
     </Page>
   </View>;
 }

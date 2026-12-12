@@ -44,7 +44,7 @@ export function ApprovalHistory({ items = [], bots = [], onOrigin }) {
   </>;
 }
 
-export function ActivityFeed({ call, revision, onOrigin, bots = [], targetIds }) {
+export function ActivityFeed({ call, revision, onOrigin, bots = [], targetIds, filterBotId = '', emptyNote = true, heading = null, empty = null }) {
   const [state, setState] = useState({ entries: null, error: false });
   const [retry, setRetry] = useState(0);
   const [botId, setBot] = useState('');
@@ -56,19 +56,20 @@ export function ActivityFeed({ call, revision, onOrigin, bots = [], targetIds })
     if (!fetchTimeline.current) return undefined;
     let current = true;
     fetchTimeline.current('activity.timeline').then(entries => {
-      if (current) setState({ entries, error: false });
+      if (current) setState({ entries: Array.isArray(entries) ? entries : [], error: false });
     }).catch(() => {
       if (current) setState(previous => ({ ...previous, error: true }));
     });
     return () => { current = false; };
   }, [revision, retry]);
 
-  const entries = (state.entries || []).filter(item => !targetIds || targetIds.has(item.botId));
+  const entries = (Array.isArray(state.entries) ? state.entries : []).filter(item => !targetIds || targetIds.has(item.botId));
   const types = Object.entries(ACTIVITY_TYPES).filter(([key]) => entries.some(item => item.type === key));
-  const groups = groupActivity(entries, botId, type);
+  const groups = groupActivity(entries, filterBotId || botId, type);
   return <>
     {state.error ? <><Note>Não consegui atualizar a atividade.</Note><Pill ghost title="Tentar de novo" onPress={() => setRetry(value => value + 1)} /></> : null}
-    {!targetIds && (bots.length > 1 || types.length > 1) ? <>
+    {heading && groups.length ? <Heading>{heading}</Heading> : null}
+    {!targetIds && !filterBotId && (bots.length > 1 || types.length > 1) ? <>
       {bots.length > 1 ? <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.filter} keyboardShouldPersistTaps="handled">
         <Filter label="Todos os bots" selected={!botId} onPress={() => setBot('')} />
         {bots.map(bot => <Filter key={bot.id} label={bot.name} selected={botId === bot.id} onPress={() => setBot(bot.id)} />)}
@@ -93,7 +94,7 @@ export function ActivityFeed({ call, revision, onOrigin, bots = [], targetIds })
         </View>;
       })}</Card>
     </View>)}
-    {!state.error && !groups.length ? (state.entries === null ? <LoadingCard label="Carregando atividade…" /> : <Note>{botId || type ? 'Nenhuma ação com esses filtros.' : 'As ações dos seus bots aparecem aqui.'}</Note>) : null}
+    {!state.error && !groups.length ? (state.entries === null ? (emptyNote ? <LoadingCard label="Carregando atividade…" /> : empty) : (empty || (emptyNote ? <Note>{botId || filterBotId || type ? 'Nenhuma ação com esses filtros.' : 'As ações dos seus bots aparecem aqui.'}</Note> : null))) : null}
   </>;
 }
 

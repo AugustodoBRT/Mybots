@@ -79,7 +79,7 @@ export function GoalsScreen({ goals = [], call, reload, onBack }) {
   const active = rows(false), completed = rows(true);
   return <View style={s.screen}>
     <TopBar title={form ? (form.id ? 'Editar meta' : 'Nova meta') : 'Metas'}
-      left={desktop && !form && !deleting ? null : <RoundButton icon="back" label="Voltar" onPress={back} />}
+      left={desktop && !onBack && !form && !deleting ? null : <RoundButton icon="back" label="Voltar" onPress={back} />}
       right={form ? null : <RoundButton on icon="plus" label="Nova meta" onPress={() => open()} />} />
     <Page tabs={false}>
       {form ? <>

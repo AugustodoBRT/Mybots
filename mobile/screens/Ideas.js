@@ -19,7 +19,7 @@ export function IdeasScreen({ data = {}, onBack, onDraft, onCreateChief, onFeatu
   const features = onFeature ? (data.tour?.features || []).filter(feature => feature.available && !feature.used && !feature.seen) : [];
   const rows = ideas => ideas.map(({ prompt, ...row }) => ({ ...row, onPress: onDraft ? () => onDraft(prompt) : undefined }));
   return <View style={s.screen}>
-    <TopBar title="Ideias" left={desktop ? null : <RoundButton icon="back" label="Voltar" onPress={onBack} />} />
+    <TopBar title="Ideias" left={onBack ? <RoundButton icon="back" label="Voltar" onPress={onBack} /> : null} />
     <Page tabs={false}>
       <Card style={s.hero}>
         <Icon name="spark" size={27} color={C.accent} />

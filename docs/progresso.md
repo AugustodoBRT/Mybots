@@ -2636,3 +2636,10 @@ Plano em `docs/planos/paridade-muse-duet.md`. Rodada 1 com os dois agentes no PC
 - Notificações, Atividade e Aprovações viraram uma tela só; `ActivityPage` foi removida.
 - Testes não dependem mais do horário de silêncio. Suíte completa de madrugada: 742 testes, 741 passaram, 1 pulado.
 - Falta conferir em aparelho: a migração do Canvas e um lembrete às 6h30 com a tela apagada.
+
+## 12/12/2026 — 0.94.50 (242): conferência (rodada 10)
+
+- `notices.*`, `feed.*`, `tour.show` e `library.save_reply` estavam fora de `DESKTOP_METHODS`: o sino falhava na janela do PC e no PWA. `tests/rpcs-interface.test.mjs` compara todo RPC chamado em `mobile/` com as listas permitidas.
+- `loadSupervisorState` lê de novo quando `appStore.snapshot` recusa uma resposta atrasada; antes uma aprovação podia esperar o próximo evento.
+- Contador do sino em `mobile/state/bell.js`, com `unreadNoticesByPending` vindo do supervisor.
+- Falta (próximas rodadas): conversas laterais por assunto, controle da tela inteira em Computador, e o ensaio em Android real.

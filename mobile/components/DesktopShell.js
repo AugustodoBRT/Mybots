@@ -292,6 +292,7 @@ export function DesktopShell({ team, onTeam, onCreateChief, data: fallback, erro
   const phoneOnline = data.supervisorConnected !== false; const waiting = (data.approvals || []).length + (data.decisions || []).length;
   const bellCount = countBell(data);
   const working = (data.active || []).filter(id => !offline(data, id));
+  const busy = working.filter(id => !(data.approvals || []).some(item => item.botId === id)).length;   // a bot waiting for the person is not working
   const openPage = key => onPage(key);
   const chief = bots.find(item => item.isChief) || null; const hasChief = Boolean(chief); chiefRef.current = hasChief;
   const mainRail = [
@@ -339,7 +340,7 @@ export function DesktopShell({ team, onTeam, onCreateChief, data: fallback, erro
             <Avatar bot={chief} size={40} state={line.state} animated={false} />
             <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}><Text style={[s.name, { fontSize: 14 }]} numberOfLines={1}>{chief.name}</Text><Text style={s.chiefTag}>Chefe</Text><View style={{ flex: 1 }} /><View style={{ flexDirection: 'row', gap: 3 }}><Kbd>Ctrl</Kbd><Kbd>1</Kbd></View></View>
-              <Text style={[s.line, line.tone && { color: line.tone }]} numberOfLines={1}>{working.length ? `${working.length} trabalhando` : 'Coordena sua equipe'}</Text></View>
+              <Text style={[s.line, line.tone && { color: line.tone }]} numberOfLines={1}>{busy ? `${busy} trabalhando` : 'Coordena sua equipe'}</Text></View>
           </Pressable>; })() : null}
         {roomList.length || bots.length >= 2 ? <>
           {compact ? null : <View style={s.sectionRow}>

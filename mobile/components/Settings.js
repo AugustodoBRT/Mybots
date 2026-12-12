@@ -273,7 +273,7 @@ export function SettingsSheet({ visible, inline, onClose, a }) {
     }]),
     { key: 'devices', icon: 'laptop', title: 'Dispositivos', summary: 'Celular, computador e pareamento', keywords: ['sincronizar', 'qr', 'widget', 'bateria', 'tela apagada', 'usar só neste celular', 'parear'] },
     { key: 'backup', icon: 'download', title: 'Dados e backup', summary: 'Cópias dos dados, importação e reset', keywords: ['restaurar', 'salvar', 'diagnóstico', 'copiar', 'conversas', 'resetar', 'apagar'] },
-    { key: 'report', icon: 'alert', title: 'Ajuda', summary: a.update?.info?.currentName ? `Como usar, MyBots ${a.update.info.currentName} e suporte` : 'Como usar, atualizações, privacidade e relatar problema', keywords: ['erro', 'defeito', 'diagnóstico', 'melhoria', 'passo a passo', 'reportar', 'atalhos', 'guia', 'como usar', 'novidades', 'versão', 'atualização', 'privacidade'] }
+    { key: 'report', icon: 'alert', title: 'Ajuda', summary: a.update?.info?.currentName ? `Como usar, MyBots ${a.update.info.currentName} e suporte` : 'Como usar, novidades e suporte', keywords: ['erro', 'defeito', 'diagnóstico', 'melhoria', 'passo a passo', 'reportar', 'atalhos', 'guia', 'como usar', 'novidades', 'versão', 'atualização', 'privacidade'] }
   ];
   const shown = matchCategories(query, categories);
   const active = page || (wide ? 'general' : null);

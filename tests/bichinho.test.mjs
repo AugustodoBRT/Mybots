@@ -331,6 +331,7 @@ test('Chromium: bichinho grande anima, cruza pose sem corte, aceno roda e para, 
     }
   });
   const chief = await app.rpc('bot.create', { name: 'Pipo', isChief: true, ...selection });
+  const helper = await app.rpc('bot.create', { name: 'Clara', ...selection });
   await app.rpc('person.update', { name: 'Augusto' });
   await app.rpc('device.timezone', { timeZone: 'UTC' });
   await app.rpc('initiative.set', { quietOn: false });
@@ -393,7 +394,8 @@ test('Chromium: bichinho grande anima, cruza pose sem corte, aceno roda e para, 
     }
   });
 
-  const task = app.db.enqueue(chief.id, crypto.randomUUID(), 'Enviar', selection);
+  // The task is another bot's: a message in the Chief's conversation would take the big mascot of the empty screen away.
+  const task = app.db.enqueue(helper.id, crypto.randomUUID(), 'Enviar', selection);
   const approvalId = crypto.randomUUID();
   app.db.run("INSERT INTO approvals VALUES(?,?,?,'pending',?)", approvalId, task.id, 'h1', JSON.stringify({ botId: chief.id, title: 'Enviar e-mail', summary: 'Confirmar envio', expiresAt: new Date(Date.now() + 300000).toISOString() }));
   // Written straight to the database: this makes the window read the state again, with the approval in it.

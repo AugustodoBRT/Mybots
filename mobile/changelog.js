@@ -2,6 +2,14 @@
 // ainda não viu. A primeira entrada precisa ser a versão do app (versionName): um teste confere a cada entrega.
 // kind: 'novo' (algo que não existia), 'melhoria' (algo que ficou melhor) ou 'correcao' (algo que estava errado).
 export const CHANGELOG = [
+  { version: '0.94.50', date: '2026-12-12', items: [
+    ['correcao', 'O sino volta a mostrar o histórico de avisos no computador e no app da web, e o Feed, as dicas do Chefe e "salvar na Biblioteca" também funcionam ali.'],
+    ['correcao', 'Um pedido de aprovação podia demorar a aparecer quando chegava junto com uma mensagem. Agora a tela lê de novo na hora.'],
+    ['correcao', 'O número do sino conta cada coisa uma vez, sem esquecer avisos nem repetir o que já é um pedido esperando você.'],
+    ['melhoria', 'Menos repetição: cada pendência aparece uma vez na conversa do computador, e os avisos do sino abrem com um toque, com Responder à vista e o resto no menu "…".'],
+    ['melhoria', 'Meu bot ficou em três grupos (Identidade, O que ele sabe e Como trabalha) e os Ajustes em menos categorias, por ordem de uso.'],
+    ['melhoria', 'O Chefe não repete no dia seguinte um aviso igual ao que já deu, e o computador não mostra o mesmo aviso duas vezes.']
+  ] },
   { version: '0.94.49', date: '2026-12-12', items: [
     ['melhoria', 'Menu mais limpo. No computador a barra tem 8 itens: Conversa, Hoje, Computador, Meu bot, Biblioteca, Rotinas, Notificações e Ajustes. No celular ficam as quatro abas, o sino no topo e um menu curto.'],
     ['melhoria', 'O que saiu do menu mudou de lugar: Metas, Feed e Ideias em Hoje; Memória e o uso das IAs em Meu bot; Carteira, Como usar e Reportar em Ajustes; a busca, junto das conversas. No computador, Ctrl+K abre as telas e as ações principais.'],

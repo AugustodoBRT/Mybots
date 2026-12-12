@@ -377,6 +377,9 @@ test('Chromium: menu enxuto no PC (768px sem rolagem) e no celular (ícones alin
   await pc.getByLabel('Voltar', { exact: true }).first().click();
   await pc.getByRole('button', { name: /^Uso e limites\./ }).click();
   await pc.getByText('30% usado', { exact: true }).waitFor({ timeout: 10000 });
+  // Tocar de novo em Meu bot volta para a tela inicial dele
+  await rail.getByLabel('Meu bot', { exact: true }).first().click();
+  await pc.getByRole('button', { name: /^Uso e limites\./ }).waitFor({ timeout: 10000 });
 
   // Ajustes -> Carteira e senhas e Ajuda (Como usar, Atalhos do teclado, Relatar um problema)
   await pc.getByLabel('Ajustes', { exact: true }).first().click();

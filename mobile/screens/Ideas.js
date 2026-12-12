@@ -13,34 +13,33 @@ const s = themed(() => ({
 }));
 
 export function IdeasScreen({ data = {}, onBack, onDraft, onCreateChief, onFeature }) {
-  const offers = offersFor(data);
+  const offers = onDraft ? offersFor(data) : [];
+  const catalog = onDraft ? ideaCatalog(data) : [];
+  const features = onFeature ? (data.tour?.features || []).filter(feature => feature.available && !feature.used && !feature.seen) : [];
   const rows = ideas => ideas.map(({ prompt, ...row }) => ({ ...row, onPress: onDraft ? () => onDraft(prompt) : undefined }));
   return <View style={s.screen}>
     <TopBar title="Ideias" left={desktop ? null : <RoundButton icon="back" label="Voltar" onPress={onBack} />} />
     <Page tabs={false}>
       <Card style={s.hero}>
         <Icon name="spark" size={27} color={C.accent} />
-        <Text style={s.title}>Estou sempre pensando em maneiras de ajudar você</Text>
-        <Note style={s.note}>Toque em uma ideia para revisar o pedido na conversa.</Note>
+        <Text style={s.title}>Ideias para você</Text>
+        <Note style={s.note}>{offers.length || catalog.length ? 'Toque em uma ideia para revisar o pedido na conversa.' : 'Nenhuma ideia para você agora.'}</Note>
       </Card>
-      {!onDraft ? <View style={s.section}>
-        <Heading>Converse com o Chefe</Heading>
+      {onCreateChief ? <View style={s.section}>
         <Pill title="Criar o Chefe" onPress={onCreateChief} />
       </View> : null}
-      <Heading>Para você agora</Heading>
-      {offers.length ? <Group rows={rows(offers)} /> : <Card>
-        <Note style={s.note}>As sugestões aparecem quando houver prazos próximos, espaço para uma rotina ou uma conta sem uso.</Note>
-        {onDraft ? <Pill ghost title="Organizar minhas pendências" onPress={() => onDraft(ideaCatalog[0].ideas[0].prompt)} style={{ marginBottom: 12 }} /> : null}
-      </Card>}
-      {data.tour?.features.length ? <>
+      {offers.length ? <>
+        <Heading>Para você agora</Heading>
+        <Group rows={rows(offers)} />
+      </> : null}
+      {features.length ? <>
         <Heading>O que o MyBots sabe fazer</Heading>
-        <Group rows={data.tour.features.map(feature => ({
-          key: feature.id, icon: feature.icon, title: feature.title, sub: [feature.used && 'Já usa', feature.seen && 'Dica vista'].filter(Boolean).join(' · ') || feature.text,
-          onPress: onFeature ? () => onFeature(feature.id) : undefined
+        <Group rows={features.map(feature => ({
+          key: feature.id, icon: feature.icon, title: feature.title, sub: feature.text,
+          onPress: () => onFeature(feature.id)
         }))} />
       </> : null}
-      <Heading>Outras coisas que posso fazer</Heading>
-      {ideaCatalog.map(category => <View key={category.title} style={s.section}>
+      {catalog.map(category => <View key={category.title} style={s.section}>
         <Heading>{category.title}</Heading>
         <Group rows={rows(category.ideas)} />
       </View>)}

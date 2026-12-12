@@ -16,8 +16,8 @@ const useQueries = {
 };
 
 export class Tour {
-  constructor(db, initiative, { computer = false, paired = () => false } = {}) {
-    Object.assign(this, { db, initiative, computer, paired });
+  constructor(db, initiative, { computer = false, paired = () => false, chiefReady = () => true } = {}) {
+    Object.assign(this, { db, initiative, computer, paired, chiefReady });
   }
 
   view() {
@@ -25,20 +25,20 @@ export class Tour {
     const day = initiative.wall().day, quiet = initiative.quiet();
     const shown = db.all("SELECT key, value FROM metadata WHERE key GLOB 'tour.seen.*'").filter(row => FEATURES.some(feature => row.key === 'tour.seen.' + feature.id));
     const seen = new Set(shown.map(row => row.key.slice('tour.seen.'.length)));
+    const chief = initiative.chief();
+    const roomReady = db.bots().filter(bot => !bot.deletedAt).length >= 2;
+    const canAskChief = this.chiefReady(chief);
     const features = FEATURES.map(feature => ({
       ...feature, seen: seen.has(feature.id),
+      available: feature.id === 'rooms' ? roomReady : feature.id === 'pc' || canAskChief,
       used: (feature.id === 'pc' && (this.computer || this.paired())) || useQueries[feature.id].some(sql => Boolean(db.get(sql)))
     }));
     let tip = null;
     if (!quiet && !shown.some(row => row.value === day)) {
-      const chief = initiative.chief();
       const ready = chief && !initiative.routines.busy(chief.id) && db.get(`SELECT 1 FROM messages WHERE bot_id=?
         AND json_extract(body,'$.role')='user' AND json_extract(body,'$.origin') IS NULL
         AND json_extract(body,'$.status')='complete' LIMIT 1`, chief.id);
-      if (ready) {
-        const roomReady = db.bots().filter(bot => !bot.deletedAt).length >= 2;
-        tip = features.find(feature => !feature.used && !feature.seen && (feature.id !== 'rooms' || roomReady)) || null;
-      }
+      if (ready) tip = features.find(feature => feature.available && !feature.used && !feature.seen) || null;
     }
     return { features, tip, day, quiet };
   }

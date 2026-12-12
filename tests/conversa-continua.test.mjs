@@ -32,7 +32,7 @@ function compile(file) {
   }).code;
 }
 
-function loadChatHarness({ desktopMode = false, homeData = { bots: [], active: [], approvals: [], person: { name: 'Augusto' } }, reduceMotion = false } = {}) {
+function loadChatHarness({ desktopMode = false, homeData = { bots: [{ id: 'chief-1', isChief: true }], pendingItems: [{ state: 'open' }], chiefReady: true, supervisorConnected: true, active: [], approvals: [], person: { name: 'Augusto' } }, reduceMotion = false } = {}) {
   const presses = {}, rendered = { flatLists: [], chatTops: [], composers: [], avatars: [] };
   const host = tag => ({ children, accessibilityRole, accessibilityLabel, accessibilityState, style, contentContainerStyle, onPress, keyboardShouldPersistTaps, showsVerticalScrollIndicator, numberOfLines, ...rest }) => {
     if (onPress && accessibilityLabel) presses[accessibilityLabel] = onPress;
@@ -115,7 +115,7 @@ function loadChatHarness({ desktopMode = false, homeData = { bots: [], active: [
   const motionMod = loadFile('components/Motion.js', { react: React, 'react/jsx-runtime': require('react/jsx-runtime'), 'react-native': rn, '../desktop': desktopMod });
   const chiefHeroMod = loadFile('components/ChiefHero.js', {
     react: React, 'react/jsx-runtime': require('react/jsx-runtime'), 'react-native': rn,
-    './shared': sharedMod, '../desktop': desktopMod, '../state/useStore': { useStore: sel => sel({ data: homeData }) }, '../theme': themeMod, '../mascot-state': mascotStateMod
+    './shared': sharedMod, '../desktop': desktopMod, '../state/useStore': { useStore: sel => sel({ data: homeData }) }, '../theme': themeMod, '../mascot-state': mascotStateMod, '../state/ideas': loadFile('state/ideas.js', {})
   });
   const chatMod = loadFile('screens/Chat.js', {
     react: React, 'react/jsx-runtime': require('react/jsx-runtime'), 'react-native': rn,
@@ -205,7 +205,7 @@ test('conversa contínua do Chefe: abre na última mensagem com dias separados e
 });
 
 test('começo leve do Chefe: só quando não há mensagens, com o bichinho vivo e sugestões que escrevem na caixa', () => {
-  const { chatMod, chiefHeroMod, presses, rendered, render } = loadChatHarness();
+  const { chatMod, presses, rendered, render } = loadChatHarness();
   const drafts = [], sent = [];
   const bot = { id: 'chief-1', name: 'Pipo', isChief: true, messageCount: 0, messages: [] };
   const baseProps = {
@@ -225,13 +225,11 @@ test('começo leve do Chefe: só quando não há mensagens, com o bichinho vivo 
   assert.match(emptyHtml, /Boa tarde, Augusto\./);
   assert.match(emptyHtml, /Diga o que precisa: Pipo cuida ou chama quem sabe\./);
   assert.equal(rendered.avatars.some(a => a.bot?.id === 'chief-1' && a.animated !== false), true, 'bichinho vivo no começo');
-  assert.ok(chiefHeroMod.CHIEF_SUGGESTIONS.length >= 3 && chiefHeroMod.CHIEF_SUGGESTIONS.length <= 4, '3 ou 4 sugestões');
-  for (const item of chiefHeroMod.CHIEF_SUGGESTIONS) assert.ok(emptyHtml.includes(item.label), `sugestão ${item.label}`);
+  assert.match(emptyHtml, /O que temos para hoje.*Criar uma rotina.*Montar um bot/s);
 
   // Tapping a suggestion writes its prompt to the composer without sending.
-  const first = chiefHeroMod.CHIEF_SUGGESTIONS[0];
-  presses[`Sugestão: ${first.label}`]();
-  assert.deepEqual(drafts, [first.prompt]);
+  presses['Sugestão: O que temos para hoje?']();
+  assert.deepEqual(drafts, ['Veja o que está pendente e me diga por onde vale começar hoje.']);
   assert.deepEqual(sent, [], 'tocar na sugestão escreve na caixa sem enviar');
 
   // If messageCount > 0 while messages have not loaded yet, do not flash the empty hero.
@@ -248,7 +246,7 @@ test('começo leve do Chefe: só quando não há mensagens, com o bichinho vivo 
 });
 
 test('PC: conversa contínua e início leve funcionam sem mapa também no desktop', () => {
-  const { chatMod, chiefHeroMod, presses, rendered, render } = loadChatHarness({ desktopMode: true });
+  const { chatMod, presses, rendered, render } = loadChatHarness({ desktopMode: true });
   const drafts = [];
   const bot = { id: 'chief-1', name: 'Pipo', isChief: true, messageCount: 0, messages: [] };
   const html = render(chatMod.ChatView, {
@@ -264,8 +262,8 @@ test('PC: conversa contínua e início leve funcionam sem mapa também no deskto
   });
   assert.match(html, /Boa tarde, Augusto\./);
   assert.equal(rendered.avatars.some(a => a.bot?.id === 'chief-1' && a.animated === false), true);
-  presses[`Sugestão: ${chiefHeroMod.CHIEF_SUGGESTIONS[1].label}`]();
-  assert.deepEqual(drafts, [chiefHeroMod.CHIEF_SUGGESTIONS[1].prompt]);
+  presses['Sugestão: Criar uma rotina']();
+  assert.deepEqual(drafts, ['Quero criar uma rotina. Ajude-me a definir a tarefa e o horário.']);
 });
 
 test('reduzir movimento: animações da conversa respeitam AccessibilityInfo', () => {

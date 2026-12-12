@@ -142,8 +142,8 @@ test('Ideias oferece prazos, rotinas e conta sem bot e repassa somente o texto d
   const ui = harness('screens/Ideas.js');
   const drafts = [];
   const props = { onBack() {}, onDraft: prompt => drafts.push(prompt), data: {} };
-  assert.match(await ui.render(props), /Estou sempre pensando em maneiras de ajudar você.*Finanças/s);
-  props.data = { pendingItems: [{ state: 'open', due: date, title: 'Prova' }, { state: 'open', due: date, title: 'Matrícula' }],
+  assert.match(await ui.render(props), /Nenhuma ideia para você agora/);
+  props.data = { chiefCanBrowse: true, pendingItems: [{ state: 'open', due: date, title: 'Prova' }, { state: 'open', due: date, title: 'Matrícula' }],
     googleAccounts: ['conta@example.com', 'em-uso@example.com'], bots: [{ googleAccount: 'em-uso@example.com' }] };
   const populated = await ui.render(props);
   assert.match(populated, /Preparar o próximo prazo.*Revisar prazos todo dia.*conta@example.com/s);

@@ -291,7 +291,7 @@ export function ChatView({ tourTip, onNewRoutine, onDeliveryStep, memoryVersion,
       </View>}
       </View>} />
     {/* The start screen fades away under the first message instead of being cut. */}
-    {bot.isChief ? <FadePresence show={showHero} style={FILL}><ChiefHero bot={bot} state={mascotStatus.state} active={showHero} onPick={prompt => { setDraft(prompt); input.current?.focus?.(); }} /></FadePresence> : null}
+    {bot.isChief ? <FadePresence show={showHero} style={FILL}><ChiefHero bot={bot} state={mascotStatus.state} active={showHero} onPick={draft.trim() ? undefined : prompt => { setDraft(prompt); input.current?.focus?.(); }} /></FadePresence> : null}
     {desktop ? (away ? <ToEndButton onPress={toEnd} /> : null) : <FadePresence show={away} style={FILL}><ToEndButton onPress={toEnd} count={newBelow} /></FadePresence>}
     </View>
     {dragging ? <View pointerEvents="none" style={styles.dropOverlay}><View style={styles.dropBox}><Icon name="plus" size={28} color={C.accent} /><Text style={styles.dropText}>Solte para anexar à mensagem</Text></View></View> : null}

@@ -24,7 +24,7 @@ const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '
 
 test('search.all busca em conversas, Biblioteca, rotinas, metas e memória, e respeita escopo e fixadas', async t => {
   const dir = await mkdtemp(join(tmpdir(), 'mybots-searchall-'));
-  const app = await createSupervisor({ directory: dir, port: 0, codex, execute: async () => ({ text: 'Ok.', ...selection }) });
+  const app = await createSupervisor({ directory: dir, port: null, codex, execute: async () => ({ text: 'Ok.', ...selection }) });
   t.after(async () => { await app.close(); await rm(dir, { recursive: true, force: true }); });
 
   const chief = await app.rpc('bot.create', { name: 'Chefe', isChief: true, instructions: 'Coordena.', ...selection });
@@ -67,7 +67,7 @@ test('search.all busca em conversas, Biblioteca, rotinas, metas e memória, e re
 
 test('message.react e message.delete funcionam em chats e salas, sem apagar a memória', async t => {
   const dir = await mkdtemp(join(tmpdir(), 'mybots-msgopts-'));
-  const app = await createSupervisor({ directory: dir, port: 0, codex, execute: async () => ({ text: 'Ok.', ...selection }) });
+  const app = await createSupervisor({ directory: dir, port: null, codex, execute: async () => ({ text: 'Ok.', ...selection }) });
   t.after(async () => { await app.close(); await rm(dir, { recursive: true, force: true }); });
 
   const botA = await app.rpc('bot.create', { name: 'BotA', instructions: 'Teste.', ...selection });
@@ -205,7 +205,8 @@ test('Chromium: busca em tudo (Ctrl+Shift+F + barra), rolar até mensagem antiga
   const searchInput = page.getByLabel('Buscar em tudo');
   await searchInput.waitFor();
   await page.getByText('Sugestões', { exact: true }).waitFor();
-  await page.getByText('Mensagens fixadas', { exact: true }).waitFor();
+  await page.getByLabel('Sugestão: Entregar relatório alfa', { exact: true }).waitFor();
+  assert.equal(await page.getByLabel('Ver mensagens fixadas', { exact: true }).count(), 0);
 
   await searchInput.fill('alfa');
   for (const group of ['Conversas', 'Arquivos', 'Metas', 'Memória']) {

@@ -20,7 +20,7 @@ const s = themed(() => ({
   error: { color: C.red }
 }));
 
-export function FeedScreen({ call, version, onMenu, onDiscuss, nextRound }) {
+export function FeedScreen({ call, version, onMenu, onDiscuss, nextRound, canPublish }) {
   const [feed, setFeed] = useState(null);
   const [error, setError] = useState('');
   const [draft, setDraft] = useState(null);
@@ -65,8 +65,10 @@ export function FeedScreen({ call, version, onMenu, onDiscuss, nextRound }) {
       {!editing && !feed ? error ? <Pill ghost title="Tentar de novo" onPress={() => setRetry(value => value + 1)} /> : <Note>Carregando o Feed…</Note> : null}
       {!editing && feed && !feed.posts.length ? <Card style={s.card}>
         <Text style={s.title}>Ainda não há publicações</Text>
-        <Text style={s.body}>{nextRound ? 'Nas rondas, o Chefe escreve sobre suas metas e seus interesses.' : 'Ligue as rondas em Hoje para receber publicações do Chefe.'}</Text>
-        <Pill ghost title="Dizer o que quero ver" onPress={() => setDraft(feed.instructions)} />
+        {canPublish && nextRound ? <>
+          <Text style={s.body}>O Chefe usa suas metas e interesses para escolher o que publicar nas rondas.</Text>
+          {!feed.instructions ? <Pill ghost title="Dizer o que quero ver" onPress={() => setDraft(feed.instructions)} /> : null}
+        </> : null}
       </Card> : null}
       {!editing && feed?.posts.map(post => <Card key={post.id} style={s.card}>
         <View style={s.topic}><Text style={s.topicText}>{post.topic}</Text></View>
@@ -79,7 +81,7 @@ export function FeedScreen({ call, version, onMenu, onDiscuss, nextRound }) {
         </Pressable> : <Text style={s.meta}>Fonte · {post.source.label}</Text>}
         <View style={s.actions}>
           <Pill ghost title="Menos disso" disabled={busy} onPress={() => change('feed.less', { id: post.id }, 'Não consegui atualizar o Feed. Tente de novo.')} />
-          <Pill ghost title="Conversar" disabled={!onDiscuss} onPress={() => onDiscuss(post)} />
+          {onDiscuss ? <Pill ghost title="Conversar" onPress={() => onDiscuss(post)} /> : null}
         </View>
       </Card>)}
     </Page>

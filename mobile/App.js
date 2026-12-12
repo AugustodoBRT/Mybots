@@ -1,3 +1,4 @@
+import { canDraftWithChief } from './state/ideas';
 import { LibraryScreen } from './screens/Library';
 import { IdeasScreen } from './screens/Ideas';
 import { FeedScreen } from './screens/Feed';
@@ -1024,9 +1025,11 @@ function AppMain() {
     onOpenChief={() => goHome()} onFile={openConversationFile} onCloseFile={closeLibraryFile}
     filePreview={fileSheet ? <FilePreview file={fileSheet} call={callNotes} onClose={closeLibraryFile}
       onAction={fileAct} busy={fileBusy} note={fileNote} allowShare={nativeAvailable && !desktop} /> : null} />;
-  const feedView = deskPage === 'feed' && <FeedScreen call={callNotes} version={feedVersion} onMenu={openMenu} nextRound={data?.initiative?.nextRound}
-    onDiscuss={chiefId ? post => draftForChief(`Quero conversar sobre esta publicação do Feed.\n\n> ${post.title}\n> ${post.text}\n> Fonte · ${post.source.url || post.source.label}`) : null} />;
-  const ideasView = deskPage === 'ideas' && <IdeasScreen data={data || {}} onDraft={chiefId ? draftForChief : null} onCreateChief={startChief} onFeature={showFeature} onBack={() => setDeskPage(null)} />;
+  const chiefCanDraft = canDraftWithChief(data);
+  const searchHistoryScope = `${backend}:${data?.reset || ''}:${chiefId || ''}`;
+  const feedView = deskPage === 'feed' && <FeedScreen call={callNotes} version={feedVersion} onMenu={openMenu} nextRound={data?.initiative?.nextRound} canPublish={chiefCanDraft}
+    onDiscuss={chiefCanDraft ? post => draftForChief(`Quero conversar sobre esta publicação do Feed.\n\n> ${post.title}\n> ${post.text}\n> Fonte · ${post.source.url || post.source.label}`) : null} />;
+  const ideasView = deskPage === 'ideas' && <IdeasScreen data={data || {}} onDraft={chiefCanDraft ? draftForChief : null} onCreateChief={data?.supervisorConnected && canCreateChief ? startChief : null} onFeature={data?.supervisorConnected ? showFeature : null} onBack={() => setDeskPage(null)} />;
   const goalsView = deskPage === 'goals' && <GoalsScreen goals={data?.goals} call={callNotes} reload={loadSupervisorState} onBack={() => setDeskPage(null)} />;
   const memoryView = deskPage === 'memory' && <PersonMemoryScreen key={memoryTopic || 'all'} initialArea={memoryTopic} call={callNotes} version={notesVersion} onClose={() => { setMemoryTopic(null); setDeskPage(null); }} onOpenChief={id => {
     setMemoryTopic(null); setDeskPage(null); if (desktop) openDesktopBot(id); else { setRoomId(null); setSelected(id); }
@@ -1143,7 +1146,7 @@ function AppMain() {
         </ScrollView>
       </View></View>
     </Modal>
-    <SearchSheet visible={searchVisible} initialQuery={searchQuery} call={(method, params) => supervisor.current.call(method, params)} bots={data?.bots || []} rooms={data?.rooms || []} goals={data?.goals || []} onClose={() => setSearchVisible(false)} onTask={(target, text) => { if (desktop) setDeskPage(null); setRoomId(null); setSelected(target.id); setDraft(text); }}
+    <SearchSheet key={searchHistoryScope} historyScope={searchHistoryScope} migrateHistory={Boolean(data?.supervisorConnected && chiefId && !data.reset)} visible={searchVisible} initialQuery={searchQuery} call={callNotes} bots={data?.bots || []} rooms={data?.rooms || []} onClose={() => setSearchVisible(false)} onTask={(target, text) => { if (desktop) setDeskPage(null); setRoomId(null); setSelected(target.id); setDraft(text); }}
       onOpen={jumpToMessage}
       onOpenLibrary={item => { if (item.type === 'note') { setLibraryNotePath(item.path); setDeskPage('library'); } else if (item.available) openConversationFile(item); else { setLibraryNotePath(null); setDeskPage('library'); } }}
       onOpenRoutine={item => { if (desktop) { setDeskPage(null); openDesktopBot(item.botId); } setProfileTab('routines'); setProfileId(item.botId); }}

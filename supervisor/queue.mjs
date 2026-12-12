@@ -51,7 +51,7 @@ export const CONTEXT_TURNS = Number(process.env.MYBOTS_CONTEXT_TURNS) || 80;
 // What a fresh session replays after one of these resets: little (the bot has its memory and pending items for the rest),
 // and less when the bot left a summary of the session it closed.
 const COMPACT_CHARS = 24000, HANDOFF_TAIL = 12000;
-const NEXT_STEP_GUIDANCE = 'Ao concluir uma entrega, pesquisa, resumo, rotina ou aviso, use message_next_steps para sugerir os próximos passos da resposta quando forem úteis.';
+const NEXT_STEP_GUIDANCE = 'Na maioria das respostas não ofereça botões. Use message_next_steps só quando uma entrega pedir uma ação específica que a pessoa provavelmente fará agora (por exemplo, mandar o documento para quem ela citou). Nunca em cumprimento, bom dia, resumo do dia, aviso, resultado de rotina ou conversa comum.';
 // The handoff: right after a reply that left the session too big, the bot (in that same session, still cached) writes what
 // the new one must know; the next turn starts a new session with it and the latest messages, so nobody waits for it.
 const HANDOFF_MS = 3 * 60000;

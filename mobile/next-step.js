@@ -1,4 +1,8 @@
 export const NEXT_STEP_KINDS = ['expand', 'share', 'save', 'library', 'routine', 'open_pc', 'view_routine'];
+// What a bot may still offer. The others stay known only so older messages can be read: asking for details is just typing, and a
+// file or a routine already opens from its own card.
+export const OFFERED_STEP_KINDS = ['share', 'save', 'routine', 'open_pc'];
+const SAVE_MIN = 300;
 
 const personName = /^[\p{L}\p{M}][\p{L}\p{M} .’'-]{0,39}$/u;
 export function normalizeNextStep(value) {
@@ -10,12 +14,12 @@ export function normalizeNextStep(value) {
 }
 
 export function suggestedNextSteps(values) {
-  if (!Array.isArray(values) || values.length < 2 || values.length > 3) throw new Error('Sugira duas ou três ações para a resposta.');
+  if (!Array.isArray(values) || !values.length || values.length > 3) throw new Error('Sugira de uma a três ações para a resposta.');
   const steps = values.map(normalizeNextStep);
   if (steps.some(step => !step) || new Set(steps.map(step => step.kind)).size !== steps.length) {
     throw new Error('Escolha ações diferentes da lista. Só o envio aceita um nome de destinatário.');
   }
-  return steps;
+  return steps.filter(step => OFFERED_STEP_KINDS.includes(step.kind));
 }
 
 export function nextStepFile(message) {
@@ -27,33 +31,24 @@ function canOpenOnPc(file) {
   return /\.(pdf|docx?|xlsx?|pptx?|odt|ods|txt|md|csv|png|jpe?g|gif|webp|mp4|webm)$/i.test(file?.name || '');
 }
 
+/** Only what the bot chose for this answer, and only where it makes sense: nothing is added to fill the row. */
 export function nextStepsFor(message, { desktop = false, hasChief = false } = {}) {
   if (message.role !== 'assistant' || message.status !== 'complete' || message.streaming || message.progress || message.routineProposal || message.decision) return [];
+  const suggested = Array.isArray(message.nextSteps) ? message.nextSteps.map(normalizeNextStep).filter(Boolean) : [];
+  if (!suggested.length) return [];
   const file = nextStepFile(message);
-  const hasText = typeof message.text === 'string' && Boolean(message.text.trim());
-  const suggested = Array.isArray(message.nextSteps) ? message.nextSteps.slice(0, 3) : [];
-  const routineResult = Boolean(message.routineDelivery?.id);
-  const hasFiles = Boolean(message.attachments?.length);
-  if (!suggested.length && !hasFiles && !routineResult && !message.initiativeDelivery && !message.noticeDelivery) return [];
-
-  const defaults = [
-    ...(hasFiles ? ['library', 'share', 'open_pc'] : []),
-    ...(routineResult ? ['view_routine'] : []),
-    'save', 'expand', 'routine'
-  ];
+  const text = typeof message.text === 'string' ? message.text.trim() : '';
+  // A good morning, a round, a notice or a routine's result passes by: there is nothing to keep or to repeat.
+  const passing = Boolean(message.initiativeDelivery || message.noticeDelivery || message.routineDelivery);
   const available = {
-    expand: hasText, share: hasText || Boolean(file), save: hasText && !hasFiles && message.text.length <= 8000,
-    library: hasFiles, routine: hasChief && (hasText || Boolean(file)),
-    open_pc: desktop && canOpenOnPc(file), view_routine: routineResult
+    share: step => Boolean(step.recipient) && Boolean(text || file),
+    save: () => !passing && !message.attachments?.length && text.length >= SAVE_MIN && message.text.length <= 8000,
+    routine: () => !passing && hasChief && Boolean(text || file),
+    open_pc: () => desktop && canOpenOnPc(file)
   };
   const steps = new Map();
-  const valid = suggested.map(normalizeNextStep).filter(step => step && available[step.kind]);
-  const count = valid.length ? Math.max(2, valid.length) : 3;
-  for (const step of [...valid, ...defaults.map(kind => ({ kind }))]) {
-    if (available[step.kind] && !steps.has(step.kind)) steps.set(step.kind, step);
-    if (steps.size === count) break;
-  }
-  return steps.size >= 2 ? [...steps.values()] : [];
+  for (const step of suggested) if (available[step.kind]?.(step) && !steps.has(step.kind)) steps.set(step.kind, step);
+  return [...steps.values()].slice(0, 3);
 }
 
 export function nextStepLabel({ kind, recipient }) {

@@ -15,6 +15,7 @@ import { messageTree } from './helpers/message-render.mjs';
 
 const selection = { model: 'test', reasoningEffort: 'low' };
 const response = { role: 'assistant', status: 'complete', text: 'Duas vagas novas para Recife.' };
+const longText = 'Comparação das vagas de Recife, com salário e prazo. '.repeat(8).trim();
 const suggested = [{ kind: 'share', recipient: 'João' }, { kind: 'save' }, { kind: 'routine' }];
 
 function database(t) {
@@ -53,25 +54,31 @@ test('a ferramenta guarda as ações na resposta final e mantém o texto sem mar
   assert.deepEqual(tools.approvalCards('pending'), []);
 });
 
-test('o app limita os botões às ações válidas para a mensagem e para o aparelho', () => {
+test('o app só mostra o que o bot escolheu e que faz sentido para a mensagem e o aparelho', () => {
   const kinds = steps => steps.map(step => step.kind);
   const file = { id: randomUUID(), name: 'Resumo.pdf', mime: 'application/pdf' };
-  const delivery = { ...response, attachments: [file], nextSteps: [{ kind: 'open_pc' }, { kind: 'library' }, { kind: 'invalid' }] };
-  assert.deepEqual(kinds(nextStepsFor(delivery, { desktop: true })), ['open_pc', 'library']);
-  assert.deepEqual(kinds(nextStepsFor(delivery)), ['library', 'share']);
-  assert.deepEqual(kinds(nextStepsFor({ ...delivery, attachments: [{ ...file, name: 'programa.exe' }] }, { desktop: true })), ['library', 'share']);
-  assert.deepEqual(kinds(nextStepsFor({ ...response, routineDelivery: { id: 'r' } })), ['view_routine', 'save', 'expand']);
-  assert.deepEqual(kinds(nextStepsFor({ ...response, initiativeDelivery: 'morning' }, { hasChief: true })), ['save', 'expand', 'routine']);
-  assert.deepEqual(kinds(nextStepsFor({ ...response, noticeDelivery: true })), ['save', 'expand']);
-  assert.deepEqual(nextStepsFor({ ...response }), []);
+  const delivery = { ...response, attachments: [file], nextSteps: [{ kind: 'open_pc' }, { kind: 'share', recipient: 'João' }, { kind: 'library' }, { kind: 'invalid' }] };
+  assert.deepEqual(kinds(nextStepsFor(delivery, { desktop: true })), ['open_pc', 'share']);
+  assert.deepEqual(kinds(nextStepsFor(delivery)), ['share'], 'uma ação só basta, sem completar a fila');
+  assert.deepEqual(nextStepsFor({ ...response, nextSteps: [{ kind: 'share' }, { kind: 'expand' }, { kind: 'save' }] }), [], 'envio sem destinatário, pedir detalhes e guardar texto curto');
+  assert.deepEqual(kinds(nextStepsFor({ ...response, text: longText, nextSteps: [{ kind: 'save' }, { kind: 'routine' }] }, { hasChief: true })), ['save', 'routine']);
+  // Nothing is offered by itself: a good morning, a notice, a routine's result or a file.
+  for (const fields of [{}, { initiativeDelivery: 'morning' }, { noticeDelivery: true }, { routineDelivery: { id: 'r' } }, { attachments: [file] }]) {
+    assert.deepEqual(nextStepsFor({ ...response, text: longText, ...fields }, { desktop: true, hasChief: true }), []);
+  }
+  // Nor when the bot (or an older message) suggested keeping or repeating them.
+  for (const fields of [{ initiativeDelivery: 'morning' }, { noticeDelivery: true }, { routineDelivery: { id: 'r' } }]) {
+    assert.deepEqual(nextStepsFor({ ...response, text: longText, nextSteps: [{ kind: 'save' }, { kind: 'expand' }, { kind: 'routine' }], ...fields }, { hasChief: true }), []);
+  }
   for (const state of [{ role: 'user' }, { status: 'error' }, { streaming: true }, { progress: true }, { decision: {} }, { routineProposal: {} }]) {
     assert.deepEqual(nextStepsFor({ ...delivery, ...state }), []);
   }
-  assert.throws(() => suggestedNextSteps([{ kind: 'expand' }, { kind: 'expand' }]), /ações diferentes/);
-  assert.throws(() => suggestedNextSteps([{ kind: 'save' }]), /duas ou três/);
+  assert.throws(() => suggestedNextSteps([{ kind: 'save' }, { kind: 'save' }]), /ações diferentes/);
+  assert.throws(() => suggestedNextSteps([]), /uma a três/);
+  assert.deepEqual(suggestedNextSteps([{ kind: 'expand' }, { kind: 'save' }]), [{ kind: 'save' }]);
 });
 
-test('o aviso que o bot entrega numa sala leva as ações apenas à resposta daquela sala', async t => {
+test('o aviso que o bot entrega numa sala não ganha botões', async t => {
   const db = database(t);
   const bot = db.create({ name: 'Pipo' }, selection);
   const other = db.create({ name: 'Lua' }, selection);
@@ -92,23 +99,23 @@ test('o aviso que o bot entrega numa sala leva as ações apenas à resposta daq
   assert.equal(db.task(id).state, 'done', db.task(id).error);
   const reply = db.page({ roomId: room.id }).messages.at(-1);
   assert.equal(reply.noticeDelivery, true);
-  assert.deepEqual(nextStepsFor(reply).map(step => step.kind), ['save', 'expand']);
+  assert.deepEqual(nextStepsFor(reply), []);
   assert.equal(db.latest(bot.id, 'assistant'), null);
 });
 
 test('salvar uma resposta grava uma entrega sem duplicar e rejeita mensagens inelegíveis', t => {
   const db = database(t);
   const bot = db.create({ name: 'Pipo' }, selection);
-  const append = fields => db.appendMessage(bot.id, { id: randomUUID(), createdAt: new Date().toISOString(), ...response, ...fields }).id;
+  const append = fields => db.appendMessage(bot.id, { id: randomUUID(), createdAt: new Date().toISOString(), ...response, text: longText, ...fields }).id;
   const id = append({ nextSteps: suggested });
   const saved = saveConversationDelivery(db, id);
   assert.deepEqual(saveConversationDelivery(db, id), saved);
   const notes = notesRpc(db, 'notes.list', { prefix: 'entregas/' }).notes;
   assert.equal(notes.length, 1);
-  assert.equal(notesRpc(db, 'notes.read', saved).body, response.text);
+  assert.equal(notesRpc(db, 'notes.read', saved).body, longText);
   assert.throws(() => saveConversationDelivery(db, randomUUID()), /não pode ser salva/);
   assert.throws(() => saveConversationDelivery(db, append({ role: 'user', nextSteps: suggested })), /não pode ser salva/);
-  assert.throws(() => saveConversationDelivery(db, append({ text: 'senha: segredo', nextSteps: suggested })), /senha/);
+  assert.throws(() => saveConversationDelivery(db, append({ text: `senha: segredo\n${longText}`, nextSteps: suggested })), /senha/);
   assert.equal(notesRpc(db, 'notes.list', { prefix: 'entregas/' }).notes.length, 1);
 });
 
@@ -121,7 +128,7 @@ test('a mensagem mostra ações no celular e no PC e o toque entrega a ação co
     const presses = {}, calls = [];
     const tree = messageTree(source, { message, bot: { id: 'pipo', name: 'Pipo' }, onNextStep: (...args) => calls.push(args) }, { desktop, presses });
     assert.match(JSON.stringify(tree), /Relatório de Física\.pdf/);
-    assert.deepEqual(Object.keys(presses), ['Preparar envio para João', ...(desktop ? ['Abrir no PC'] : []), 'Ver na Biblioteca']);
+    assert.deepEqual(Object.keys(presses), ['Preparar envio para João', ...(desktop ? ['Abrir no PC'] : [])]);
     assert.deepEqual(calls, []);
     await presses['Preparar envio para João']();
     assert.deepEqual(calls, [[{ kind: 'share', recipient: 'João' }, message]]);

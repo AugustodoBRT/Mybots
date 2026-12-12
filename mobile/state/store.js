@@ -11,8 +11,10 @@ export function share(previous, next) {
 
 export function createStore() {
   let state = { data: null, chats: {}, drafts: {}, draftKeys: {}, roomEvents: [] }; let seq = null; let draftNumber = 0;
+  const deletedRooms = new Set();
   const listeners = new Set();
   const update = patch => { const next = share(state, { ...state, ...patch }); if (next === state) return; state = next; for (const listener of listeners) listener(); };
+  const withoutDeletedDrafts = entries => Object.fromEntries(Object.entries(entries).filter(([id]) => !deletedRooms.has(id.split(':')[0])));
   return {
     getSnapshot: () => state,
     subscribe: listener => { listeners.add(listener); return () => listeners.delete(listener); },
@@ -20,7 +22,11 @@ export function createStore() {
       const data = typeof value === 'function' ? value(state.data) : value;
       const known = data?.supervisorConnected && new Set([...(data.bots || []), ...(data.rooms || [])].map(item => item.id));
       const reset = data?.reset && data.reset !== state.data?.reset;
+      if (!data || reset) deletedRooms.clear();
+      const removed = !reset && known && state.data?.rooms?.filter(room => room.side && !known.has(room.id));
+      for (const room of removed || []) deletedRooms.add(room.id);
       update({ data, ...(!data ? { roomEvents: [] } : {}), ...(known ? { chats: Object.fromEntries(Object.entries(state.chats).filter(([id]) => known.has(id))) } : {}),
+        ...(removed?.length ? { drafts: withoutDeletedDrafts(state.drafts), draftKeys: withoutDeletedDrafts(state.draftKeys) } : {}),
         ...(reset ? { chats: {}, drafts: {}, draftKeys: {}, roomEvents: [] } : {}) });
     },
     setChats: value => update({ chats: typeof value === 'function' ? value(state.chats) : value }),
@@ -33,6 +39,7 @@ export function createStore() {
     },
     // The reply being written, by conversation (a room keeps one per bot); the finished message or an empty text clears it.
     draft: ({ botId, roomId, text }) => {
+      if (deletedRooms.has(roomId)) return;
       const key = roomId ? roomId + ':' + botId : botId; if (!key) return;
       const drafts = { ...state.drafts }; if (text) drafts[key] = text; else delete drafts[key];
       const draftKeys = { ...state.draftKeys };
@@ -41,6 +48,7 @@ export function createStore() {
       update({ drafts, draftKeys });
     },
     page(key, page, older = false, baseline) {
+      if (deletedRooms.has(key)) return;
       const current = state.chats[key]?.messages || [];
       const previous = new Map(current.map(message => [message.id, message]));
       let messages = page.messages.map(message => previous.get(message.id)?.renderKey ? { ...message, renderKey: previous.get(message.id).renderKey } : message);
@@ -59,7 +67,16 @@ export function createStore() {
         if (!inSequence(seq, payload.seq)) return { gap: true };
         seq = payload.seq;
       }
-      if (event === 'message.deleted') {
+      if (event === 'room.deleted') {
+        const { roomId } = payload;
+        deletedRooms.add(roomId);
+        const chats = { ...state.chats }; delete chats[roomId];
+        update({ chats, drafts: withoutDeletedDrafts(state.drafts), draftKeys: withoutDeletedDrafts(state.draftKeys),
+          roomEvents: state.roomEvents.filter(item => item.roomId !== roomId),
+          data: state.data && { ...state.data, rooms: state.data.rooms?.filter(room => room.id !== roomId) } });
+      }
+      else if (deletedRooms.has(payload?.roomId)) return {};
+      else if (event === 'message.deleted') {
         update({ chats: applyMessage(state.chats, event, payload), data: applyToLists(state.data, event, payload, open) });
       }
       else if (event === 'message.added' || event === 'message.updated') {
@@ -75,12 +92,13 @@ export function createStore() {
         const exists = state.chats[key]?.messages.some(message => message.id === payload.message?.id) || [...(state.data?.bots || []), ...(state.data?.rooms || [])].find(item => item.id === key)?.lastMessage?.id === payload.message?.id;
         // Unopened rooms only keep a short trail of delegation evidence; receiving an event never marks a room read.
         const { message, roomId } = payload;
-        const chief = roomId && state.data?.bots?.find(bot => bot.isChief);
+        const room = state.data?.rooms?.find(item => item.id === roomId);
+        const chief = room && !room.side && state.data?.bots?.find(bot => bot.isChief);
         let roomEvents = state.roomEvents;
         if (chief && message?.role === 'assistant' && message.status === 'complete' && !message.progress &&
             (message.botId === chief.id || message.replyTo)) {
           const { id, botId, role, status, replyTo, createdAt } = message;
-          const last = state.data.rooms?.find(room => room.id === roomId)?.lastMessage;
+          const last = room.lastMessage;
           if (last?.botId === chief.id && last.text?.includes('@') && last.text.length < 280 && !roomEvents.some(item => item.id === last.id))
             roomEvents = [...roomEvents, { ...last, roomId }];
           roomEvents = [...roomEvents.filter(item => item.id !== id), { roomId, id, botId, role, status, replyTo, createdAt,
@@ -133,9 +151,11 @@ export const selectConversation = (key, isRoom = false) => ({ data, chats, draft
   const pick = source => Object.fromEntries(Object.entries(source || {}).filter(([id]) => ids.has(id)));
   const chat = chats[key]; const item = room || bots[0];
   const draftOf = Object.fromEntries(Object.entries(drafts || {}).filter(([id]) => id === key || id.startsWith(key + ':')));
+  const tasks = data.tasks?.filter(task => isRoom ? room?.activeTasks?.includes(task.id) : task.bot_id === key && !task.side);
+  const active = isRoom ? room?.active : data.active?.filter(id => ids.has(id) &&
+    (tasks?.some(task => task.bot_id === id) || !data.tasks?.some(task => task.bot_id === id && task.side)));
   const context = { models: data.models, defaultSelection: data.defaultSelection, connections: data.connections, aiAccounts: data.aiAccounts, connection: data.connection, modelsError: data.modelsError,
-    bots, nodes: data.nodes, presence: pick(data.presence), active: data.active?.filter(id => ids.has(id)),
-    tasks: data.tasks?.filter(task => isRoom ? room?.activeTasks?.includes(task.id) : task.bot_id === key),
+    bots, nodes: data.nodes, presence: pick(data.presence), active, tasks,
     approvals: data.approvals?.filter(approval => isRoom ? approval.roomId === key || !approval.roomId && room?.activeTasks?.includes(approval.taskId) : approval.botId === key && !approval.roomId),
     activity: data.activity?.filter(activity => ids.has(activity.bot_id)), usage: data.usage?.limits && { limits: data.usage.limits },
     browser: Object.fromEntries(['pages', 'help', 'control'].map(name => [name, pick(data.browser?.[name])])) };

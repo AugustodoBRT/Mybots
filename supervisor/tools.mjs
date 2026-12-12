@@ -115,6 +115,8 @@ const DEVICE_CALLS = { 'notifications.recent': 'notifications', 'sms.search': 's
 
 const FEED_TOOLS = new Set(['feed.publish', 'browser.open', 'browser.read']);
 const chiefOnly = tool => tool.startsWith('shared.') || tool.startsWith('goal.') || tool === 'feed.publish' || ['team.status', 'team.update_bot', 'team.routines', 'team.routine_update', 'team.usage', 'team.overlap', 'profile.write', 'team.skills', 'team.enable_skill', 'team.install_skill', 'team.checklist', 'team.check', 'initiative.watch', 'initiative.unwatch', 'initiative.get', 'initiative.set', 'style.write'].includes(tool);
+const mainConversationTool = tool => tool?.startsWith('team.') || tool?.startsWith('initiative.') ||
+  ['notify.user', 'user.decide', 'user.decisions'].includes(tool);
 export class Tools {
   constructor(db, { changed = () => {}, notify = notifyUser, approvalMs = 120000, email = null, device = null, approvalNotice = null } = {}) {
     this.approvalNotice = approvalNotice;
@@ -133,8 +135,10 @@ export class Tools {
     const workspace = join(this.db.directory, 'workspaces', task.bot_id); mkdirSync(workspace, { recursive: true, mode: 0o700 });
     mkdirSync(join(this.db.directory, 'secrets'), { recursive: true, mode: 0o700 });
     const source = this.db.message(task.message_id);
+    const roomId = this.db.roomTurn(task.id)?.room_id;
+    const side = roomId && this.db.room(roomId)?.side === true;
     const greeting = source?.role === 'user' && !source.origin && /^(?:(?:oi|ol[áa])[!, ]+)?(?:oi|ol[áa]|bom dia|boa tarde|boa noite)[!.?\s]*$/iu.test(source.text?.trim());
-    const run = { taskId: task.id, botId: task.bot_id, signal, lane, greeting, initiative: source?.initiative, automatic: source?.origin === 'routine', feedOnly: source?.feedOnly === true, memoryGeneration: memoryGeneration(this.db), calls: new Map() };
+    const run = { taskId: task.id, botId: task.bot_id, side, signal, lane, greeting, initiative: source?.initiative, automatic: source?.origin === 'routine', feedOnly: source?.feedOnly === true, memoryGeneration: memoryGeneration(this.db), calls: new Map() };
     this.runs.set(token, run);
     const close = () => {
       this.runs.delete(token);
@@ -293,7 +297,8 @@ export class Tools {
     // "Pouco acesso" hides what it blocks; elsewhere a blocked tool stays listed, so the bot can say where to allow it.
     const bot = this.db.requireBot(run.botId);
     const memory = memoryForTask(this.db, run.taskId, run.liveMessage);
-    const hidden = tool => run.feedOnly && !FEED_TOOLS.has(MCP_NAMES[tool.name]) || tool.name === 'feed_publish' && !this.feed?.canPublish(run.taskId) || /^(?:memory_|profile_|style_)/.test(tool.name) || (memory.paused || memory.memoryless) && (tool.name === 'person_memory_save' || tool.name === 'person_memory_read' || memory.memoryless && tool.name === 'person_memory_forget');
+    const hidden = tool => run.side && mainConversationTool(MCP_NAMES[tool.name]) ||
+      run.feedOnly && !FEED_TOOLS.has(MCP_NAMES[tool.name]) || tool.name === 'feed_publish' && !this.feed?.canPublish(run.taskId) || /^(?:memory_|profile_|style_)/.test(tool.name) || (memory.paused || memory.memoryless) && (tool.name === 'person_memory_save' || tool.name === 'person_memory_read' || memory.memoryless && tool.name === 'person_memory_forget');
     const chrome = run.lane === 'pc' && browserMode(bot) === 'claude';
     return [...MCP_TOOLS.filter(tool => !hidden(tool) && (!chrome || !BROWSER_TOOLS.includes(MCP_NAMES[tool.name]) || tool.name === 'browser_ask_user') && (!DESKTOP_TOOLS.includes(MCP_NAMES[tool.name]) || run.lane === 'pc' && this.policy(run.botId, 'desktop') === 'allow' && (this.desktopAvailable?.() ?? true)) && (!PHONE_TOOLS.includes(MCP_NAMES[tool.name]) || this.policy(run.botId, 'phone') === 'allow') && (!MCP_NAMES[tool.name]?.startsWith('job.') || this.policy(run.botId, run.lane === 'pc' ? 'computer' : 'shell') !== 'deny') && this.policy(run.botId, grantOf(MCP_NAMES[tool.name])) !== 'deny').map(tool => tool.annotations?.readOnlyHint ? tool : { ...tool,
       description: tool.description + ' Em approval_reason, diga em uma frase por que este pedido precisa da ação.',
@@ -325,6 +330,7 @@ export class Tools {
   async call(token, { bridgeId, callId, tool, args }, app = null) {
     const run = this.context(token, bridgeId);
     if (!uuid(callId)) throw new Error('Chamada inválida.');
+    if (run.side && mainConversationTool(tool)) throw new Error('Esta ferramenta fica na conversa principal. Se precisar de uma escolha aqui, pergunte na sua resposta.');
     if (run.feedOnly && !FEED_TOOLS.has(tool)) throw new Error('Esta ronda é só para ler fontes e escrever no Feed.');
     let normalized, reason;
     try {

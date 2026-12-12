@@ -31,7 +31,10 @@ completa e fluida), 7 (Metas, Ideias, Biblioteca, Ajustes) e 8 (janela do PC no 
 | 6 | **Tour de recursos e dica do dia** e **Feed** (maquete 27): o Chefe ensina aos poucos o que o MyBots sabe fazer e publica sobre os interesses da pessoa nas rondas, com "Conversar". | **Notificações e widget** com o bichinho (maquete 25) e as ações rápidas. |
 | 7 | **Desempenho e confiabilidade**: listas virtualizadas, nada bloqueando a thread de interface, medições de abertura e de rolagem no emulador, sincronização sem conflitos. | **Acabamento**: revisão de todas as telas contra as maquetes, tema claro, acessibilidade, PC em 1024 e 1440 px, microinterações. |
 
-Depois da rodada 7, uma rodada de conferência: o Claude passa por todas as telas no emulador e no PC, compara com o Muse e o
+| 8 | **Só o que é útil**: botões, decisões, bom dia, rondas e sugestões aparecem só quando servem para alguma coisa. | **Acabamento** (o da rodada 7, que parou por falta de cota). |
+| 9 | **Tirar o Canvas** por inteiro (ver "Menu enxuto" abaixo). | **Menu enxuto** no PC e no celular, depois que o Canvas sair. |
+
+Depois da rodada 9, uma rodada de conferência: o Claude passa por todas as telas no emulador e no PC, compara com o Muse e o
 Duet item a item e abre a lista do que ainda falta, que vira as rodadas seguintes.
 
 ## A memória nova
@@ -89,6 +92,29 @@ O app pode mudar por dentro para isso, não só por fora. Base: a documentação
 
 **Também do Muse, para a conversa (rodada 1 e seguintes):** uma conversa principal contínua com o Chefe, e conversas laterais
 para assuntos separados (que é o que as sessões de hoje viram), cada uma com apagar; segurar uma mensagem para apagá-la.
+
+## Menu enxuto (rodada 9)
+
+Pedido do dono em 12/12/2026: há opções demais à vista, no PC (18 na barra) e no celular. Tirar o Canvas e guardar o resto dentro de
+outros lugares, limpo como no Muse e no Duet. Nenhuma função some além do Canvas: cada uma ganha um lugar só.
+
+**À vista no PC:** Conversa, Hoje, Computador e Meu bot; abaixo, Biblioteca e Rotinas; no pé, o sino e Ajustes (8 itens).
+**À vista no celular:** as quatro abas de sempre, o sino no topo e um menu curto: conversas, Biblioteca, Rotinas e Ajustes.
+
+| Sai do menu | Vai para |
+|---|---|
+| Bots, Salas | a lista da Conversa, que já mostra os dois, com o + para criar |
+| Buscar | o campo no topo da lista de conversas (lupa no celular), com os mesmos atalhos |
+| Notificações, Atividade, Aprovações | uma tela só, aberta pelo sino: "Precisa de você" primeiro, depois Avisos e O que foi feito |
+| Metas, Feed, Ideias | seções de Hoje, cada uma com "Ver tudo"; seção vazia não aparece |
+| Memória | Meu bot |
+| Carteira | Ajustes |
+| Reportar, Como usar | Ajustes → Ajuda |
+| Canvas | removido |
+
+**Canvas:** sai tela, ferramentas dos bots, RPCs, eventos, instruções, textos e testes. Os cartões que já existirem viram uma nota na
+Biblioteca antes de a tabela sair, e um aparelho ainda na versão antiga pode continuar sincronizando sem erro (mudanças de
+`canvas_items` são ignoradas). `<canvas>` de HTML, `android.graphics.Canvas` e o desenho do bichinho não têm relação e ficam.
 
 ## Como cada rodada fecha
 

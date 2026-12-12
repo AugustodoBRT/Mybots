@@ -251,19 +251,29 @@ export function SettingsSheet({ visible, inline, onClose, a }) {
   const computers = (data?.nodes || []).some(node => node.online);
   const backupAvailable = !desktop && !remote;
   const categories = [
-    { key: 'initiative', icon: 'bell', title: 'Iniciativa e avisos', summary: 'Resumos, rondas e horário de silêncio', keywords: ['notificações', 'diário', 'vigiar'] },
     { key: 'general', icon: 'user', title: 'Geral', summary: 'Seu nome e os perfis dos bots', keywords: ['equipe', 'novo bot', ...bots.map(bot => bot.name)] },
+    { key: 'appearance', icon: 'sun', title: 'Aparência', summary: 'Tema claro, escuro ou do sistema', keywords: ['visual', 'cores'] },
+    { key: 'initiative', icon: 'bell', title: 'Iniciativa e avisos', summary: 'Resumos, rondas e horário de silêncio', keywords: ['notificações', 'diário', 'vigiar'] },
     ...(phone ? [{ key: 'ai', icon: 'spark', title: 'IAs e contas', summary: aiSummary(data?.aiAccounts), keywords: ['claude', 'codex', 'antigravity', 'opencode', 'assinatura', 'login', 'instaladas', 'atualizar'] }] : []),
     { key: 'connectors', icon: 'apps', title: 'Conectores', summary: 'Serviços e contas que os bots podem usar', keywords: ['gmail', 'agenda google', 'drive', 'e-mail', 'login'] },
-    { key: 'browser', icon: 'globe', title: 'Navegador', summary: 'Contas Google e acesso aos sites', keywords: ['chrome', 'gmail', 'google', 'senha', 'downloads'] },
-    { key: 'devices', icon: 'laptop', title: 'Dispositivos', summary: 'Celular, computador e pareamento', keywords: ['sincronizar', 'qr', 'widget', 'bateria', 'tela apagada', 'usar só neste celular', 'parear'] },
+    { key: 'browser', icon: 'globe', title: 'Navegador', summary: 'Contas Google e acesso aos sites', keywords: ['chrome', 'gmail', 'google', 'downloads'] },
     { key: 'permissions', icon: 'shield', title: 'Permissões', summary: 'Acesso dos bots, tabelas e limites', keywords: ['github', 'tela', 'comandos', 'orçamento', 'gastos'] },
-    ...(nativeAvailable || desktop ? [{ key: 'secrets', icon: 'key', title: nativeAvailable && !desktop ? 'Senhas e carteira' : 'Senhas', summary: passwords ? passwordSummary(passwords, bots) : 'Senhas de sites e acesso por bot', keywords: ['cartões', 'compras', 'pagamento', 'importar', 'cofre'] }] : []),
-    ...(desktop || (nativeAvailable && !remote) ? [{ key: 'wallet', icon: 'wallet', title: 'Carteira', summary: desktop ? 'Cartões no celular e negociações' : 'Cartões, limites e negociações', keywords: ['cartão', 'cartões', 'compras', 'pagamento', 'negociações'] }] : []),
-    { key: 'appearance', icon: 'sun', title: 'Aparência', summary: 'Tema claro, escuro ou do sistema', keywords: ['visual', 'cores'] },
+    ...(nativeAvailable || desktop ? [{
+      key: 'secrets',
+      icon: 'key',
+      title: 'Carteira e senhas',
+      summary: desktop ? 'Senhas de sites, cartões e negociações' : (passwords ? passwordSummary(passwords, bots) : 'Cartões, senhas de sites e negociações'),
+      keywords: ['cartão', 'cartões', 'compras', 'pagamento', 'negociações', 'importar', 'cofre', 'senhas', 'carteira']
+    }] : [{
+      key: 'wallet',
+      icon: 'wallet',
+      title: 'Carteira',
+      summary: 'Cartões no celular e negociações',
+      keywords: ['cartão', 'cartões', 'compras', 'pagamento', 'negociações']
+    }]),
+    { key: 'devices', icon: 'laptop', title: 'Dispositivos', summary: 'Celular, computador e pareamento', keywords: ['sincronizar', 'qr', 'widget', 'bateria', 'tela apagada', 'usar só neste celular', 'parear'] },
     { key: 'backup', icon: 'download', title: 'Dados e backup', summary: 'Cópias dos dados, importação e reset', keywords: ['restaurar', 'salvar', 'diagnóstico', 'copiar', 'conversas', 'resetar', 'apagar'] },
-    { key: 'about', icon: 'info', title: 'Novidades', summary: a.update?.info?.currentName ? `MyBots ${a.update.info.currentName}` : 'Versão, atualizações e privacidade', keywords: ['versão', 'atualização', 'privacidade'] },
-    { key: 'report', icon: 'alert', title: 'Ajuda', summary: 'Como usar, diagnóstico e reportar problema', keywords: ['erro', 'defeito', 'diagnóstico', 'melhoria', 'passo a passo', 'reportar', 'atalhos', 'guia', 'como usar'] }
+    { key: 'report', icon: 'alert', title: 'Ajuda', summary: a.update?.info?.currentName ? `Como usar, MyBots ${a.update.info.currentName} e suporte` : 'Como usar, atualizações, privacidade e relatar problema', keywords: ['erro', 'defeito', 'diagnóstico', 'melhoria', 'passo a passo', 'reportar', 'atalhos', 'guia', 'como usar', 'novidades', 'versão', 'atualização', 'privacidade'] }
   ];
   const shown = matchCategories(query, categories);
   const active = page || (wide ? 'general' : null);
@@ -281,7 +291,6 @@ export function SettingsSheet({ visible, inline, onClose, a }) {
   }));
   const body = key => {
     if (key === 'general') return <>
-      <Heading>Seu nome</Heading>
       <PersonName name={data?.person?.name} onSave={name => savePerson({ name })} />
       <Heading>Seus bots</Heading>
       {bots.length ? group(profiles(null, bot => bot.isChief ? 'Chefe da equipe' : 'Perfil e rotinas')) : <Note style={s.note}>Crie um bot para começar.</Note>}
@@ -347,18 +356,19 @@ export function SettingsSheet({ visible, inline, onClose, a }) {
         <Note style={s.note}>As permissões de cada bot aparecem aqui depois que você o criar.</Note>}
       <Heading>Limites e tabelas</Heading>
       {group([
-        { icon: 'list', title: 'Tabelas e limites', sub: 'Leitura, escrita e orçamento mensal por bot', onPress: () => setPage('controls') },
-        nativeAvailable && !desktop && !remote && { icon: 'wallet', title: 'Carteira', sub: 'Limites para compras e quais bots podem usar os cartões', onPress: () => setPage('wallet') }
+        { icon: 'list', title: 'Tabelas e limites', sub: 'Leitura, escrita e orçamento mensal por bot', onPress: () => setPage('controls') }
       ])}
       {!desktop && !remote && nativeAvailable ? <PhoneAccess stats={data?.notifications} lastPoll={data?.botNotices?.lastPoll} /> : null}
     </>;
     if (key === 'controls') return <ControlsPage call={a.call} reload={a.reload} bots={bots} budgets={data?.budgets || {}} usage={data?.usage} />;
     if (key === 'secrets') return <>
+      <Heading>Senhas</Heading>
       <Note style={s.note}>O bot pode preencher uma senha no site autorizado. A IA não lê a senha.</Note>
       {group([
-        { icon: 'key', title: 'Senhas guardadas', sub: passwords ? passwordSummary(passwords, bots) : 'Abrir a lista', onPress: () => setPage('passwords') },
-        !desktop && { icon: 'wallet', title: 'Carteira', sub: 'Cartões, limites e extrato', onPress: () => setPage('wallet') }
+        { icon: 'key', title: 'Senhas guardadas', sub: passwords ? passwordSummary(passwords, bots) : 'Abrir a lista', onPress: () => setPage('passwords') }
       ])}
+      <Heading>Carteira</Heading>
+      <WalletSettingsPage bots={bots} negotiations={data?.negotiations || []} onOpenProfile={openProfile} remote={remote} />
     </>;
     if (key === 'wallet') return <WalletSettingsPage bots={bots} negotiations={data?.negotiations || []} onOpenProfile={openProfile} remote={remote} />;
     if (key === 'appearance') return <AppearancePage value={data?.person?.theme || 'dark'} onSave={theme => savePerson({ theme })} />;
@@ -392,6 +402,14 @@ export function SettingsSheet({ visible, inline, onClose, a }) {
         { icon: 'book', title: 'Como usar o MyBots', sub: 'Guia para começar', onPress: onGuide },
         ...(desktop ? [{ icon: 'info', title: 'Atalhos do teclado', sub: 'Ctrl+K, Ctrl+Shift+F, Ctrl+N, Ctrl+1…', onPress: () => { onClose(); desktopBus.emit('open-help'); } }] : [])
       ])}
+      {desktop ? <><Heading>Versão e atualizações</Heading><DesktopUpdate full /></> : null}
+      {nativeAvailable ? a.update?.info?.available ? <UpdateCard compact update={a.update} onInstall={a.installUpdate} /> :
+        <><Heading>Versão do aplicativo</Heading>
+          {group([{ icon: 'check', title: `MyBots ${a.update?.info?.currentName || ''}`.trim(), sub: a.update?.error ||
+            (a.update?.info ? 'Você está na versão mais nova.' : 'O app procura versões ao abrir.') }])}
+          <Pill title={a.update?.checking ? 'Procurando…' : 'Procurar atualização'} icon="refresh" ghost disabled={a.update?.checking}
+            onPress={() => a.checkUpdate(true)} style={{ marginTop: 10 }} />
+        </> : null}
       {backupAvailable ? <><Heading>Diagnóstico</Heading>
         <Card style={[s.padded, s.stack]}>
           <Pill title="Ver diagnóstico do aparelho" icon="info" ghost disabled={a.busy} onPress={() => a.maintenance(() =>
@@ -401,16 +419,6 @@ export function SettingsSheet({ visible, inline, onClose, a }) {
         </Card>
       </> : null}
       <Heading>Relatar um problema</Heading><ReportForm active={shownSheet} />
-    </>;
-    if (key === 'about') return <>
-      {desktop ? <DesktopUpdate full /> : null}
-      {nativeAvailable ? a.update?.info?.available ? <UpdateCard compact update={a.update} onInstall={a.installUpdate} /> :
-        <><Heading>Versão do aplicativo</Heading>
-          {group([{ icon: 'check', title: `MyBots ${a.update?.info?.currentName || ''}`.trim(), sub: a.update?.error ||
-            (a.update?.info ? 'Você está na versão mais nova.' : 'O app procura versões ao abrir.') }])}
-          <Pill title={a.update?.checking ? 'Procurando…' : 'Procurar atualização'} icon="refresh" ghost disabled={a.update?.checking}
-            onPress={() => a.checkUpdate(true)} style={{ marginTop: 10 }} />
-        </> : null}
       <Heading>Privacidade</Heading>
       <Card style={s.padded}><Note style={s.note}>Conversas, bots e arquivos ficam nos seus aparelhos. A conexão entre celular e computador usa criptografia de ponta a ponta.</Note></Card>
     </>;
@@ -425,23 +433,26 @@ export function SettingsSheet({ visible, inline, onClose, a }) {
     </View>
     {shown.length ? group(shown.map(item => ({
       key: item.key, title: item.title, sub: item.summary, icon: item.icon, onPress: () => setPage(item.key),
-      tint: active === item.key ? C.accent : undefined
+      tint: wide && active === item.key ? C.accent : undefined,
+      active: wide && active === item.key
     }))) : <Note>Nenhum ajuste encontrado.</Note>}
   </Page>;
   const pane = active === 'passwords' ? <View style={{ flex: 1, paddingHorizontal: 16 }}><PasswordsScreen bots={bots} onChanged={setPasswords} /></View> :
     <Page key={active} tabs={false}>{body(active)}</Page>;
-  const header = <TopBar title={wide ? 'Ajustes' : title}
+  const header = <TopBar title={title}
     left={page && !wide ? <RoundButton icon="back" label="Voltar" onPress={back} /> : null}
     right={inline && wide ? null : <RoundButton icon="close" label="Fechar os ajustes" onPress={onClose} />} />;
   const inner = <View style={s.screen}>
-    {header}
     {wide ? <View style={{ flex: 1, flexDirection: 'row' }}>
-      <View style={{ width: 300 }}>{navigation}</View>
+      <View style={{ width: 300 }}>
+        <TopBar title="Ajustes" />
+        {navigation}
+      </View>
       <View style={{ flex: 1, minWidth: 0, maxWidth: 720 }}>
         <TopBar title={title} left={subpages[active] ? <RoundButton icon="back" label="Voltar" onPress={back} /> : null} />
         {pane}
       </View>
-    </View> : active ? pane : navigation}
+    </View> : <>{header}{active ? pane : navigation}</>}
     {importing ? <HistoryImport visible call={a.call} onClose={() => setImporting(false)}
       onOpenChief={a.openChief ? () => { onClose(); a.openChief(); } : null} /> : null}
     {resetOpen ? <ResetSheet onClose={() => setResetOpen(false)} onReset={a.resetApp} /> : null}

@@ -185,11 +185,10 @@ test('fluxo completo de primeiro acesso: avança, volta, Pular e cria o Chefe co
   inputs['Seu nome']('Maria');
   inputs['Nome do seu Chefe']('Bento');
   presses['Cor Violeta']();
-  presses['Pose Trabalhando']();
   html = render(props);
+  assert.doesNotMatch(html, /Pose Trabalhando/);
   assert.match(html, /data-avatar="Bento"/);
   assert.match(html, /data-color="#B58CFF"/);
-  assert.match(html, /data-mood="trabalhando"/);
 
   // Back to Step 1 and forward again preserves choices
   presses['Voltar']();
@@ -373,7 +372,7 @@ test('primeiro acesso no Chromium: PC centralizado, cria Chefe, cai na conversa,
   await page.getByLabel('Seu nome').fill('Augusto');
   await page.getByLabel('Nome do seu Chefe').fill('Zeca');
   await page.getByRole('radio', { name: 'Cor Violeta' }).click();
-  await page.getByRole('button', { name: 'Pose Comemorando' }).click();
+  assert.equal(await page.getByRole('button', { name: 'Pose Comemorando' }).count(), 0);
   await page.getByRole('button', { name: 'Continuar' }).click();
 
   // Step 3: already connected via test Codex

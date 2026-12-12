@@ -15,14 +15,6 @@ import { ComputerAis } from './Guide';
 import { saveSeen } from './WhatsNew';
 
 export const ONBOARDING_STEPS = ['Boas-vindas', 'Seu bichinho', 'Conectar uma IA', 'Deixar ele te chamar?', 'Só o necessário'];
-export const MASCOT_POSES = [
-  ['acenando', 'Acenando'],
-  ['parado', 'Parado'],
-  ['pensando', 'Pensando'],
-  ['trabalhando', 'Trabalhando'],
-  ['comemorando', 'Comemorando'],
-  ['dormindo', 'Dormindo']
-];
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 const DEFAULT_INITIATIVE = { morningOn: true, morning: '08:00', roundsOn: true, rounds: ['11:00', '15:00', '19:00'], diaryOn: true, diary: '21:30', quietOn: true, quiet: ['22:00', '07:00'] };
 
@@ -45,11 +37,6 @@ const s = themed(() => ({
   subtitle: { color: C.muted, fontFamily: F.m, fontSize: 14.5, lineHeight: 21, textAlign: 'center', paddingHorizontal: 8 },
   swatches: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 10, marginTop: 6 },
   swatchRing: { padding: 3, borderRadius: 999, borderWidth: 2.5, borderColor: 'transparent' },
-  poses: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 6, marginTop: 4 },
-  poseChip: { minHeight: 34, paddingHorizontal: 12, borderRadius: 17, backgroundColor: C.surface, justifyContent: 'center', alignItems: 'center' },
-  poseChipOn: { backgroundColor: C.accent },
-  poseText: { color: C.muted, fontFamily: F.s, fontSize: 12.5 },
-  poseTextOn: { color: C.accentInk },
   fieldWrap: { gap: 5 },
   fieldLabel: { color: C.muted, fontFamily: F.s, fontSize: 12.5, paddingLeft: 6 },
   input: { minHeight: 48, borderRadius: 18, backgroundColor: C.surface, color: C.text, fontFamily: F.m, fontSize: 15, paddingHorizontal: 16, paddingVertical: 12 },
@@ -94,7 +81,6 @@ export function Onboarding({ data, remote = false, call, reload, onCheckConnecti
   const [personName, setPersonName] = useState(() => data?.person?.name || '');
   const [botName, setBotName] = useState('Pipo');
   const [botColorHex, setBotColorHex] = useState('#34C9A8');
-  const [pose, setPose] = useState('acenando');
 
   const init = data?.initiative || DEFAULT_INITIATIVE;
   const [morningOn, setMorningOn] = useState(Boolean(init.morningOn));
@@ -309,23 +295,14 @@ export function Onboarding({ data, remote = false, call, reload, onCheckConnecti
         {step === 1 ? <View style={{ flex: 1 }}>
           <ScrollView style={{ flex: 1 }} contentContainerStyle={s.body} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
             <View style={s.bodyCenter}>
-              <Avatar bot={previewBot} size={desktop ? 176 : 200} mood={pose} animated={false} />
+              <Avatar bot={previewBot} size={desktop ? 176 : 200} animated={false} />
               <View style={s.swatches}>
                 {FACE_COLORS.map(([hex, label]) => {
                   const on = botColorHex.toLowerCase() === hex.toLowerCase();
                   return <PressScale key={hex} accessibilityRole="radio" accessibilityLabel={`Cor ${label}`} accessibilityState={{ selected: on }}
                     onPress={() => { haptic(); setBotColorHex(hex); }} style={[s.swatchRing, on && { borderColor: C.accent }]}>
-                    <Avatar bot={{ name: previewName, face: { seed: previewName, color: hex } }} size={46} head mood={pose} animated={false} />
+                    <Avatar bot={{ name: previewName, face: { seed: previewName, color: hex } }} size={46} head animated={false} />
                   </PressScale>;
-                })}
-              </View>
-              <View style={s.poses}>
-                {MASCOT_POSES.map(([key, label]) => {
-                  const on = pose === key;
-                  return <Pressable key={key} accessibilityRole="button" accessibilityLabel={`Pose ${label}`} accessibilityState={{ selected: on }}
-                    onPress={() => setPose(key)} style={({ pressed }) => [s.poseChip, on && s.poseChipOn, pressed && { opacity: 0.7 }]}>
-                    <Text style={[s.poseText, on && s.poseTextOn]}>{label}</Text>
-                  </Pressable>;
                 })}
               </View>
             </View>

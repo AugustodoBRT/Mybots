@@ -51,15 +51,6 @@ const s = themed(() => ({
   error: { color: C.red, fontFamily: F.m, fontSize: 13, textAlign: 'center', marginTop: 8 }
 }));
 
-const POSES = [
-  ['idle', 'normal', 'Parado'],
-  ['working', 'trabalhando', 'Trabalhando'],
-  ['thinking', 'pensando', 'Pensando'],
-  ['waiting', 'acenando', 'Acenando'],
-  ['done', 'comemorando', 'Comemorando'],
-  ['sleeping', 'dormindo', 'Dormindo']
-];
-
 const AI_CARDS = [
   ['claude', 'C', '#E8A27C', 'Claude', 'Sua assinatura'],
   ['codex', 'G', '#9FE3C4', 'ChatGPT', 'Pelo Codex'],
@@ -67,17 +58,15 @@ const AI_CARDS = [
   ['opencode', 'o', '#C9B3FF', 'Outros modelos', 'opencode']
 ];
 
-/** Maquete 38: Visual (cores, poses de prévia e nome do bot). */
+/** Maquete 38: Visual (cores e nome do bot). */
 export function VisualView({ chief, active, call, reload, onBack }) {
   const [tab, setTab] = useState('colors');
   const [name, setName] = useState(chief.name || '');
   const [instructions, setInstructions] = useState(chief.instructions || '');
   const [colorHex, setColorHex] = useState(botColor(chief));
-  const [poseIdx, setPoseIdx] = useState(0);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
-  const [poseState, poseMood] = POSES[poseIdx] || POSES[0];
   const previewBot = { ...chief, name: name.trim() || chief.name || 'Chefe', face: { ...(chief.face || {}), seed: name.trim() || chief.name || 'Chefe', color: colorHex } };
 
   const save = async () => {
@@ -102,11 +91,11 @@ export function VisualView({ chief, active, call, reload, onBack }) {
       right={<Pill title={saving ? 'Salvando…' : 'Salvar'} disabled={saving || active || !name.trim()} onPress={save} style={{ minHeight: 44, paddingHorizontal: 16 }} />} />
     <Page tabs={false}>
       <View style={s.preview}>
-        <Avatar bot={previewBot} size={186} state={poseState} mood={poseMood} animated />
+        <Avatar bot={previewBot} size={186} state="idle" animated />
       </View>
 
       <View style={s.tabs} accessibilityRole="tablist">
-        {[['colors', 'Cores'], ['poses', 'Poses'], ['name', 'Nome']].map(([key, label]) => {
+        {[['colors', 'Cores'], ['name', 'Nome']].map(([key, label]) => {
           const on = tab === key;
           return <Pressable key={key} accessibilityRole="tab" accessibilityLabel={label} accessibilityState={{ selected: on }} onPress={() => setTab(key)}
             style={[s.tab, on && s.tabOn]}>
@@ -121,20 +110,7 @@ export function VisualView({ chief, active, call, reload, onBack }) {
           return <Pressable key={hex} accessibilityRole="radio" accessibilityLabel={`Cor ${label}`} accessibilityState={{ selected }}
             onPress={() => setColorHex(hex)} style={s.swatchItem}>
             <View style={[s.swatchBox, selected && s.swatchBoxOn]}>
-              <Avatar bot={{ name: previewBot.name, face: { seed: previewBot.name, color: hex } }} size={56} mood={poseMood} animated={false} />
-            </View>
-            <Text style={[s.swatchLabel, selected && { color: C.text, fontFamily: F.s }]} numberOfLines={1}>{label}</Text>
-          </Pressable>;
-        })}
-      </View> : null}
-
-      {tab === 'poses' ? <View style={s.swatchGrid}>
-        {POSES.map(([stateKey, moodKey, label], idx) => {
-          const selected = poseIdx === idx;
-          return <Pressable key={stateKey} accessibilityRole="radio" accessibilityLabel={`Pose ${label}`} accessibilityState={{ selected }}
-            onPress={() => setPoseIdx(idx)} style={s.swatchItem}>
-            <View style={[s.swatchBox, selected && s.swatchBoxOn]}>
-              <Avatar bot={previewBot} size={56} state={stateKey} mood={moodKey} animated={false} />
+              <Avatar bot={{ name: previewBot.name, face: { seed: previewBot.name, color: hex } }} size={56} animated={false} />
             </View>
             <Text style={[s.swatchLabel, selected && { color: C.text, fontFamily: F.s }]} numberOfLines={1}>{label}</Text>
           </Pressable>;
@@ -150,7 +126,6 @@ export function VisualView({ chief, active, call, reload, onBack }) {
 
       {active ? <Note>Aguarde esta resposta terminar para salvar alterações.</Note> : null}
       {error ? <Text style={s.error}>{error}</Text> : null}
-      <Note>Roupas e acessórios chegam em uma próxima atualização.</Note>
     </Page>
   </View>;
 }

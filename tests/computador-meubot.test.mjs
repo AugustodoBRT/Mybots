@@ -428,16 +428,14 @@ test('Meu bot renderiza estado vazio, bichinho animado com botStateInfo e todas 
   assert.match(html, /Conectores/);
   assert.match(html, /Uso e limites/);
 
-  // Navigate to Visual -> test colors/poses/name -> back
+  // Navigate to Visual -> test colors/name (sem Poses nem promessas futuras) -> back
   h.presses['Visual. Cor Água · nome e função']();
   html = h.render(MyBot, props);
   assert.match(html, /Cores/);
-  assert.match(html, /Poses/);
+  assert.doesNotMatch(html, /Poses/);
+  assert.doesNotMatch(html, /Roupas e acessórios/);
   assert.match(html, /data-avatar="Pipo"[^>]*data-animated="false"/, 'miniaturas de cores ficam paradas');
   h.presses['Cor Violeta']();
-  h.presses['Poses']();
-  html = h.render(MyBot, props);
-  h.presses['Pose Trabalhando']();
   h.presses['Nome']();
   html = h.render(MyBot, props);
   assert.match(html, /O que ele faz/);

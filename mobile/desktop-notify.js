@@ -21,7 +21,8 @@ export function notifyReply(payload, { snapshot, openKey, open, NotificationClas
   if (!desktop || typeof NotificationClass === 'undefined') return null;
   const message = payload?.message;
   if (!message || message.role !== 'assistant' || message.status !== 'complete' || message.progress || !String(message.text || '').trim()) return null;
-  if (message.routineProposal || (message.routineDelivery && payload.routineNotify !== true)) return null;
+  // The supervisor already handles notices for these messages, including the quiet hours.
+  if (message.routineProposal || message.routineDelivery || message.initiativeDelivery || message.decision || message.noticeDelivery) return null;
   const data = snapshot?.data;
   if (data?.botNotices?.prefs?.enabled === false) return null;
   const roomId = payload.roomId || null, botId = message.botId || payload.botId;

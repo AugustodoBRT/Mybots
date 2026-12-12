@@ -664,13 +664,6 @@ export async function createSupervisor({ directory = join(homedir(), '.mybots'),
       if (event === 'bot.updated') {
         const bot = db.bot(data.botId);
         broadcast(event, { botId: data.botId, bot: bot && botSummary(bot) });
-      } else if (event === 'message.added' && data.message?.routineDelivery) {
-        let routineNotify = false;
-        try {
-          const routine = routines.get(data.message.routineDelivery.id);
-          routineNotify = routines.mayNotify(routine) && Boolean(data.roomId || !routine.conversationId || routine.conversationId === data.botId);
-        } catch {}
-        broadcast(event, { ...data, routineNotify });
       } else broadcast(event, data);
     });
     link.rpc = (method, params) => rpc(method, params);

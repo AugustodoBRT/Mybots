@@ -1252,7 +1252,8 @@ export class Database {
     });
   }
   recentInitiative(botId, limit = 12) {
-    const after = new Date(Date.now() - 12 * 3600000).toISOString();
+    // Include yesterday's morning summary, even when the next one runs late.
+    const after = new Date(Date.now() - 36 * 3600000).toISOString();
     return this.all(`SELECT json_extract(body,'$.text') AS text FROM messages
       WHERE bot_id=? AND json_extract(body,'$.initiativeDelivery') IS NOT NULL AND json_extract(body,'$.createdAt')>=?
       ORDER BY rowid DESC LIMIT ?`, botId, after, limit).map(row => row.text);

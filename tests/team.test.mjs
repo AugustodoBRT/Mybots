@@ -28,7 +28,8 @@ async function setup(t, script = bot => `Sou ${bot.name}.`) {
   const chat = async (bot, text) => { await app.rpc('chat.send', { botId: bot.id, requestId: randomUUID(), text }); await idle(); };
   // The person already chose the IA of these bots: the one question asked, the first option (the recommendation) tapped.
   const allow = (maker, names) => {
-    app.tools.team.chooseModels({}, { bots: names, recommended: { provider: 'codex' }, alternatives: [] }, maker);
+    const choice = app.tools.team.chooseModels({}, { bots: names, recommended: { provider: 'codex' }, alternatives: [] }, maker);
+    if (!choice.asked) { assert.equal(choice.options.length, 1, 'uma opção só não vira pergunta'); return; }
     const decision = app.tools.decisions.open(maker.id).at(-1); const reply = app.tools.decisions.reply;
     app.tools.decisions.reply = () => {}; try { app.tools.decisions.answer(decision.id, { option: 1 }); } finally { app.tools.decisions.reply = reply; }
   };

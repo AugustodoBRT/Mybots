@@ -3,7 +3,7 @@ import { View, ScrollView, Text, Pressable } from 'react-native';
 import { C, F, themed } from '../theme';
 import { Avatar, ApprovalCard, ApprovalDetails, ItemsByDeadline } from './shared';
 import { LimitsRow, UsageChartCard, BotSpendCard } from './Usage';
-import { Card, Chip, Group, Heading, Note, Page, Pill, RoundButton, Row, TopBar } from './kit';
+import { Card, Chip, Group, Heading, LoadingCard, Note, Page, Pill, RoundButton, Row, TopBar } from './kit';
 import { dayLabel } from './Motion';
 import { ACTIVITY_TYPES, groupActivity } from '../activity-text';
 
@@ -14,6 +14,7 @@ const s = themed(() => ({
   selected: { backgroundColor: C.surface2 },
   tabText: { fontFamily: F.s, fontSize: 13, color: C.text, textAlign: 'center' },
   filter: { flexDirection: 'row', gap: 8, paddingVertical: 4 },
+  filterBtn: { minHeight: 44, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 14, borderRadius: 22 },
   detail: { gap: 8, paddingVertical: 12 },
   body: { color: C.text, fontFamily: F.m, fontSize: 14, lineHeight: 21 },
   muted: { color: C.muted, fontFamily: F.m, fontSize: 13 },
@@ -92,14 +93,14 @@ export function ActivityFeed({ call, revision, onOrigin, bots = [], targetIds })
         </View>;
       })}</Card>
     </View>)}
-    {!state.error && !groups.length ? <Note>{state.entries === null ? 'Carregando atividade…' : botId || type ? 'Nenhuma ação com esses filtros.' : 'As ações dos seus bots aparecem aqui.'}</Note> : null}
+    {!state.error && !groups.length ? (state.entries === null ? <LoadingCard label="Carregando atividade…" /> : <Note>{botId || type ? 'Nenhuma ação com esses filtros.' : 'As ações dos seus bots aparecem aqui.'}</Note>) : null}
   </>;
 }
 
 function Filter({ label, selected, onPress }) {
-  return <Pressable accessibilityRole="button" accessibilityState={{ selected }} onPress={onPress}
-    style={({ pressed }) => [s.tab, { flex: 0, paddingHorizontal: 14, backgroundColor: selected ? C.accent : C.surface }, pressed && { opacity: 0.75 }]}>
-    <Text style={[s.tabText, selected && { color: C.accentInk }]}>{label}</Text>
+  return <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected }} onPress={onPress}
+    style={({ pressed }) => [s.filterBtn, { backgroundColor: selected ? C.accent : C.surface }, pressed && { opacity: 0.75 }]}>
+    <Text numberOfLines={1} style={[s.tabText, selected && { color: C.accentInk }]}>{label}</Text>
   </Pressable>;
 }
 
@@ -115,9 +116,9 @@ export function ActivityPage({ data, call, reload, cancelTask, completeItem, onO
   const running = (data?.tasks || []).filter(task => ['queued', 'running', 'waiting_approval'].includes(task.state));
   const title = tab === 'approvals' ? 'Aprovações' : 'Atividade';
   return <View style={s.screen}>
-    <TopBar title={title} left={onClose ? <RoundButton icon="left" label="Voltar" onPress={onClose} /> : null} />
+    <TopBar title={title} left={onClose ? <RoundButton icon="back" label="Voltar" onPress={onClose} /> : null} />
     <View accessibilityRole="tablist" style={s.tabs}>
-      {tabs.map(([key, label]) => <Pressable key={key} accessibilityRole="tab" accessibilityState={{ selected: tab === key }}
+      {tabs.map(([key, label]) => <Pressable key={key} accessibilityRole="tab" accessibilityLabel={label} accessibilityState={{ selected: tab === key }}
         onPress={() => setTab(key)} style={[s.tab, tab === key && s.selected]}>
         <Text style={s.tabText}>{label}</Text>
       </Pressable>)}

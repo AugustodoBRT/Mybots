@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { PhoneSetup } from './PhoneSetup';
-import { Modal, View, Text, Pressable, ScrollView, Switch, TextInput, useWindowDimensions } from 'react-native';
+import { Modal, View, Text, Pressable, ScrollView, TextInput, useWindowDimensions } from 'react-native';
 import { styles } from '../styles';
 import { C, Icon, F, themed } from '../theme';
 import { embeddedEnabled, embeddedSupported, nativeAvailable, passwordsList } from '../native';
@@ -14,7 +14,7 @@ import { RemotePanel } from './Setup';
 import { DesktopUpdate } from './DesktopUpdate';
 import { PcUpdate } from './PcUpdate';
 import { HistoryImport } from './HistoryImport';
-import { Card, Group, Heading, Note, Page, Pill, RoundButton, TopBar } from './kit';
+import { Card, Group, Heading, Note, Page, Pill, RoundButton, Toggle, TopBar } from './kit';
 import { ReportForm } from './Report';
 import { PasswordsScreen } from './Passwords';
 import { matchCategories } from '../settings-search.js';
@@ -55,7 +55,7 @@ function ControlsPage({ call, reload, bots, budgets, usage }) {
         <Icon name={open === table.name ? 'down' : 'right'} size={15} color={C.muted} /></Pressable>
       {open === table.name ? bots.map(bot => <View key={bot.id} style={{ marginTop: 10 }}><Text style={[styles.optionDetail, { color: C.text }]}>{bot.name}</Text>
         <View style={{ flexDirection: 'row', gap: 6, marginTop: 4, flexWrap: 'wrap' }}>{MODES.map(([mode, label]) => { const on = modeOf(table.access, bot.id) === mode; return <Pressable key={mode} accessibilityRole="button" accessibilityLabel={label + " para " + bot.name} accessibilityState={{ selected: on }} onPress={() => setMode(table, bot.id, mode)}
-          style={{ paddingVertical: 6, paddingHorizontal: 10, borderRadius: 12, borderWidth: 1, borderColor: on ? C.accent : C.line2, backgroundColor: on ? C.accent + '22' : 'transparent' }}><Text style={{ color: on ? C.accent : C.muted, fontFamily: F.m, fontSize: 13 }}>{label}</Text></Pressable>; })}</View></View>) : null}
+          style={{ minHeight: 44, justifyContent: 'center', paddingVertical: 8, paddingHorizontal: 12, borderRadius: 14, borderWidth: 1, borderColor: on ? C.accent : C.line2, backgroundColor: on ? C.accent + '22' : 'transparent' }}><Text style={{ color: on ? C.accent : C.muted, fontFamily: F.m, fontSize: 13 }}>{label}</Text></Pressable>; })}</View></View>) : null}
     </View>)}
     <Text style={[styles.optionLabel, { marginTop: 18 }]}>Limite de gasto por mês</Text>
     <Text style={styles.optionDetail}>Em dólares, pelo custo estimado (o mesmo da tela de uso). No limite, as rotinas do bot param até o mês virar; a conversa continua. Você é avisado aos 80% e aos 100%. Em branco: sem limite.</Text>
@@ -78,8 +78,8 @@ function aiSummary(aiAccounts) {
 const s = themed(() => ({
   screen: { flex: 1, backgroundColor: C.bg },
   search: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, minHeight: 48, borderRadius: 24, backgroundColor: C.surface, marginBottom: 12 },
-  searchInput: { flex: 1, minWidth: 0, color: C.text, fontFamily: F.m, fontSize: 15, paddingVertical: 8 },
-  input: { color: C.text, backgroundColor: C.surface2, borderRadius: 13, paddingHorizontal: 12, minHeight: 42, fontFamily: F.m, fontSize: 15 },
+  searchInput: { flex: 1, minWidth: 0, minHeight: 44, color: C.text, fontFamily: F.m, fontSize: 15, paddingVertical: 10 },
+  input: { color: C.text, backgroundColor: C.surface2, borderRadius: 13, paddingHorizontal: 12, minHeight: 44, fontFamily: F.m, fontSize: 15 },
   stack: { gap: 8, paddingBottom: 12 },
   padded: { paddingVertical: 12 },
   note: { textAlign: 'left', paddingHorizontal: 0 },
@@ -122,8 +122,8 @@ function InitiativePage({ value, memory, call, reload, onOpenLibrary }) {
     return { key, title, sub: [time, sub].filter(Boolean).join(' · '),
       end: <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
         <RoundButton icon="edit" label={`Editar horário: ${title}`} onPress={() => { if (!busy) { setEditing(key); setText(time || ''); setError(''); } }} />
-        <Switch accessibilityRole="switch" accessibilityLabel={title} value={Boolean(value[toggle])} disabled={busy}
-          trackColor={{ false: C.line2, true: C.accent }} onValueChange={on => update({ [toggle]: on })} />
+        <Toggle accessibilityLabel={title} value={Boolean(value[toggle])} disabled={busy}
+          onValueChange={on => update({ [toggle]: on })} />
       </View> };
   };
   return <>
@@ -140,8 +140,8 @@ function InitiativePage({ value, memory, call, reload, onOpenLibrary }) {
     {error ? <Note style={{ color: C.red }}>{error}</Note> : null}
     <Heading>Memória</Heading>
     <Group rows={[{ key: 'sensitive', title: 'Guardar assuntos sensíveis', sub: 'Vale de agora em diante. O bot avisa na conversa sempre que guardar.', end:
-      <Switch accessibilityRole="switch" accessibilityLabel="Guardar assuntos sensíveis" value={Boolean(memory?.sensitive)} disabled={busy}
-        trackColor={{ false: C.line2, true: C.accent }} onValueChange={saveSensitive} /> }]} />
+      <Toggle accessibilityLabel="Guardar assuntos sensíveis" value={Boolean(memory?.sensitive)} disabled={busy}
+        onValueChange={saveSensitive} /> }]} />
     <Heading>Assuntos que ele acompanha</Heading>
     {value.watch?.length ? <Group rows={value.watch.map(item => ({ key: item.id, title: item.what, sub: watchModes[item.mode], icon: item.mode === 'ignore' ? 'moon' : 'bell' }))} /> :
       <Note style={s.note}>Nenhum assunto acompanhado por enquanto.</Note>}

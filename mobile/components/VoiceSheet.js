@@ -48,8 +48,8 @@ export function VoiceSheet({ voice, bot, label, onEdit, onSend, onCancel }) {
     if (!voice || reduced) return undefined;
     const timer = setInterval(() => setPhase(value => (value + 1) % 1000), 140);
     const loop = Animated.loop(Animated.sequence([
-      Animated.timing(pulse, { toValue: 1, duration: 900, easing: Easing.inOut(Easing.sin || (x => x)), useNativeDriver: true }),
-      Animated.timing(pulse, { toValue: 0, duration: 900, easing: Easing.inOut(Easing.sin || (x => x)), useNativeDriver: true })
+      Animated.timing(pulse, { toValue: 1, duration: 900, easing: Easing.inOut(Easing.sin || (x => x)), useNativeDriver: true, isInteraction: false }),
+      Animated.timing(pulse, { toValue: 0, duration: 900, easing: Easing.inOut(Easing.sin || (x => x)), useNativeDriver: true, isInteraction: false })
     ]));
     loop.start();
     return () => { clearInterval(timer); loop.stop(); };

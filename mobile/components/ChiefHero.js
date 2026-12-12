@@ -43,7 +43,7 @@ export function ChiefHero({ bot, state = 'idle', active = true, onPick }) {
   const sum = [
     working ? `${working} ${working > 1 ? 'bots trabalhando' : 'bot trabalhando'}` : '',
     waiting ? `${waiting} ${waiting > 1 ? 'decisões esperam' : 'decisão espera'} você` : ''
-  ].filter(Boolean).join(' · ') || (home?.chiefReady ? `Diga o que precisa: ${bot.name} cuida ou chama quem sabe.` : '');
+  ].filter(Boolean).join(' · ') || (home?.chiefReady === false ? '' : `Diga o que precisa: ${bot.name} cuida ou chama quem sabe.`);
 
   return <ScrollView style={s.scroll} contentContainerStyle={s.wrap} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
     <Avatar bot={bot} size={desktop ? 156 : 132} state={status.state} animated={active} visible={active} />

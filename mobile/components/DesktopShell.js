@@ -21,7 +21,7 @@ const s = themed(() => ({
   panel: { flex: 1, minWidth: 0, marginRight: 8, marginBottom: 8, borderRadius: 22, backgroundColor: C.bg, overflow: 'hidden' },
   rail: { width: 72, alignItems: 'center', paddingVertical: 10, gap: 2 },
   railRule: { width: 28, height: 1, backgroundColor: C.line, marginVertical: 5 },
-  railItem: { width: 64, minHeight: 42, paddingVertical: 5, paddingHorizontal: 2, borderRadius: 14, alignItems: 'center', justifyContent: 'center', gap: 2 },
+  railItem: { width: 64, minHeight: 44, paddingVertical: 5, paddingHorizontal: 2, borderRadius: 14, alignItems: 'center', justifyContent: 'center', gap: 2 },
   railText: { color: C.muted, fontFamily: F.m, fontSize: 9, letterSpacing: -0.2 },
   railOn: { backgroundColor: C.surface2 }, railHover: { backgroundColor: C.surface },
   dot: { position: 'absolute', top: 5, right: 14, width: 8, height: 8, borderRadius: 4, backgroundColor: C.accent, borderWidth: 2, borderColor: C.chrome || C.bg },
@@ -37,23 +37,29 @@ const s = themed(() => ({
   chiefTag: { color: C.accent, fontFamily: F.s, fontSize: 10.5 },
   listHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingTop: 16, paddingBottom: 10 },
   listTitle: { color: C.text, fontFamily: F.x, fontSize: 16, letterSpacing: -0.4 },
-  find: { flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: 12, marginBottom: 8, paddingLeft: 13, paddingRight: 8, height: 38, borderRadius: 19, backgroundColor: C.surface },
+  find: { flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: 12, marginBottom: 8, paddingLeft: 13, paddingRight: 8, minHeight: 44, borderRadius: 22, backgroundColor: C.surface },
   findText: { flex: 1, color: C.faint, fontFamily: F.m, fontSize: 12 }, key: { color: C.faint, fontFamily: F.m, fontSize: 10 },
   section: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 16, paddingTop: 14, paddingBottom: 4 },
+  sectionRow: { flexDirection: 'row', alignItems: 'center', paddingLeft: 16, paddingRight: 6, marginTop: 8 },
+  sectionToggle: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44 },
+  sectionBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 12 },
   sectionText: { flex: 1, color: C.faint, fontFamily: F.s, fontSize: 11.5 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 9, paddingHorizontal: 10, marginHorizontal: 8, marginVertical: 1, borderRadius: 16 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44, paddingVertical: 9, paddingHorizontal: 10, marginHorizontal: 8, marginVertical: 1, borderRadius: 16 },
   rowOn: { backgroundColor: C.surface2 }, rowHover: { backgroundColor: C.surface },
   name: { color: C.text, fontFamily: F.s, fontSize: 13.5, flexShrink: 1 }, time: { marginLeft: 'auto', color: C.faint, fontFamily: F.m, fontSize: 10.5 },
   line: { color: C.muted, fontFamily: F.m, fontSize: 12 }, unread: { width: 8, height: 8, borderRadius: 4, backgroundColor: C.accent },
   divider: { width: 6, marginLeft: -3, marginRight: -3, zIndex: 5, cursor: 'col-resize' },
   main: { flex: 1, minWidth: 0 },
   // Above the panel: the usage details open downward over it.
-  tabs: { flexDirection: 'row', alignItems: 'center', gap: 2, paddingLeft: 2, paddingRight: 8, height: 42, zIndex: 10, position: 'relative' },
-  tab: { flexDirection: 'row', alignItems: 'center', gap: 8, maxWidth: 190, paddingLeft: 10, paddingRight: 8, height: 30, borderRadius: 15 },
+  tabs: { flexDirection: 'row', alignItems: 'center', gap: 2, paddingLeft: 2, paddingRight: 8, minHeight: 46, zIndex: 10, position: 'relative' },
+  tab: { flexDirection: 'row', alignItems: 'center', gap: 8, maxWidth: 200, paddingLeft: 10, paddingRight: 8, minHeight: 44, borderRadius: 16 },
+  tabWrap: { flexDirection: 'row', alignItems: 'center', maxWidth: 210, minHeight: 44, borderRadius: 16, overflow: 'hidden' },
+  tabBtn: { flexDirection: 'row', alignItems: 'center', gap: 7, paddingLeft: 10, paddingRight: 4, minHeight: 44, flexShrink: 1 },
+  tabClose: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   tabOn: { backgroundColor: C.surface2 }, tabHome: { paddingRight: 11 }, tabText: { color: C.muted, fontFamily: F.m, fontSize: 12, flexShrink: 1 }, tabTextOn: { color: C.text },
-  chip: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 32, paddingHorizontal: 14, borderRadius: 16, backgroundColor: C.surface2 },
+  chip: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, paddingHorizontal: 14, borderRadius: 18, backgroundColor: C.surface2 },
   chipText: { color: C.text2, fontFamily: F.m, fontSize: 12.5 },
-  tool: { height: 32, paddingHorizontal: 11, borderRadius: 16, flexDirection: 'row', alignItems: 'center', gap: 6 },
+  tool: { minWidth: 44, minHeight: 44, justifyContent: 'center', paddingHorizontal: 11, borderRadius: 16, flexDirection: 'row', alignItems: 'center', gap: 6 },
   toolText: { color: C.text2, fontFamily: F.m, fontSize: 13 },
   optionRow: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 12, paddingHorizontal: 12, borderRadius: 16 },
   optionTitle: { color: C.text, fontFamily: F.b, fontSize: 14.5 },
@@ -67,18 +73,18 @@ const s = themed(() => ({
   hi: { color: C.text, fontFamily: F.x, fontSize: 34, letterSpacing: -1.1, marginTop: 10 },
   sum: { color: C.muted, fontFamily: F.m, fontSize: 17, marginBottom: 14 },
   acts: { flexDirection: 'row', gap: 8, marginTop: 18, flexWrap: 'wrap', justifyContent: 'center' },
-  act: { flexDirection: 'row', alignItems: 'center', gap: 8, height: 42, paddingHorizontal: 18, borderRadius: 21, backgroundColor: C.surface },
+  act: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44, paddingHorizontal: 18, borderRadius: 22, backgroundColor: C.surface },
   actMain: { backgroundColor: C.accent }, actHover: { backgroundColor: C.surface2 },
   actText: { color: C.text, fontFamily: F.s, fontSize: 13.5 },
   scrim: { flex: 1, backgroundColor: '#000000A0', alignItems: 'center', paddingTop: 110 },
   palette: { width: 600, maxWidth: '92%', borderRadius: 22, backgroundColor: C.elevated, overflow: 'hidden', boxShadow: '0 24px 70px rgba(0,0,0,0.45)' },
   paletteHead: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 18, borderBottomWidth: 1, borderBottomColor: C.line },
   paletteInput: { flex: 1, color: C.text, fontFamily: F.m, fontSize: 15.5, paddingVertical: 15 },
-  paletteRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 7, paddingHorizontal: 10, marginHorizontal: 8, borderRadius: 14 },
+  paletteRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 44, paddingVertical: 7, paddingHorizontal: 10, marginHorizontal: 8, borderRadius: 14 },
   paletteFace: { width: 30, height: 30, alignItems: 'center', justifyContent: 'center' },
   hints: { color: C.faint, fontFamily: F.m, fontSize: 12.5, padding: 12, borderTopWidth: 1, borderTopColor: C.line },
   menu: { position: 'absolute', minWidth: 190, paddingVertical: 6, borderRadius: 18, backgroundColor: C.elevated, boxShadow: '0 16px 40px rgba(0,0,0,0.35)' },
-  menuItem: { paddingVertical: 9, paddingHorizontal: 16 }, menuText: { color: C.text, fontFamily: F.m, fontSize: 14 }
+  menuItem: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 16 }, menuText: { color: C.text, fontFamily: F.m, fontSize: 14 }
 }));
 
 // Quiet plan meters: remaining capacity, always labeled for assistive technology.
@@ -120,7 +126,7 @@ function Palette({ visible, onClose, bots, rooms, onOpen, onRoom, onSearch, onCr
         <Kbd>Esc</Kbd></View>
       <ScrollView style={{ maxHeight: 430 }} contentContainerStyle={{ paddingBottom: 8 }}>{items.map((item, position) => <View key={item.key}>
         {position === 0 || items[position - 1].group !== item.group ? <Text style={s.paletteGroup}>{item.group}</Text> : null}
-        <Pressable accessibilityRole="button" onPress={() => pick(item)} onHoverIn={() => setIndex(position)} style={[s.paletteRow, position === index && s.rowOn]}>{item.face}<Text style={[s.name, { flex: 1 }]} numberOfLines={1}>{item.label}</Text>
+        <Pressable accessibilityRole="button" accessibilityLabel={item.label} onPress={() => pick(item)} onHoverIn={() => setIndex(position)} style={[s.paletteRow, position === index && s.rowOn]}>{item.face}<Text style={[s.name, { flex: 1 }]} numberOfLines={1}>{item.label}</Text>
           {item.note ? <Text style={s.line}>{item.note}</Text> : null}{item.keys ? <View style={{ flexDirection: 'row', gap: 4 }}>{item.keys.map(key => <Kbd key={key}>{key}</Kbd>)}</View> : null}
           {position === index && !item.keys ? <Kbd>Enter</Kbd> : null}</Pressable></View>)}
         {!items.length ? <Text style={[s.line, { padding: 18 }]}>Nada encontrado.</Text> : null}</ScrollView>
@@ -136,7 +142,7 @@ function Help({ visible, onClose, onGuide }) {
       <View style={[s.paletteHead, { paddingVertical: 12, paddingRight: 10 }]}><Text style={[s.sideTitle, { flex: 1 }]}>Atalhos do teclado</Text><IconButton icon="close" label="Fechar os atalhos" onPress={onClose} size={30} /></View>
       <View style={{ paddingHorizontal: 18, paddingVertical: 8 }}>{keys.map(([combo, text], position) => <View key={text} style={[{ flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 10 }, position > 0 && { borderTopWidth: 1, borderTopColor: C.line }]}>
         <Text style={[s.line, { flex: 1, fontSize: 13.5, color: C.text2 }]}>{text}</Text><View style={{ flexDirection: 'row', gap: 4 }}>{combo.map(key => <Kbd key={key}>{key}</Kbd>)}</View></View>)}
-        <Pressable accessibilityRole="button" onPress={onGuide} style={{ paddingVertical: 12 }}><Text style={[s.line, { color: C.accent, fontSize: 13.5 }]}>Como usar o MyBots (passo a passo)</Text></Pressable></View>
+        <Pressable accessibilityRole="button" accessibilityLabel="Como usar o MyBots (passo a passo)" onPress={onGuide} style={{ minHeight: 44, justifyContent: 'center' }}><Text style={[s.line, { color: C.accent, fontSize: 13.5 }]}>Como usar o MyBots (passo a passo)</Text></Pressable></View>
     </Pressable></Pressable>
   </Modal>;
 }
@@ -164,9 +170,9 @@ function Welcome({ onCreateChief, data, error, onRespond, approvalBusy, onCreate
     {error && !bots.length ? <DesktopPair call={call} /> : null}
     <View style={{ width: '100%', maxWidth: 560 }}>{(data.approvals || []).map(approval => <ApprovalCard key={approval.id} approval={approval} bot={bots.find(bot => bot.id === approval.botId)} onRespond={onRespond} busy={approvalBusy === approval.id} />)}</View>
     <View style={s.acts}>
-      {onCreateChief ? <Pressable accessibilityRole="button" onPress={onCreateChief} disabled={!data.models?.length} style={({ hovered }) => [s.act, s.actMain, hovered && { opacity: 0.9 }, !data.models?.length && { opacity: 0.5 }]}><Icon name="spark" size={16} color={C.accentInk} /><Text style={[s.actText, { color: C.accentInk }]}>Crie o seu Chefe</Text></Pressable> : null}
-      <Pressable accessibilityRole="button" onPress={onCreate} disabled={!data.models?.length} style={({ hovered }) => [s.act, !onCreateChief && !bots.length && s.actMain, hovered && (!onCreateChief && !bots.length ? { opacity: 0.9 } : s.actHover), !data.models?.length && { opacity: 0.5 }]}><Icon name="plus" size={16} color={!onCreateChief && !bots.length ? C.accentInk : C.accent} /><Text style={[s.actText, !onCreateChief && !bots.length && { color: C.accentInk }]}>Novo bot</Text></Pressable>
-      {bots.length >= 2 ? <Pressable accessibilityRole="button" onPress={onNewRoom} style={({ hovered }) => [s.act, hovered && s.actHover]}><Icon name="bots" size={16} color={C.muted} /><Text style={s.actText}>Nova sala</Text></Pressable> : null}
+      {onCreateChief ? <Pressable accessibilityRole="button" accessibilityLabel="Crie o seu Chefe" onPress={onCreateChief} disabled={!data.models?.length} style={({ hovered }) => [s.act, s.actMain, hovered && { opacity: 0.9 }, !data.models?.length && { opacity: 0.5 }]}><Icon name="spark" size={16} color={C.accentInk} /><Text style={[s.actText, { color: C.accentInk }]}>Crie o seu Chefe</Text></Pressable> : null}
+      <Pressable accessibilityRole="button" accessibilityLabel="Novo bot" onPress={onCreate} disabled={!data.models?.length} style={({ hovered }) => [s.act, !onCreateChief && !bots.length && s.actMain, hovered && (!onCreateChief && !bots.length ? { opacity: 0.9 } : s.actHover), !data.models?.length && { opacity: 0.5 }]}><Icon name="plus" size={16} color={!onCreateChief && !bots.length ? C.accentInk : C.accent} /><Text style={[s.actText, !onCreateChief && !bots.length && { color: C.accentInk }]}>Novo bot</Text></Pressable>
+      {bots.length >= 2 ? <Pressable accessibilityRole="button" accessibilityLabel="Nova sala" onPress={onNewRoom} style={({ hovered }) => [s.act, hovered && s.actHover]}><Icon name="bots" size={16} color={C.muted} /><Text style={s.actText}>Nova sala</Text></Pressable> : null}
       <Pressable accessibilityRole="button" accessibilityLabel="Buscar (Ctrl+K)" onPress={onSearch} style={({ hovered }) => [s.act, { paddingRight: 10 }, hovered && s.actHover]}><Icon name="search" size={16} color={C.muted} /><Text style={s.actText}>Buscar</Text><View style={{ flexDirection: 'row', gap: 3, marginLeft: 4 }}><Kbd>Ctrl</Kbd><Kbd>K</Kbd></View></Pressable>
     </View>
   </ScrollView>;
@@ -290,15 +296,15 @@ export function DesktopShell({ team, onTeam, onCreateChief, data: fallback, erro
         <View style={s.railRule} />
         {menuRail.map(([icon, label, onPress, on, dot]) => railButton(icon, label, label, onPress, on, dot))}
       </ScrollView>
-      <View style={{ width: '100%', alignItems: 'center', paddingTop: 4, gap: 6 }}>
+      <View style={{ width: '100%', alignItems: 'center', paddingTop: 4, gap: 2 }}>
         {railButton('settings', 'Ajustes', 'Ajustes', () => openPage('settings'), page === 'settings', false)}
-        <View style={{ flexDirection: 'row', gap: 4 }}>
+        <View style={{ alignItems: 'center' }}>
           <IconButton icon="alert" label="Reportar um problema ou pedir uma melhoria" onPress={() => setReport(true)} size={28} />
           <IconButton icon="info" label="Ajuda e atalhos" onPress={() => setHelp(true)} size={28} />
         </View>
       </View>
     </View>
-    {page ? <View style={{ flex: 1, minWidth: 0 }}><View style={[s.tabs, { justifyContent: 'flex-end', height: 36 }]}><DesktopUpdate inline /><UsageRings data={data} /></View><View style={[s.panel, { marginTop: 0 }]}><DesktopAreaFade areaKey={page}>{page === 'negotiations' ? <NegotiationsSheet inline negotiations={data.negotiations || []} bots={data.bots || []} onOpen={(target, tab) => onProfile(target, tab)} /> : pages[page] || null}</DesktopAreaFade></View></View> : <>
+    {page ? <View style={{ flex: 1, minWidth: 0 }}><View style={[s.tabs, { justifyContent: 'flex-end', minHeight: 46 }]}><DesktopUpdate inline /><UsageRings data={data} /></View><View style={[s.panel, { marginTop: 0 }]}><DesktopAreaFade areaKey={page}>{page === 'negotiations' ? <NegotiationsSheet inline negotiations={data.negotiations || []} bots={data.bots || []} onOpen={(target, tab) => onProfile(target, tab)} /> : pages[page] || null}</DesktopAreaFade></View></View> : <>
     <View style={[s.list, { display: fileOpen && width < 760 ? 'none' : 'flex', width: effectiveListWidth }]}>
       {compact ? <View style={{ alignItems: 'center', paddingVertical: 12 }}><IconButton icon="plus" label="Novo bot" onPress={onCreate} size={38} tint={C.accent} /></View> : <>
         <View style={s.listHead}><Text style={s.listTitle}>Conversas</Text><View style={{ flexDirection: 'row', gap: 6 }}><IconButton icon="plus" label="Novo bot (Ctrl+N)" onPress={onCreate} size={34} tint={C.accent} /></View></View>
@@ -313,8 +319,14 @@ export function DesktopShell({ team, onTeam, onCreateChief, data: fallback, erro
               <Text style={[s.line, line.tone && { color: line.tone }]} numberOfLines={1}>{working.length || waiting ? [working.length ? `${working.length} trabalhando` : '', waiting ? `${waiting} ${waiting > 1 ? 'esperam' : 'espera'} você` : ''].filter(Boolean).join(' · ') : 'Peça aqui; ele distribui para a equipe'}</Text></View>
           </Pressable>; })() : null}
         {roomList.length || bots.length >= 2 ? <>
-          {compact ? null : <Pressable accessibilityRole="button" accessibilityState={{ expanded: rooms }} onPress={() => setRooms(value => !value)} style={s.section}><Icon name={rooms ? 'down' : 'right'} size={14} color={C.muted} /><Text style={s.sectionText}>Salas</Text>
-            <Pressable accessibilityRole="button" accessibilityLabel="Nova sala" disabled={bots.length < 2} onPress={onNewRoom} hitSlop={8}><Icon name="plus" size={15} color={C.muted} /></Pressable></Pressable>}
+          {compact ? null : <View style={s.sectionRow}>
+            <Pressable accessibilityRole="button" accessibilityLabel={rooms ? 'Recolher salas' : 'Expandir salas'} accessibilityState={{ expanded: rooms }} onPress={() => setRooms(value => !value)} style={s.sectionToggle}>
+              <Icon name={rooms ? 'down' : 'right'} size={14} color={C.muted} /><Text style={s.sectionText}>Salas</Text>
+            </Pressable>
+            <Pressable accessibilityRole="button" accessibilityLabel="Nova sala" disabled={bots.length < 2} onPress={onNewRoom} style={({ pressed }) => [s.sectionBtn, pressed && { opacity: 0.7 }, bots.length < 2 && { opacity: 0.4 }]}>
+              <Icon name="plus" size={15} color={C.muted} />
+            </Pressable>
+          </View>}
           {rooms || compact ? roomList.map(item => { const members = item.botIds.map(id => bots.find(entry => entry.id === id)).filter(Boolean); const latest = latestInRoom(item); const working = members.filter(entry => item.active?.includes(entry.id));
             const who = latest?.role === 'user' ? 'Você' : members.find(entry => entry.id === latest?.botId)?.name;
             return <Row key={item.id} compact={compact} selected={item.id === roomId} label={`Abrir a sala ${item.name}`} onPress={() => onRoom(item.id)} face={<RoomFaces bots={members} size={30} />} title={item.name} time={latest ? shortTime(latest.createdAt) : ''}
@@ -326,7 +338,7 @@ export function DesktopShell({ team, onTeam, onCreateChief, data: fallback, erro
           title={item.isChief ? item.name + ' · Chefe' : item.name} time={latestOf(item) ? shortTime(item.updatedAt) : ''} line={line.text} tone={line.tone} unread={item.unread > 0} />; })}
         {!bots.filter(item => !item.isChief).length && !compact ? <Text style={[s.line, { padding: 16 }]}>Nenhum bot ainda. Crie o primeiro com o + acima.</Text> : null}
       </ScrollView>
-      {compact ? null : <Pressable accessibilityRole="button" onPress={onConnection} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, padding: 14, borderTopWidth: 1, borderTopColor: C.line }}>
+      {compact ? null : <Pressable accessibilityRole="button" onPress={onConnection} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44, paddingHorizontal: 14, paddingVertical: 10, borderTopWidth: 1, borderTopColor: C.line }}>
         <View style={[{ width: 8, height: 8, borderRadius: 4, backgroundColor: C.faint }, phoneOnline && { backgroundColor: C.good }]} /><Text style={s.line}>{data.source === 'local' ? (!phoneOnline ? 'Iniciando o MyBots do computador…' : data.sync ? (data.sync.state === 'syncing' ? 'Sincronizando com o celular…' : data.sync.online ? 'Sincronizado com o celular' : 'Celular fora de alcance · só neste computador') : 'Só neste computador') : phoneOnline ? 'Celular conectado' : 'Celular fora de alcance'}</Text></Pressable>}
     </View>
     {compact ? null : <View accessibilityRole="adjustable" accessibilityLabel="Arrastar para mudar a largura da lista" style={s.divider} {...divider.panHandlers} />}
@@ -336,9 +348,14 @@ export function DesktopShell({ team, onTeam, onCreateChief, data: fallback, erro
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flex: 1 }} contentContainerStyle={{ gap: 2, alignItems: 'center', paddingHorizontal: 6 }}>
           {chief ? <Pressable accessibilityRole="tab" accessibilityLabel={`${chief.name}, o Chefe`} accessibilityState={{ selected: chiefHome }} onPress={onHome} style={({ hovered }) => [s.tab, s.tabHome, hovered && s.rowHover, chiefHome && s.tabOn]}>
             <Avatar bot={chief} size={20} animated={false} /><Text style={[s.tabText, chiefHome && s.tabTextOn]} numberOfLines={1}>{chief.name}</Text><Icon name="spark" size={12} color={C.accent} /></Pressable> : null}
-          {tabs.map(tab => { const on = current.kind === tab.kind && current.id === tab.id; return <Pressable key={tab.kind + tab.id} accessibilityRole="tab" accessibilityState={{ selected: on }} onPress={() => go(tab)} style={({ hovered }) => [s.tab, hovered && s.rowHover, on && s.tabOn]}>
-            {faceOf(tab)}<Text style={[s.tabText, on && s.tabTextOn]} numberOfLines={1}>{nameOf(tab)}</Text>
-            <Pressable accessibilityRole="button" accessibilityLabel={`Fechar a aba de ${nameOf(tab)}`} onPress={() => closeTab(tab)} hitSlop={6}><Icon name="close" size={13} color={C.faint} /></Pressable></Pressable>; })}
+          {tabs.map(tab => { const on = current.kind === tab.kind && current.id === tab.id; return <View key={tab.kind + tab.id} style={[s.tabWrap, on && s.tabOn]}>
+            <Pressable accessibilityRole="tab" accessibilityLabel={nameOf(tab)} accessibilityState={{ selected: on }} onPress={() => go(tab)} style={({ hovered }) => [s.tabBtn, !on && hovered && s.rowHover]}>
+              {faceOf(tab)}<Text style={[s.tabText, on && s.tabTextOn]} numberOfLines={1}>{nameOf(tab)}</Text>
+            </Pressable>
+            <Pressable accessibilityRole="button" accessibilityLabel={`Fechar a aba de ${nameOf(tab)}`} onPress={() => closeTab(tab)} style={({ hovered }) => [s.tabClose, hovered && s.rowHover]}>
+              <Icon name="close" size={13} color={C.faint} />
+            </Pressable>
+          </View>; })}
         </ScrollView>
         <DesktopUpdate inline /><UsageRings data={data} />
         <Pressable accessibilityRole="button" accessibilityLabel="Painel do bot" accessibilityState={{ expanded: side.open }} onPress={() => setSide(old => ({ ...old, open: !old.open }))} style={({ hovered }) => [s.tool, hovered && s.rowHover, side.open && s.tabOn]}>

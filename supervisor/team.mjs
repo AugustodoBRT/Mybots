@@ -123,6 +123,8 @@ export class Team {
     // Other connected IAs, each with its default model, so the person can vary the IA even when the maker did not offer it.
     for (const provider of [...new Set(this.catalog().map(item => item.provider || 'codex'))]) if (!options.some(item => item.provider === provider)) { try { add({ provider }); } catch {} }
     const labels = options.map((item, index) => this.label(item, index === 0));
+    // One connected IA with one model: there is nothing for the person to choose.
+    if (options.length < 2) return { asked: false, options: labels, note: 'Só há esta opção, então não é preciso perguntar. Crie os bots agora com team_create_bot.' };
     const question = (names.length === 1 ? `Qual IA usar no bot novo ${names[0]}?` : `Qual IA usar nos ${names.length} bots novos (${names.join(', ')})?`).slice(0, 400);
     const asked = decisions.ask(caller.id, { question, options: labels, new_topic: true });
     this.db.run('INSERT INTO metadata VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', 'team.choice.' + asked.id, JSON.stringify({ botId: caller.id, names, options: options.map((item, index) => ({ ...item, label: labels[index] })), at: new Date().toISOString() }));

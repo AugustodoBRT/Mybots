@@ -371,11 +371,11 @@ test('conversa contínua no navegador real: abre na última mensagem, carrega an
       } else {
         await page.getByText(/^(Bom dia|Boa tarde|Boa noite), Augusto\.$/).first().waitFor({ timeout: 40000 });
         assert.equal(graphCalls, 0, 'nenhuma leitura de notes.graph no início vazio');
-        const sug = page.getByLabel('Sugestão: O que temos para hoje?').first();
+        const sug = page.getByLabel('Sugestão: Criar uma rotina').first();
         await sug.waitFor();
         await sug.click();
         const value = await page.getByLabel('Sua mensagem').first().inputValue();
-        assert.match(value, /pendente/i, 'tocar na sugestão preenche a caixa sem enviar');
+        assert.match(value, /criar uma rotina/i, 'tocar na sugestão preenche a caixa sem enviar');
       }
     } finally {
       await browser.close();

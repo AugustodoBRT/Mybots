@@ -50,7 +50,7 @@ export function ChatTop({ bot, avatarState, state, stateColor, onProfile, onBack
       <Collapse open={!faceless} size={70}><Avatar bot={bot} size={70} state={avatarState} animated={!faceless} visible={!faceless} /></Collapse>
       <View style={[s.pill, faceless && s.pillAlone]}>
         <Text style={s.name} numberOfLines={1}>{bot.name}</Text>
-        {state ? <Text style={[s.state, { color: stateColor || C.muted }]} numberOfLines={1}> · {state}</Text> : null}
+        {state ? <Text style={[s.state, { color: stateColor || C.muted, marginLeft: 4 }]} numberOfLines={1}>· {state}</Text> : null}
       </View>
     </Pressable>
     <View style={[s.side, s.right]}>

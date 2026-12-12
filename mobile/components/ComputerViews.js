@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { View, Text, Pressable, TextInput, ActivityIndicator, Modal, ScrollView } from 'react-native';
-import { TopBar, RoundButton, Heading, Card, Group, Pill, Chip, Note, Page } from './kit';
+import { TopBar, RoundButton, Heading, Card, Group, LoadingCard, Pill, Chip, Note, Page } from './kit';
 import { C, F, Icon, themed } from '../theme';
 import { desktop } from '../desktop';
 import { nativeAvailable } from '../native';
@@ -214,15 +214,12 @@ export function FilesView({ computerName, chiefName, call, onBack, onOpenFile, o
       {searchOpen ? <View style={s.searchPill}>
         <Icon name="search" size={18} color={C.muted} />
         <TextInput accessibilityLabel="Buscar nos arquivos" value={query} onChangeText={setQuery} placeholder="Buscar arquivo ou bot" placeholderTextColor={C.faint} style={s.searchInput} autoFocus />
-        {query ? <Pressable accessibilityRole="button" accessibilityLabel="Limpar busca" onPress={() => setQuery('')}><Icon name="close" size={16} color={C.muted} /></Pressable> : null}
+        {query ? <Pressable accessibilityRole="button" accessibilityLabel="Limpar busca" onPress={() => setQuery('')} style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}><Icon name="close" size={16} color={C.muted} /></Pressable> : null}
       </View> : null}
       {error ? <Card style={s.emptyCard}>
         <Note style={{ color: C.red }}>{error}</Note>
         <Pill ghost title="Tentar novamente" onPress={() => setRetry(n => n + 1)} />
-      </Card> : files === null ? <Card style={s.emptyCard}>
-        <ActivityIndicator color={C.accent} />
-        <Text style={s.emptySub}>Carregando arquivos…</Text>
-      </Card> : shown.length ? <Group rows={shown.map(item => ({
+      </Card> : files === null ? <LoadingCard label="Carregando arquivos…" /> : shown.length ? <Group rows={shown.map(item => ({
         key: item.id,
         icon: IMAGE_FILE.test(item.name) ? 'sun' : 'file',
         title: item.name,
@@ -365,7 +362,7 @@ export function JobsView({ data, chiefName, call, reload, onBack }) {
       right={<RoundButton icon="refresh" label="Atualizar trabalhos" onPress={() => setTick(n => n + 1)} />} />
     <Page tabs={false}>
       {error ? <Note style={{ color: C.red }}>{error}</Note> : null}
-      {jobs === null && !activeTasks.length ? <Card style={s.emptyCard}><ActivityIndicator color={C.accent} /><Text style={s.emptySub}>Carregando trabalhos…</Text></Card> : null}
+      {jobs === null && !activeTasks.length ? <LoadingCard label="Carregando trabalhos…" /> : null}
       {(runningJobs.length || activeTasks.length) ? <>
         <Heading>Rodando</Heading>
         {runningJobs.map(job => <Card key={job.id} style={s.jobCard}><View style={s.jobHead}>
@@ -375,7 +372,7 @@ export function JobsView({ data, chiefName, call, reload, onBack }) {
             <Text style={s.jobSub}>{relativeTime(job.startedAt)} · {job.botName || botNameOf(job.botId)}{job.where ? ` · ${job.where}` : ''}</Text>
             {Number.isFinite(job.progress) ? <View style={s.barTrack}><View style={[s.barFill, { width: `${Math.max(4, Math.min(100, job.progress))}%` }]} /></View> : null}
           </View>
-          <Pill title={busyId === job.id ? '…' : 'Parar'} ghost disabled={busyId === job.id} onPress={() => stopJob(job)} style={{ minHeight: 42, paddingHorizontal: 14 }} />
+          <Pill title={busyId === job.id ? '…' : 'Parar'} ghost disabled={busyId === job.id} onPress={() => stopJob(job)} style={{ minHeight: 44, paddingHorizontal: 14 }} />
         </View></Card>)}
         {activeTasks.map(task => <Card key={task.id} style={s.jobCard}><View style={s.jobHead}>
           <View style={s.square}><Icon name="spark" size={20} color={C.accent} /></View>
@@ -383,7 +380,7 @@ export function JobsView({ data, chiefName, call, reload, onBack }) {
             <Text style={s.jobTitle} numberOfLines={1}>{botNameOf(task.bot_id)}</Text>
             <Text style={s.jobSub} numberOfLines={1}>{task.step || ({ queued: 'Na fila', running: 'Respondendo', waiting_approval: 'Esperando sua aprovação' })[task.state]}</Text>
           </View>
-          <Pill title={busyId === task.id ? '…' : 'Parar'} ghost disabled={busyId === task.id} onPress={() => stopTask(task)} style={{ minHeight: 42, paddingHorizontal: 14 }} />
+          <Pill title={busyId === task.id ? '…' : 'Parar'} ghost disabled={busyId === task.id} onPress={() => stopTask(task)} style={{ minHeight: 44, paddingHorizontal: 14 }} />
         </View></Card>)}
       </> : null}
 
@@ -395,7 +392,7 @@ export function JobsView({ data, chiefName, call, reload, onBack }) {
             <Text style={s.jobTitle} numberOfLines={1}>{job.label}</Text>
             <Text style={s.jobSub}>{dayText(job.endedAt || job.startedAt)} · {STATE_LABEL[job.state] || job.state}</Text>
           </View>
-          <Pill title="Ver" ghost onPress={() => openLog(job)} style={{ minHeight: 42, paddingHorizontal: 14 }} />
+          <Pill title="Ver" ghost onPress={() => openLog(job)} style={{ minHeight: 44, paddingHorizontal: 14 }} />
         </View></Card>)}
       </> : null}
 

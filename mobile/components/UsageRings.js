@@ -31,13 +31,15 @@ function Ring({ provider, limits }) {
   const spoken = five == null ? `${NAMES[provider]}: uso ainda não informado` : `${NAMES[provider]}: ${Math.round(five)}% livre nas 5 horas`;
   return <View style={{ position: 'relative' }}>
     <Pressable accessibilityRole="button" accessibilityLabel={spoken} onHoverIn={() => setOpen(true)} onHoverOut={() => setOpen(false)} onPress={() => setOpen(value => !value)}
-      style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
-      <Svg width={size} height={size} style={{ position: 'absolute', transform: [{ rotate: '-90deg' }] }}>
-        <Circle cx={size / 2} cy={size / 2} r={radius} stroke={C.line} strokeWidth={stroke} fill="none" />
-        {five != null ? <Circle cx={size / 2} cy={size / 2} r={radius} stroke={color} strokeWidth={stroke} fill="none" strokeLinecap="round"
-          strokeDasharray={`${length * five / 100} ${length}`} /> : null}
-      </Svg>
-      <Mark provider={provider} size={13} />
+      style={{ minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' }}>
+      <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
+        <Svg width={size} height={size} style={{ position: 'absolute', transform: [{ rotate: '-90deg' }] }}>
+          <Circle cx={size / 2} cy={size / 2} r={radius} stroke={C.line} strokeWidth={stroke} fill="none" />
+          {five != null ? <Circle cx={size / 2} cy={size / 2} r={radius} stroke={color} strokeWidth={stroke} fill="none" strokeLinecap="round"
+            strokeDasharray={`${length * five / 100} ${length}`} /> : null}
+        </Svg>
+        <Mark provider={provider} size={13} />
+      </View>
     </Pressable>
     {open ? <View pointerEvents="none" style={{ position: 'absolute', top: size + 6, right: 0, zIndex: 50, minWidth: 230, maxWidth: 300, padding: 12, gap: 6, borderRadius: 12,
       backgroundColor: C.elevated, borderWidth: 1, borderColor: C.line2, boxShadow: '0 12px 30px rgba(0,0,0,0.25)' }}>

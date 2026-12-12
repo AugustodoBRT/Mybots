@@ -15,8 +15,8 @@ import { copyText } from '../native';
 /** On the computer, a quiet button that opens the message options; it shows while the pointer is over the message. */
 function MoreButton({ onPress }) {
   if (!desktop || !onPress) return null;
-  return <Pressable accessibilityRole="button" accessibilityLabel="Opções da mensagem" dataSet={{ hoverOnly: 'true' }} hitSlop={6}
-    onPress={onPress} style={({ hovered }) => [{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', width: 22, height: 22, borderRadius: 6 }, hovered && { backgroundColor: C.text + '12' }]}>
+  return <Pressable accessibilityRole="button" accessibilityLabel="Opções da mensagem" dataSet={{ hoverOnly: 'true' }}
+    onPress={onPress} style={({ hovered }) => [{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', minWidth: 44, minHeight: 44, marginVertical: -11, borderRadius: 10 }, hovered && { backgroundColor: C.text + '12' }]}>
     <Icon name="more" size={14} color={C.muted} /></Pressable>;
 }
 
@@ -24,9 +24,9 @@ function MoreButton({ onPress }) {
 function CopyButton({ text }) {
   const [copied, setCopied] = useState(false);
   if (!desktop || !String(text || '').trim()) return null;
-  return <Pressable accessibilityRole="button" accessibilityLabel={copied ? 'Mensagem copiada' : 'Copiar mensagem'} dataSet={{ hoverOnly: copied ? 'shown' : 'true' }} hitSlop={6}
+  return <Pressable accessibilityRole="button" accessibilityLabel={copied ? 'Mensagem copiada' : 'Copiar mensagem'} dataSet={{ hoverOnly: copied ? 'shown' : 'true' }}
     onPress={async () => { try { await copyText(String(text).trim()); setCopied(true); setTimeout(() => setCopied(false), 1600); } catch {} }}
-    style={({ hovered }) => [{ flexDirection: 'row', alignItems: 'center', gap: 4, height: 22, paddingHorizontal: 6, borderRadius: 6 }, hovered && { backgroundColor: C.text + '12' }]}>
+    style={({ hovered }) => [{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, minWidth: 44, minHeight: 44, marginVertical: -11, paddingHorizontal: 10, borderRadius: 10 }, hovered && { backgroundColor: C.text + '12' }]}>
     <Icon name={copied ? 'check' : 'copy'} size={13} color={copied ? C.good : C.muted} /><Text style={{ color: copied ? C.good : C.muted, fontFamily: F.m, fontSize: 11 }}>{copied ? 'Copiado' : 'Copiar'}</Text></Pressable>;
 }
 
@@ -52,8 +52,8 @@ export function DecisionCard({ decision }) {
       <TextInput value={text} onChangeText={setText} autoFocus multiline maxLength={4000} placeholder="Sua resposta…" placeholderTextColor={C.faint}
         style={{ minHeight: 44, borderRadius: 14, borderWidth: 1, borderColor: C.line2, backgroundColor: C.surface2, color: C.text, fontFamily: F.m, fontSize: 14.5, paddingHorizontal: 14, paddingVertical: 10 }} />
       <View style={{ flexDirection: 'row', gap: 8, justifyContent: 'flex-end' }}>
-        <Pressable accessibilityRole="button" onPress={() => setWriting(false)} style={{ paddingVertical: 8, paddingHorizontal: 12 }}><Text style={{ color: C.muted, fontFamily: F.m }}>Cancelar</Text></Pressable>
-        <Pressable accessibilityRole="button" disabled={!text.trim() || busy} onPress={() => send({ text: text.trim() })} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 8, paddingHorizontal: 14, borderRadius: 12, backgroundColor: C.accent, opacity: text.trim() && !busy ? 1 : 0.5 }}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Cancelar" onPress={() => setWriting(false)} style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: 14 }}><Text style={{ color: C.muted, fontFamily: F.m }}>Cancelar</Text></Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel="Enviar" disabled={!text.trim() || busy} onPress={() => send({ text: text.trim() })} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, paddingHorizontal: 16, borderRadius: 14, backgroundColor: C.accent, opacity: text.trim() && !busy ? 1 : 0.5 }}>
           <Icon name="send" size={14} color={C.accentInk} /><Text style={{ color: C.accentInk, fontFamily: F.b }}>Enviar</Text></Pressable>
       </View></View>
       : pill('Escrever minha resposta', false, () => setWriting(true), 'write')) : null}

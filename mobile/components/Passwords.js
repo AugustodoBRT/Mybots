@@ -82,6 +82,6 @@ export function PasswordsScreen({ bots, onChanged }) {
     renderItem={({ item }) => <View style={p.row}>
       <Icon name="key" size={17} color={C.accent} />
       <View style={{ flex: 1 }}><Text style={p.who} numberOfLines={1}>{item.username || 'sem usuário'}</Text><Text style={p.meta} numberOfLines={1}>{names(item.bots)}</Text></View>
-      <Pressable accessibilityRole="button" accessibilityLabel={`Apagar a senha de ${item.host}`} hitSlop={10} onPress={() => remove(item)}><Icon name="trash" size={17} color={C.faint} /></Pressable>
+      <Pressable accessibilityRole="button" accessibilityLabel={`Apagar a senha de ${item.host}`} onPress={() => remove(item)} style={{ minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' }}><Icon name="trash" size={17} color={C.faint} /></Pressable>
     </View>} />;
 }

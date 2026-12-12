@@ -18,13 +18,13 @@ const s = themed(() => ({
   wordmark: { flex: 1, flexDirection: 'row', alignItems: 'flex-start', gap: 3 },
   wordmarkText: { color: C.text, fontFamily: F.x, fontSize: 24, letterSpacing: -0.9 },
   wordmarkDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: C.accent, marginTop: 9 },
-  modeChip: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 7, height: 34, paddingHorizontal: 12, borderRadius: 17, backgroundColor: C.surface2, borderWidth: 1, borderColor: C.line, marginTop: 6 },
+  modeChip: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 7, minHeight: 44, paddingHorizontal: 12, borderRadius: 22, backgroundColor: C.surface2, borderWidth: 1, borderColor: C.line, marginTop: 6 },
   greeting: { color: C.text, fontFamily: F.x, fontSize: 28, letterSpacing: -0.9, marginTop: 20 },
   today: { color: C.muted, fontFamily: F.m, fontSize: 15, lineHeight: 22, marginTop: 4, marginBottom: 22 },
   todayLink: { color: C.text2 },
   heading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 26, marginBottom: 4 },
   headingText: { color: C.text, fontFamily: F.b, fontSize: 19, letterSpacing: -0.4 },
-  headingAction: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 6, paddingLeft: 10 },
+  headingAction: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 44, paddingLeft: 10 },
   headingActionText: { color: C.accent, fontFamily: F.b, fontSize: 14 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 13, borderBottomWidth: 1, borderBottomColor: C.line },
   rowCopy: { flex: 1, gap: 3 },
@@ -35,7 +35,7 @@ const s = themed(() => ({
   preview: { color: C.muted, fontFamily: F.m, fontSize: 14.5, lineHeight: 20 },
   facts: { color: C.faint, fontFamily: F.m, fontSize: 12.5 },
   unread: { minWidth: 20, paddingHorizontal: 6, paddingVertical: 1, borderRadius: 10, overflow: 'hidden', backgroundColor: C.accent, color: C.accentInk, fontFamily: F.b, fontSize: 11.5, textAlign: 'center' },
-  more: { width: 34, height: 40, alignItems: 'center', justifyContent: 'center' },
+  more: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   hint: { color: C.muted, fontFamily: F.m, fontSize: 14.5, lineHeight: 21, paddingVertical: 10 },
   empty: { alignItems: 'center', paddingTop: 40, gap: 6 },
   emptyTitle: { color: C.text, fontFamily: F.x, fontSize: 26, letterSpacing: -0.8, marginTop: 14 },
@@ -60,20 +60,22 @@ function BotRow({ bot, data, onPress, onProfile }) {
   const items = (data.pendingItems || []).filter(item => item.botId === bot.id && item.state === 'open').length;
   const word = state === 'waiting' ? ['espera você', C.amber] : state === 'sleeping' ? [data.active?.includes(bot.id) ? 'esperando o computador' : 'dormindo', C.muted] : state === 'working' ? ['trabalhando', hue] : null;
   const facts = [routines ? `${routines} ${routines > 1 ? 'rotinas' : 'rotina'}` : '', items ? `${items} ${items > 1 ? 'pendências' : 'pendência'}` : ''].filter(Boolean).join(' · ');
-  return <Pressable accessibilityRole="button" accessibilityLabel={`Conversar com ${bot.name}`} onPress={onPress} style={({ pressed }) => [s.row, pressed && { opacity: 0.7 }]}>
-    <Avatar bot={bot} size={52} state={state} animated={false} />
-    <View style={s.rowCopy}>
-      <View style={s.rowTop}>
-        <Text style={s.name} numberOfLines={1}>{bot.name}</Text>
-        {bot.isChief ? <Text style={[s.stateWord, { color: C.accent }]}>Chefe</Text> : null}
-        {word ? <Text style={[s.stateWord, { color: word[1] }]} numberOfLines={1}>{word[0]}</Text> : null}
-        <Text style={s.time}>{time}</Text>{bot.unread ? <Text style={s.unread}>{bot.unread > 99 ? '99+' : bot.unread}</Text> : null}
+  return <View style={[s.row, { paddingVertical: 0 }]}>
+    <Pressable accessibilityRole="button" accessibilityLabel={`Conversar com ${bot.name}`} onPress={onPress} style={({ pressed }) => [{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 13 }, pressed && { opacity: 0.7 }]}>
+      <Avatar bot={bot} size={52} state={state} animated={false} />
+      <View style={s.rowCopy}>
+        <View style={s.rowTop}>
+          <Text style={s.name} numberOfLines={1}>{bot.name}</Text>
+          {bot.isChief ? <Text style={[s.stateWord, { color: C.accent }]}>Chefe</Text> : null}
+          {word ? <Text style={[s.stateWord, { color: word[1] }]} numberOfLines={1}>{word[0]}</Text> : null}
+          <Text style={s.time}>{time}</Text>{bot.unread ? <Text style={s.unread}>{bot.unread > 99 ? '99+' : bot.unread}</Text> : null}
+        </View>
+        <Text style={s.preview} numberOfLines={1}>{state === 'sleeping' && !data.active?.includes(bot.id) ? seenText(presence) : preview || 'Pronto para começar'}</Text>
+        {facts ? <Text style={s.facts}>{facts}</Text> : null}
       </View>
-      <Text style={s.preview} numberOfLines={1}>{state === 'sleeping' && !data.active?.includes(bot.id) ? seenText(presence) : preview || 'Pronto para começar'}</Text>
-      {facts ? <Text style={s.facts}>{facts}</Text> : null}
-    </View>
-    <Pressable accessibilityRole="button" accessibilityLabel={`Perfil de ${bot.name}`} hitSlop={8} onPress={event => { event.stopPropagation(); onProfile(); }} style={s.more}><Icon name="more" size={20} color={C.faint} /></Pressable>
-  </Pressable>;
+    </Pressable>
+    <Pressable accessibilityRole="button" accessibilityLabel={`Perfil de ${bot.name}`} onPress={onProfile} style={s.more}><Icon name="more" size={20} color={C.faint} /></Pressable>
+  </View>;
 }
 
 function RoomRow({ room, bots, data, onPress }) {

@@ -59,7 +59,8 @@ import { fold } from './validation.mjs';
 
 // Events the app applies by themselves, without asking for the state: each one gets the next number, so a client
 // that misses one (reconnection, a connection too far behind) sees the gap and reloads the state and open chats.
-const SEQUENCED = new Set(['message.added', 'message.updated', 'message.deleted', 'task.progress', 'task.settled', 'bot.updated', 'chat.reset', 'room.deleted']);
+const internalTeamPrompt = message => message?.role === 'user' && (message.origin === 'team' || message.text?.startsWith('[Retorno automático da equipe]'));
+const SEQUENCED = new Set(['message.added', 'message.updated', 'message.deleted', 'task.progress', 'task.settled', 'bot.updated', 'chat.read', 'chat.reset', 'room.deleted']);
 const snippetAround = (text, words) => {
   const source = String(text || '').replace(/\s+/g, ' ').trim();
   if (!source) return '';
@@ -152,14 +153,19 @@ export async function createSupervisor({ directory = join(homedir(), '.mybots'),
     // A waiting turn shows what it will say (shortened), so the person can pick which to cancel.
     const publicTasks = (rows = db.tasks(200)) => rows.map(({ payload, worker_pid, worker_start, ...task }) => {
       const { room: roomId, side, text, steer } = JSON.parse(payload);
+      const preview = text?.startsWith('[Retorno automático da equipe]') ? 'Reunindo as respostas da equipe' : String(text || '').slice(0, 500);
       return { ...task, ...(roomId ? { roomId } : {}), ...(side ? { side: true } : {}), ...(['queued', 'running', 'waiting_approval'].includes(task.state)
-        ? { preview: String(text || '').slice(0, 500), ...(steer ? { steer: true } : {}) } : {}),
+        ? { preview, ...(steer ? { steer: true } : {}) } : {}),
         ...(queue.steps.has(task.id) ? { step: queue.steps.get(task.id) } : {}) };
     });
     // Home-screen widget pollers: woken on any change, they answer only when the widget's summary changed.
     const widgetPollers = new Set();
     let seq = 0;
     const broadcast = (event, data = {}) => {
+      if (event === 'task.progress' && data.taskId && !('step' in data)) {
+        const row = db.task(data.taskId);
+        if (row && ['queued', 'running', 'waiting_approval'].includes(row.state)) data = { ...data, task: publicTasks([row])[0] };
+      }
       if (SEQUENCED.has(event)) data = { ...data, seq: ++seq };
       for (const socket of sockets?.clients || []) if (socket.authenticated && socket.readyState === 1 && socket.bufferedAmount < 2_000_000) socket.send(JSON.stringify({ event, data }));
       for (const poller of widgetPollers) poller();
@@ -193,6 +199,22 @@ export async function createSupervisor({ directory = join(homedir(), '.mybots'),
     const fallback = notify || (process.env.MYBOTS_EMBEDDED ? async (args, options, formatted) => { await browser.deviceApi('notification', [], { notice: formatted || { id: options.id, title: args.title, text: args.body, ...(options.botId ? { botId: options.botId } : {}) } }); return { notified: true }; } : notifyUser);
     // Notifications show plain text: the bots' replies use Markdown (**bold**, `code`, # titles).
     const plain = value => String(value || '').replace(/\*\*|__|`/g, '').replace(/^#{1,6}\s+/gm, '');
+    const noticeConversation = (item, { roomId, messageId, decisionId } = {}) => {
+      const room = roomId && db.room(roomId);
+      if (room && !room.deletedAt) {
+        item.roomId = roomId;
+        item.groupKey = 'room:' + roomId;
+      }
+      if (decisionId) item.decisionId = decisionId;
+      if (messageId) { item.messageId = messageId; return; }
+      if (!item.canReply) return;
+      const owner = item.botId && db.bot(item.botId);
+      if (!owner || owner.deletedAt) { delete item.canReply; return; }
+      const message = { id: randomUUID(), role: 'assistant', botId: owner.id, status: 'complete', noticeDelivery: true,
+        text: [item.title, item.text].filter(Boolean).join('\n\n'), createdAt: now() };
+      if (item.roomId) db.appendRoomMessage(item.roomId, message); else db.appendMessage(owner.id, message);
+      item.messageId = message.id;
+    };
     const deliver = async (raw, options = {}) => {
       const owner = options.botId ? db.bot(options.botId) : null;
       const initConfig = initiative?.config?.() || null;
@@ -202,6 +224,7 @@ export async function createSupervisor({ directory = join(homedir(), '.mybots'),
       const args = { ...raw, title: plain(raw.title), body: plain(raw.body) };
       const item = formatNotification(args, options, owner, { timeZone: tz, quiet: policy.silent });
       if (!options.dismiss && (policy.allowed || policy.silenced)) {
+        noticeConversation(item, options);
         recordNotice(db, options.approvalId ? { ...item, approvalId: options.approvalId } : item, { silenced: !policy.allowed, at: new Date(nowMs).toISOString() });
         broadcast('notices.changed', unreadNoticeSummary(db));
       }
@@ -212,7 +235,7 @@ export async function createSupervisor({ directory = join(homedir(), '.mybots'),
       return fallback(args, options, item);
     };
     const approvalNotice = {
-      show: ({ approvalId, actionHash, botId, title, summary, expiresAt, canAlways }) => { deliver({ title, body: summary.slice(0, 600) || 'Toque para ver.' }, { id: 'mybots-approval-' + approvalId, botId, botName: db.bot(botId)?.name, approval: { id: approvalId, hash: actionHash, canAlways }, expiresAt, reason: summary.slice(0, 600) }).catch(() => {}); },
+      show: ({ approvalId, actionHash, botId, roomId, messageId, title, summary, expiresAt, canAlways }) => { deliver({ title, body: summary.slice(0, 600) || 'Toque para ver.' }, { id: 'mybots-approval-' + approvalId, botId, roomId, messageId, botName: db.bot(botId)?.name, approval: { id: approvalId, hash: actionHash, canAlways }, expiresAt, reason: summary.slice(0, 600) }).catch(() => {}); },
       dismiss: (approvalId, botId) => { deliver({ title: '', body: '' }, { id: 'mybots-approval-' + approvalId, botId, dismiss: true }).catch(() => {}); }
     };
     tools = new Tools(db, { changed: broadcast, notify: deliver, approvalMs, email, device, approvalNotice }); queue.tools = tools;
@@ -221,6 +244,40 @@ export async function createSupervisor({ directory = join(homedir(), '.mybots'),
     rooms = new Rooms(db, { changed: broadcast, schedule: () => queue.schedule() }); queue.rooms = rooms;
     tools.team = new Team(db, { rooms, changed: broadcast, schedule: () => queue.schedule(), selectionFor: bot => selectionFor(catalog(), bot), catalog: () => catalog(), decisions: () => decisions,
       createBot: (data, selection) => { const bot = db.create(data, selection); tools.setAccountApps(bot.id, []); return bot; } });
+    // The team's watch already knows the originating turn. Keep that link with the delegated message for reopening.
+    const trackedDelegations = new WeakMap();
+    const publishTeamChange = event => {
+      if (event === 'task.progress') {
+        for (const [id, batch] of tools.team.byTask || []) {
+          const count = trackedDelegations.get(batch) || 0;
+          if (batch.entries.length === count) continue;
+          for (const entry of batch.entries.slice(count)) {
+            if (entry.kind !== 'ask') continue;
+            const task = db.task(entry.task);
+            const source = task && db.message(task.message_id);
+            if (source?.via === 'chief') db.updateMessage(source.id, { chiefTurnId: batch.key, delegatedBy: batch.chiefId });
+          }
+          trackedDelegations.set(batch, batch.entries.length);
+        }
+      }
+      broadcast(event);
+    };
+    tools.team.changed = publishTeamChange;
+    const delegationsOf = (active, chief) => {
+      if (!chief) return [];
+      const recent = db.all(`SELECT t.id, t.bot_id, t.state, t.created_at, m.body
+        FROM (SELECT id, bot_id, state, created_at, message_id FROM tasks ORDER BY created_at DESC, rowid DESC LIMIT 80) t
+        JOIN messages m ON m.id=t.message_id WHERE json_extract(m.body,'$.via')='chief'`);
+      const rows = new Map(recent.map(({ body, ...task }) => [task.id, { task, message: JSON.parse(body) }]));
+      for (const task of active) {
+        if (!rows.has(task.id)) rows.set(task.id, { task, message: db.message(task.message_id) });
+      }
+      return [...rows.values()].flatMap(({ task, message }) => {
+        if (message?.via !== 'chief' || (message.delegatedBy && message.delegatedBy !== chief.id)) return [];
+        return [{ id: task.id, turnId: message.chiefTurnId || task.id, botId: task.bot_id, state: task.state,
+          text: String(message.text || '').replace(/\s+/g, ' ').slice(0, 160), at: task.created_at, step: queue.steps.get(task.id) }];
+      });
+    };
     // The computer: turns of its bots wait while it is off and start as soon as it connects.
     nodes = new Nodes(db, { changed: (event, data) => { if (data?.node && !nodes.computer()) queue.lost('pc'); else queue.schedule(); broadcast(event, data); broadcast('activity.new'); } }); queue.nodes = nodes;
     // The models to pick from: the phone's, plus those of an IA that is logged in only on the computer.
@@ -391,7 +448,16 @@ export async function createSupervisor({ directory = join(homedir(), '.mybots'),
     // Tables every bot shares, and the person's decisions: the answer goes back to the bot as a message of the person.
     tools.tables = new Tables(db, { changed: () => broadcast('activity.new') });
     decisions = new Decisions(db, { notify: tools.notify, clock, changed: () => broadcast('activity.new'),
-      reply: (botId, text, origin) => { try { const bot = db.requireBot(botId); const task = db.enqueue(bot.id, randomUUID(), text, selectionFor(catalog(), bot), { origin: 'decision', ...origin }); broadcast('task.progress', { taskId: task.id }); queue.schedule(); } catch (error) { db.record('decision_reply_failed', error.message, botId); } } });
+      reply: (botId, text, { roomId, messageId, answer, ...origin }) => {
+        try {
+          const bot = db.requireBot(botId);
+          if (roomId) rooms.send(roomId, randomUUID(), answer || text, roomSelection, undefined, { onlyBot: bot.id, replyTo: messageId });
+          else {
+            const task = db.enqueue(bot.id, randomUUID(), text, selectionFor(catalog(), bot), { origin: 'decision', ...origin, ...(messageId ? { replyTo: messageId } : {}) });
+            broadcast('task.progress', { taskId: task.id }); queue.schedule();
+          }
+        } catch (error) { db.record('decision_reply_failed', error.message, botId); }
+      } });
     // Monthly spending limit per bot: routines stop at the limit (conversation goes on), and the person is told at 80% and 100%, once a month.
     const monthCost = botId => db.usage().bots[botId]?.cost?.month || 0;
     routines.overBudget = botId => { const limit = db.budgets()[botId]; return limit && monthCost(botId) >= limit ? `limite de gasto do mês atingido (US$ ${limit.toFixed(2)}); aumente ou tire o limite em Ajustes → Tabelas e limites.` : null; };
@@ -433,14 +499,14 @@ export async function createSupervisor({ directory = join(homedir(), '.mybots'),
         reply = { text: shown.text, status: 'complete', ...(files.length ? { attachments: files } : {}) };
       } catch (error) { failure = error; summary = error.message; reply = { text: '', status: 'error', error: error.message }; }
       signal.throwIfAborted();
-      const stamp = now(); const current = db.requireBot(bot.id);
+      const stamp = now(); const current = db.requireBot(bot.id); const messageId = randomUUID();
       db.transaction(() => {
         db.appendMessage(bot.id, { id: randomUUID(), role: 'user', text: `Rodar a habilidade “${title}”`, status: 'complete', origin: 'routine', ...(routineId ? { routineId } : {}), routineTitle: manual ? `${title} · agora` : title, createdAt: stamp });
-        db.appendMessage(bot.id, { id: randomUUID(), role: 'assistant', ...reply, ...(routineId && !failure ? { routineDelivery: { id: routineId, title, delayed } } : {}), createdAt: stamp });
+        db.appendMessage(bot.id, { id: messageId, role: 'assistant', ...reply, ...(routineId && !failure ? { routineDelivery: { id: routineId, title, delayed } } : {}), createdAt: stamp });
         db.putBot({ ...current, updatedAt: stamp });
       });
       db.record(failure ? 'skill_failed' : 'skill_ran', `${title}: ${summary}`.slice(0, 300), bot.id); broadcast('activity.new');
-      if (notice && !failure && (evenQuiet || !routines.quietUntil())) await deliver({ title, body: summary }, { id: 'mybots-skill-' + skill, botId: bot.id, botName: bot.name, ...(evenQuiet ? { ignoreQuiet: true } : {}) }).catch(() => {});
+      if (notice && !failure && (evenQuiet || !routines.quietUntil())) await deliver({ title, body: summary }, { id: 'mybots-skill-' + skill, botId: bot.id, messageId, botName: bot.name, ...(evenQuiet ? { ignoreQuiet: true } : {}) }).catch(() => {});
       if (failure) throw failure;
       return summary;
     };
@@ -640,7 +706,7 @@ export async function createSupervisor({ directory = join(homedir(), '.mybots'),
         decisions: decisions ? decisions.open().map(({ id, botId, bot, question, options, deadline }) => ({ id, botId, bot, question, options, deadline })) : [],
         approvals: [...tools.approvalCards('pending'), ...negotiations.cards()],
         // Only the tasks still going (the app shows them and their step); the history comes by tasks.list.
-        tasks: publicTasks(activeTasks),
+        tasks: publicTasks(activeTasks), delegations: delegationsOf(activeTasks, chief),
         activity: startup && !activeTasks.length ? db.all('SELECT id FROM activity ORDER BY id DESC LIMIT 1') : db.all('SELECT * FROM activity ORDER BY id DESC LIMIT 50'),
         nextRoutineAt: nextWake(),
         ...(startup ? {} : {
@@ -669,7 +735,7 @@ export async function createSupervisor({ directory = join(homedir(), '.mybots'),
       if (event === 'bot.updated') {
         const bot = db.bot(data.botId);
         broadcast(event, { botId: data.botId, bot: bot && botSummary(bot) });
-      } else broadcast(event, data);
+      } else if (!internalTeamPrompt(data?.message)) broadcast(event, data);
     });
     link.rpc = (method, params) => rpc(method, params);
     // "Assumir" / "Devolver ao bot" on the phone, from the app or the overlay. Handing back after a request for help
@@ -825,19 +891,22 @@ export async function createSupervisor({ directory = join(homedir(), '.mybots'),
           const updated = db.configure(bot.id, chosen, params); link.control(browser.status().control); broadcast('activity.new'); return updated; }
         case 'bot.delete': db.delete(params.botId); broadcast('activity.new'); return { deleted: true };
         case 'bots.merge': db.merge(params.bots); broadcast('activity.new'); return { merged: true };
-        // A page of a private chat or a room, by cursor; the latest page also marks the conversation as seen.
+        // A page of a private chat or a room, by cursor.
         case 'chat.page': {
           if ((params.botId === undefined) === (params.roomId === undefined)) throw new Error('Informe o bot ou a sala.');
           if (params.botId !== undefined) db.requireBot(params.botId); else db.requireRoom(params.roomId);
           const target = params.botId !== undefined ? { botId: params.botId } : { roomId: params.roomId };
           const page = db.page({ ...target, before: params.before ?? undefined, limit: params.limit });
-          if (!params.before) db.markRead(target);
-          return page;
+          return { ...page, messages: page.messages.filter(message => !internalTeamPrompt(message)) };
         }
         case 'chat.read': {
           if ((params.botId === undefined) === (params.roomId === undefined)) throw new Error('Informe o bot ou a sala.');
           if (params.botId !== undefined) db.requireBot(params.botId); else db.requireRoom(params.roomId);
-          db.markRead(params.botId !== undefined ? { botId: params.botId } : { roomId: params.roomId }); return { read: true };
+          const target = params.botId !== undefined ? { botId: params.botId } : { roomId: params.roomId };
+          const messageIds = Array.isArray(params.messageIds) ? params.messageIds.slice(0, 500).filter(id => typeof id === 'string') : [];
+          const { changed, unread, firstUnreadId } = db.markRead({ ...target, messageIds });
+          if (changed) broadcast('chat.read', { ...target, unread, firstUnreadId });
+          return { read: true, unread, firstUnreadId };
         }
         // Search across every conversation (FTS5) and pinning of a message.
         case 'chat.search': {
@@ -933,7 +1002,7 @@ export async function createSupervisor({ directory = join(homedir(), '.mybots'),
           if (!uuid(params.requestId)) throw new Error('Pedido sem identificador válido.');
           const bot = db.requireBot(params.botId);
           const request = typeof params.text === 'string' ? params.text.trim() : '';
-          if (bot.isChief && request && request.length <= 8000 && !params.attachments?.length && !db.task(params.requestId)) {
+          if (bot.isChief && !params.noticeReply && request && request.length <= 8000 && !params.attachments?.length && !db.task(params.requestId)) {
             const proposal = routineConversation.receive(bot, params.requestId, request, params.routineEditId);
             if (proposal) return proposal;
           }
@@ -949,7 +1018,7 @@ export async function createSupervisor({ directory = join(homedir(), '.mybots'),
           // While this bot's private turn is running, the message goes to it live (with its next tool result) instead of waiting for the end.
           const working = db.activeTasks(bot.id).find(item => ['running', 'waiting_approval'].includes(item.state));
           const live = Boolean(working) && !previous && !db.roomTurn(working.id) && !db.get('SELECT 1 FROM routine_runs WHERE task_id=?', working.id);
-          try { task = db.enqueue(bot.id, params.requestId, text, selection, { ...(files?.length ? { attachments: files } : {}), ...(live ? { live: true } : {}), ...(conversationMemoryless(db, { botId: bot.id }) ? { memoryless: true } : {}) }); }
+          try { task = db.enqueue(bot.id, params.requestId, text, selection, { ...(files?.length ? { attachments: files } : {}), ...(live ? { live: true } : {}), ...(params.noticeReply && uuid(params.replyTo) ? { replyTo: params.replyTo } : {}), ...(conversationMemoryless(db, { botId: bot.id }) ? { memoryless: true } : {}) }); }
           catch (error) { if (!previous && files?.length) attachments.discard(files); throw error; }
           broadcast('task.progress', { taskId: task.id }); queue.schedule();
           return { taskId: task.id, messageId: task.message_id, state: task.state };
@@ -1046,6 +1115,27 @@ export async function createSupervisor({ directory = join(homedir(), '.mybots'),
         case 'approval.permission.revoke': return tools.revokeApprovalPermission(params.id);
         case 'notices.list': return listNotices(db, params);
         case 'notices.read': { const res = markNoticeRead(db, params); broadcast('notices.changed', res); return res; }
+        case 'notices.reply': {
+          const row = uuid(params.id) && db.get("SELECT body FROM events WHERE kind='bot.notice' AND id=?", params.id);
+          if (!row) throw new Error('Este aviso não está mais disponível.');
+          const item = JSON.parse(row.body);
+          const text = typeof params.text === 'string' ? params.text.trim() : '';
+          if (!item.canReply || !text || text.length > 8000) throw new Error('Escreva uma resposta de até 8.000 caracteres.');
+          const decisionId = item.decisionId || (item.kind === 'decision' ? item.tag?.slice('mybots-decision-'.length) : null);
+          if (decisionId) return rpc('decision.answer', { id: decisionId, text });
+          const requestId = uuid(params.requestId) ? params.requestId : randomUUID();
+          // Older notices did not store their original message. Keep a copy of the notice when a reply to one arrives.
+          if (item.messageId && !db.message(item.messageId)) throw new Error('A mensagem deste aviso foi apagada.');
+          if (!item.messageId) db.transaction(() => {
+            noticeConversation(item);
+            db.run('UPDATE events SET body=? WHERE id=?', JSON.stringify(item), params.id);
+          });
+          const result = item.roomId
+            ? await rpc('room.send', { roomId: item.roomId, requestId, text, replyTo: item.messageId })
+            : await rpc('chat.send', { botId: item.botId, requestId, text, noticeReply: true, replyTo: item.messageId });
+          broadcast('notices.changed', markNoticeRead(db, { id: params.id }));
+          return result;
+        }
         case 'notices.prefs': return Object.keys(params || {}).length ? setNotificationPrefs(db, params) : notificationPrefs(db);
         // "Consultar agora" in Atividade → Uso: Codex reads its windows directly; Claude needs one tiny reply.
         case 'room.create': return rooms.create(params);
@@ -1054,7 +1144,7 @@ export async function createSupervisor({ directory = join(homedir(), '.mybots'),
         case 'side.delete': return rooms.deleteSide(params.id, params.confirmation, id => queue.stopRoom(id));
         case 'room.update': return rooms.update(params.roomId, params);
         case 'room.delete': rooms.remove(params.roomId); return { deleted: true };
-        case 'room.send': { await refresh(); return rooms.send(params.roomId, params.requestId, params.text, roomSelection, params.attachments); }
+        case 'room.send': { await refresh(); return rooms.send(params.roomId, params.requestId, params.text, roomSelection, params.attachments, { replyTo: uuid(params.replyTo) ? params.replyTo : undefined }); }
         case 'computer.pair': { if (typeof params.link !== 'string' || params.link.length > 2000) throw new Error('Leia o QR do computador.'); const result = await link.pair(params.link); broadcast('activity.new'); return result; }
         case 'computer.forget': { const result = link.forget(); broadcast('activity.new'); return result; }
         case 'computer.retry': link.kick(); return link.status();
@@ -1320,7 +1410,14 @@ export async function createSupervisor({ directory = join(homedir(), '.mybots'),
       if (change?.event === 'message.draft') { broadcast('message.draft', change); return; }
       broadcast(change?.event || 'task.progress', change || {}); if (!change || !('step' in change)) broadcast('activity.new');
       // A bot that named another member (@) in a room hands it the next turn.
-      if (change?.event === 'task.done') { rooms.answered(change.taskId, roomSelection); try { tools.team?.settled(change.taskId); } catch {} }
+      if (change?.event === 'task.done') {
+        const task = db.task(change.taskId);
+        if (task && ['failed', 'cancelled'].includes(task.state)) broadcast('task.settled', {
+          taskId: task.id, botId: task.bot_id, roomId: db.roomTurn(task.id)?.room_id, state: task.state,
+        });
+        rooms.answered(change.taskId, roomSelection);
+        try { tools.team?.settled(change.taskId); } catch {}
+      }
       if (change?.event === 'task.done' && (db.bot(db.task(change.taskId)?.bot_id)?.provider || 'codex') === 'codex' && connections.codex?.loggedIn) refreshLimits();
     });
     let api;
@@ -1372,8 +1469,11 @@ export async function createSupervisor({ directory = join(homedir(), '.mybots'),
           let raw = ''; for await (const chunk of request) { raw += chunk; if (raw.length > 20000) throw new Error('size'); }
           const body = JSON.parse(raw); let result;
           if (body.type === 'reply') {
-            if (!uuid(body.botId) || typeof body.text !== 'string' || !body.text.trim()) throw new Error('Escreva a resposta.');
-            result = await rpc('chat.send', { botId: body.botId, requestId: randomUUID(), text: body.text.trim().slice(0, 8000) });
+            if (body.noticeId) result = await rpc('notices.reply', { id: body.noticeId, requestId: body.requestId, text: body.text });
+            else {
+              if (!uuid(body.botId) || typeof body.text !== 'string' || !body.text.trim()) throw new Error('Escreva a resposta.');
+              result = await rpc('chat.send', { botId: body.botId, requestId: randomUUID(), text: body.text.trim().slice(0, 8000) });
+            }
           } else if (body.type === 'approve' || body.type === 'reject') {
             result = tools.noticeDecision(body.approvalId, body.actionHash, body.type === 'approve');
             broadcast('notices.changed', markNoticeRead(db, { approvalId: body.approvalId }));

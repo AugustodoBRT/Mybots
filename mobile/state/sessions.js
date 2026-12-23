@@ -6,6 +6,9 @@ const HIDDEN = /^(Nova sessão iniciada ao abrir o app|Sessão retomada)/;
 /** The lines that only mark a session (opened by the app, picked again): not shown in the chat. */
 export const openedLine = message => message?.role === 'system' && HIDDEN.test(message.text || '');
 
+export const internalTeamPrompt = message => message?.role === 'user' &&
+  (message.origin === 'team' || message.text?.startsWith('[Retorno automático da equipe]'));
+
 const short = text => {
   const one = (text || '').replace(/\s+/g, ' ').trim();
   return one ? (one.length > 56 ? one.slice(0, 55).trimEnd() + '…' : one) : 'Conversa sem título';

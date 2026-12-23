@@ -70,7 +70,7 @@ const NOTICES_SHOWN = 8;
  * Sino único (maquete 25 + Aprovações + Atividade):
  * "Precisa de você" (aprovações e decisões) primeiro, depois "Avisos" e "O que foi feito".
  */
-export function NotificationsScreen({ data = {}, call, version = 0, onBack, onOpenBot, onRespond, approvalBusy = null, onOrigin, initialItems = null, initialFilter = null }) {
+export function NotificationsScreen({ data = {}, call, version = 0, onBack, onOpenBot, onOpenNotice, onRespond, approvalBusy = null, onOrigin, initialItems = null, initialFilter = null }) {
   const [items, setItems] = useState(() => initialItems || []);
   const [loading, setLoading] = useState(!initialItems && Boolean(call));
   const [filter, setFilter] = useState(initialFilter);
@@ -159,7 +159,7 @@ export function NotificationsScreen({ data = {}, call, version = 0, onBack, onOp
 
   const openNotice = async item => {
     if (!item.readAt) await markOne(item.id);
-    if (item.botId && onOpenBot) onOpenBot(item.botId);
+    if (onOpenNotice) onOpenNotice(item); else if (item.botId && onOpenBot) onOpenBot(item.botId);
   };
 
   const answerApproval = async (item, approved) => {
@@ -187,7 +187,7 @@ export function NotificationsScreen({ data = {}, call, version = 0, onBack, onOp
     try {
       if (call) {
         const requestId = globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(16).slice(2, 10)}`;
-        await call('chat.send', { botId: item.botId, requestId, text: clean });
+        await call('notices.reply', { id: item.id, requestId, text: clean });
       }
       setReplyOpen(null);
       setReplyText('');
@@ -220,7 +220,7 @@ export function NotificationsScreen({ data = {}, call, version = 0, onBack, onOp
           : item.approvalState === 'denied' ? 'Recusada'
             : 'Expirada'
     ) : null;
-    const canOpen = Boolean(item.botId && onOpenBot);
+    const canOpen = Boolean((item.botId || item.roomId) && (onOpenNotice || onOpenBot));
     const hasMenu = unread || canOpen;
     return <View key={item.id} style={s.card}>
       <View style={s.row}>

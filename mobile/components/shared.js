@@ -1,3 +1,4 @@
+import { internalTeamPrompt } from '../state/sessions';
 import { useStore } from '../state/useStore';
 import { selectHome, selectBots, selectShareTargets } from '../state/store';
 import { C, F, Icon, HUES, hueOf } from '../theme';
@@ -314,7 +315,8 @@ export function ApprovalCard({ approval, bot, onRespond, busy }) {
   </View>;
 }
 
-export const latestOf = item => item.lastMessage !== undefined ? item.lastMessage : item.messages?.at(-1);
+export const latestOf = item => item.lastMessage !== undefined && !internalTeamPrompt(item.lastMessage)
+  ? item.lastMessage : item.messages?.findLast(message => !internalTeamPrompt(message));
 
 export const latestInRoom = room => room.lastMessage !== undefined ? room.lastMessage : [...(room.messages || [])].reverse().find(item => item.role !== 'system');
 

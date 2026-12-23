@@ -279,10 +279,10 @@ test('pedir as mensagens anteriores durante uma atualização da conversa espera
   const start = source.indexOf('const loadChat = useCallback('), end = source.indexOf('}, []);', start) + 7;
   const calls = [], answers = [], pages = [];
   const chats = { bot: { messages: [], before: 30, more: true } };
-  const loadChat = new Function('useCallback', 'loadingPages', 'chatsRef', 'appStore', 'supervisor', 'setData', `${source.slice(start, end)} return loadChat;`)(
+  const loadChat = new Function('useCallback', 'loadingPages', 'chatsRef', 'appStore', 'supervisor', 'chatVersions', `${source.slice(start, end)} return loadChat;`)(
     fn => fn, { current: new Map() }, { current: chats },
     { getSnapshot: () => ({ chats, data: {} }), page: (key, page, older) => pages.push([page.name, older]) },
-    { current: { call: (method, params) => { calls.push(params); return new Promise(resolve => answers.push(resolve)); } } }, () => {});
+    { current: { call: (method, params) => { calls.push(params); return new Promise(resolve => answers.push(resolve)); } } }, { current: new Map() });
   const latest = loadChat({ botId: 'bot' }), older = loadChat({ botId: 'bot' }, true), again = loadChat({ botId: 'bot' });
   assert.equal(calls.length, 1, 'uma página por vez');
   answers[0]({ name: 'últimas' }); await latest; await again;
@@ -298,12 +298,12 @@ test('um estado que chegou atrasado em relação a um evento é lido de novo', a
   const { createStore } = await import('../mobile/state/store.js');
   const store = createStore(); store.snapshot({ seq: 1, bots: [], rooms: [], approvals: [] });
   let calls = 0; const ref = current => ({ current });
-  const load = new Function('useCallback', 'stateRequest', 'supervisor', 'stateDetails', 'phoneMode', 'appStore', 'openChat', 'setLoadError', 'eventRefresh', `${source.slice(start, end)} return loadSupervisorState;`)(
+  const load = new Function('useCallback', 'stateRequest', 'supervisor', 'stateDetails', 'phoneMode', 'appStore', 'setLoadError', 'eventRefresh', `${source.slice(start, end)} return loadSupervisorState;`)(
     fn => fn, ref(0), ref({ call: async () => {
       calls++;
       if (calls === 1) { store.event('task.progress', { seq: 2, botId: 'b', step: 'lendo' }); return { seq: 1, bots: [], rooms: [], approvals: [] }; }
       return { seq: 2, bots: [], rooms: [], approvals: [{ id: 'a1' }] };
-    } }), ref(false), ref('phone'), store, ref(null), () => {}, ref(null));
+    } }), ref(false), ref('phone'), store, () => {}, ref(null));
   await load();
   await new Promise(resolve => setTimeout(resolve, 600));
   assert.equal(calls, 2);
@@ -337,10 +337,10 @@ test('uma página lida enquanto o estado trocava é pedida de novo, e a conversa
   const source = readFileSync(new URL('../mobile/App.js', import.meta.url), 'utf8');
   const start = source.indexOf('const loadChat = useCallback('), end = source.indexOf('}, []);', start) + 7;
   let reset; const answers = [], pages = [];
-  const loadChat = new Function('useCallback', 'loadingPages', 'chatsRef', 'appStore', 'supervisor', 'setData', `${source.slice(start, end)} return loadChat;`)(
+  const loadChat = new Function('useCallback', 'loadingPages', 'chatsRef', 'appStore', 'supervisor', 'chatVersions', `${source.slice(start, end)} return loadChat;`)(
     fn => fn, { current: new Map() }, { current: {} },
     { getSnapshot: () => ({ chats: {}, data: { reset } }), page: (key, page) => pages.push(page.name) },
-    { current: { call: () => new Promise(resolve => answers.push(resolve)) } }, () => {});
+    { current: { call: () => new Promise(resolve => answers.push(resolve)) } }, { current: new Map() });
   const first = loadChat({ botId: 'c' }), joined = loadChat({ botId: 'c' });
   reset = '000000000001:a'; answers[0]({ name: 'antes' });
   await new Promise(resolve => setTimeout(resolve, 20));

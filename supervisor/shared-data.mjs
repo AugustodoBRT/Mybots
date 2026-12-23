@@ -138,18 +138,20 @@ export class Decisions {
     if (mine.length - replaced.length >= DECISION_LIMITS.open) throw new Error(`Você já tem ${DECISION_LIMITS.open} decisões esperando a pessoa: espere respostas antes de perguntar mais.`);
     const bot = this.db.requireBot(botId), id = randomUUID(), stamp = now();
     const deadline = hours ? new Date(this.clock() + hours * 3600000).toISOString() : null;
-    const body = { question, options, deadline, onTimeout, messageId: randomUUID() };
+    const roomId = taskId && this.db.roomTurn(taskId)?.room_id;
+    const body = { question, options, deadline, onTimeout, messageId: randomUUID(), ...(roomId ? { roomId } : {}) };
     this.db.transaction(() => {
       for (const item of replaced) {
         this.db.run("UPDATE decisions SET state='expired',updated_at=? WHERE id=?", stamp, item.id);
-        this.db.updateMessage(item.messageId, { decision: { id: item.id, options: item.options, deadline: item.deadline, expired: true, replaced: true } });
+        this.db.updateChatMessage(item.messageId, { decision: { id: item.id, options: item.options, deadline: item.deadline, expired: true, replaced: true } }, item.roomId);
       }
       this.db.run("INSERT INTO decisions(id,bot_id,body,state,created_at,updated_at) VALUES(?,?,?,'open',?,?)", id, bot.id, JSON.stringify(body), stamp, stamp);
-      this.db.appendMessage(bot.id, { id: body.messageId, role: 'assistant', botId: bot.id, text: question, decision: { id, options, deadline }, status: 'complete', createdAt: stamp });
+      const message = { id: body.messageId, role: 'assistant', botId: bot.id, text: question, decision: { id, options, deadline }, status: 'complete', createdAt: stamp };
+      if (roomId) this.db.appendRoomMessage(roomId, message); else this.db.appendMessage(bot.id, message);
       this.db.record('decision_asked', `${bot.name} pediu uma decisão: ${question.slice(0, 120)}`, bot.id, taskId);
     });
     this.changed();
-    this.notify({ title: `${bot.name} precisa de uma decisão`.slice(0, 80), body: `${question}\n${options.map((item, index) => `${index + 1}. ${item}`).join('\n')}`.slice(0, 500) }, { id: 'mybots-decision-' + id, botId: bot.id }).catch(() => {});
+    this.notify({ title: `${bot.name} precisa de uma decisão`.slice(0, 80), body: `${question}\n${options.map((item, index) => `${index + 1}. ${item}`).join('\n')}`.slice(0, 500) }, { id: 'mybots-decision-' + id, botId: bot.id, roomId, messageId: body.messageId, decisionId: id }).catch(() => {});
     return { asked: true, id, ...(replaced.length ? { replaced: replaced.length } : {}), note: `${replaced.length ? 'Ela substituiu a sua pergunta parecida que ainda estava aberta. ' : ''}A pergunta apareceu para a pessoa com as opções e "Escrever minha resposta". A resposta chega a você como uma nova mensagem: não espere por ela agora, termine esta resposta.` };
   }
   /** The person's answer: one of the options (`option`, its text or number) or their own words (`text`). */
@@ -164,11 +166,11 @@ export class Decisions {
     const answer = chosen ?? written, stamp = now();
     this.db.transaction(() => {
       this.db.run("UPDATE decisions SET body=?,state='answered',updated_at=? WHERE id=?", JSON.stringify({ ...this.bodyOf(id), answer, written: Boolean(written), answeredAt: stamp }), stamp, id);
-      this.db.updateMessage(decision.messageId, { decision: { id, options: decision.options, deadline: decision.deadline, answer, written: Boolean(written) } });
+      this.db.updateChatMessage(decision.messageId, { decision: { id, options: decision.options, deadline: decision.deadline, answer, written: Boolean(written) } }, decision.roomId);
       this.db.record('decision_answered', `Decisão respondida: ${decision.question.slice(0, 80)} → ${answer.slice(0, 80)}`, decision.botId);
     });
     this.changed();
-    this.reply(decision.botId, `[Decisão] Você perguntou: "${decision.question}"\nA pessoa ${written ? 'escreveu' : 'escolheu'}: ${answer}\nContinue de onde parou.`, { decisionId: id });
+    this.reply(decision.botId, `[Decisão] Você perguntou: "${decision.question}"\nA pessoa ${written ? 'escreveu' : 'escolheu'}: ${answer}\nContinue de onde parou.`, { decisionId: id, roomId: decision.roomId, messageId: decision.messageId, answer });
     return { answered: true, answer };
   }
   bodyOf(id) { return JSON.parse(this.db.get('SELECT body FROM decisions WHERE id=?', id).body); }
@@ -187,14 +189,14 @@ export class Decisions {
       if (!item.deadline || item.deadline > stamp) continue;
       if (item.onTimeout === 'remind' && !item.reminded) {
         this.db.run('UPDATE decisions SET body=?,updated_at=? WHERE id=?', JSON.stringify({ ...this.bodyOf(item.id), reminded: now() }), now(), item.id);
-        this.notify({ title: `Lembrete: ${item.bot || 'um bot'} espera sua decisão`.slice(0, 80), body: item.question.slice(0, 500) }, { id: 'mybots-decision-' + item.id, botId: item.botId }).catch(() => {});
+        this.notify({ title: `Lembrete: ${item.bot || 'um bot'} espera sua decisão`.slice(0, 80), body: item.question.slice(0, 500) }, { id: 'mybots-decision-' + item.id, botId: item.botId, roomId: item.roomId, messageId: item.messageId, decisionId: item.id }).catch(() => {});
         this.changed();
       } else if (item.onTimeout === 'cancel') {
         this.db.transaction(() => {
           this.db.run("UPDATE decisions SET state='expired',updated_at=? WHERE id=?", now(), item.id);
-          this.db.updateMessage(item.messageId, { decision: { id: item.id, options: item.options, deadline: item.deadline, expired: true } });
+          this.db.updateChatMessage(item.messageId, { decision: { id: item.id, options: item.options, deadline: item.deadline, expired: true } }, item.roomId);
         });
-        this.reply(item.botId, `[Decisão expirada] A pessoa não respondeu a tempo: "${item.question}". Nada foi decidido por ela; siga sem essa escolha ou pergunte de novo mais tarde.`, { decisionId: item.id });
+        this.reply(item.botId, `[Decisão expirada] A pessoa não respondeu a tempo: "${item.question}". Nada foi decidido por ela; siga sem essa escolha ou pergunte de novo mais tarde.`, { decisionId: item.id, roomId: item.roomId, messageId: item.messageId });
         this.changed();
       }
     }

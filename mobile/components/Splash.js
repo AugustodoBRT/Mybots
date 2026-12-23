@@ -50,7 +50,7 @@ export function Splash({ ready, note = '', bot = null }) {
   const box = Math.round(Math.min(width * 0.86, height * 0.5, 420));
   const botRef = useRef(bot); botRef.current = bot;
   // A moment for the saved copy of the team to arrive, so the bot is the person's Chefe when there is one.
-  useEffect(() => { if (!solid) return undefined; holdAvatars(); const safety = setTimeout(releaseAvatars, 20000); const timer = setTimeout(() => { try { splash3dShow(Math.round(box * PixelRatio.get()), 0, botRef.current); } catch {} }, 150); return () => { clearTimeout(timer); clearTimeout(safety); releaseAvatars(); }; }, []);
+  useEffect(() => { if (!solid) return undefined; holdAvatars(); const safety = setTimeout(releaseAvatars, 20000); let shown = false; const timer = setTimeout(() => { try { shown = true; splash3dShow(Math.round(box * PixelRatio.get()), 0, botRef.current); } catch {} }, 150); return () => { clearTimeout(timer); clearTimeout(safety); if (shown) { try { splash3dHide(0); } catch {} } releaseAvatars(); }; }, []);
   const [gone, setGone] = useState(false), [line, setLine] = useState(0), [minDone, setMinDone] = useState(false), [late, setLate] = useState(false);
   const opacity = useRef(new Animated.Value(1)).current, text = useRef(new Animated.Value(1)).current, logo = useRef(new Animated.Value(0)).current;
   useEffect(() => {

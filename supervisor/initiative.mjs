@@ -277,7 +277,8 @@ export class Initiative {
     delete state.runs[taskId];
     const task = this.db.task(taskId); const chief = task && this.db.bot(task.bot_id);
     // A silent answer was never written to the chat (Database.finish) and its request was taken out.
-    const said = task?.state === 'done' && this.db.message(task.message_id) ? this.db.latest(task.bot_id, 'assistant')?.text || '' : '';
+    const message = task?.state === 'done' && this.db.message(task.message_id) ? this.db.latest(task.bot_id, 'assistant') : null;
+    const said = message?.text || '';
     const sentDecision = this.db.get("SELECT 1 FROM activity WHERE task_id=? AND kind='decision_asked' LIMIT 1", taskId);
     if ((said || sentDecision) && kind !== 'morning') state.spoken = { day: this.wall().day, count: this.spoken(state) + 1 };
     this.saveLocal(state);
@@ -285,7 +286,7 @@ export class Initiative {
     if (!said || !chief) return;
     this.db.record(kind === 'morning' ? 'initiative_morning' : kind === 'diary' ? 'initiative_diary' : 'initiative_round', clip(said, 300), chief.id, taskId);
     this.changed('activity.new');
-    try { await this.notify({ title: clip(`${chief.name} · ${TITLES[kind]}`, 80), body: clip(said, 500) }, { id: 'mybots-initiative-' + kind, botId: chief.id, ...(kind === 'morning' ? { ignoreQuiet: true } : {}) }); }
+    try { await this.notify({ title: clip(`${chief.name} · ${TITLES[kind]}`, 80), body: clip(said, 500) }, { id: 'mybots-initiative-' + kind, botId: chief.id, messageId: message.id, ...(kind === 'morning' ? { ignoreQuiet: true } : {}) }); }
     catch (error) { this.db.record('initiative_notify_failed', error.message, chief.id, taskId); }
   }
 }

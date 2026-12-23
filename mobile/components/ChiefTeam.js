@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { View, Text, Pressable } from 'react-native';
 import { useStore } from '../state/useStore';
-import { teamStatus, delegationCards } from '../state/chief-home';
+import { teamStatus, delegationCards, directDelegations } from '../state/chief-home';
 import { C, F, Icon, themed } from '../theme';
+import { Avatar } from './shared';
 import { desktop } from '../desktop';
 
 const s = themed(() => ({
@@ -20,7 +21,7 @@ export function ChiefStatus({ excludeBotId = null, onTeam, onApprovals }) {
   const [now, setNow] = useState(Date.now);
   useEffect(() => { const timer = setInterval(() => setNow(Date.now()), 60000); return () => clearInterval(timer); }, []);
   if (!data) return null;
-  const { working, soon } = teamStatus(data, now);
+  const { working, soon } = teamStatus({ ...data, active: data.active?.filter(id => id !== excludeBotId) }, now);
   const otherApprovals = (data.approvals || []).filter(item => !excludeBotId || item.botId !== excludeBotId);
   if (otherApprovals.length) {
     return <View style={s.bar}>
@@ -43,4 +44,38 @@ export function DelegationCards({ onRoom, since = '' }) {
   return cards.length ? <View style={{ gap: 6 }}>{cards.map(card => <Pressable key={card.id} accessibilityRole="button" onPress={() => onRoom(card.roomId)} style={s.card}>
     <Icon name="bots" size={18} color={C.accent} /><View style={{ flex: 1 }}><Text style={s.status}>{card.label}</Text><Text style={s.room}>{card.room}</Text></View><Icon name="right" size={15} color={C.muted} />
   </Pressable>)}</View> : null;
+}
+
+export function DirectDelegationCards({ onBot }) {
+  const groups = useStore(directDelegations);
+  const pending = groups.filter(group => !group.finished);
+  const finished = groups.filter(group => group.finished).slice(0, 3);
+  if (!pending.length && !finished.length) return null;
+  return <View style={{ gap: 6 }}>{[...pending, ...finished].map(group =>
+    <DirectDelegationCard key={group.id} group={group} onBot={onBot} />)}</View>;
+}
+
+function DirectDelegationCard({ group, onBot }) {
+  const [expanded, setExpanded] = useState(false);
+  useEffect(() => { if (group.finished) setExpanded(false); }, [group.finished]);
+  if (group.finished && !expanded) return <Pressable accessibilityRole="button" accessibilityState={{ expanded: false }}
+    onPress={() => group.tasks.length === 1 ? onBot(group.tasks[0].botId) : setExpanded(true)} style={s.card}>
+    <Icon name="bots" size={16} color={C.accent} />
+    <Text numberOfLines={1} style={[s.status, { flex: 1 }]}>{group.summary}</Text>
+    <Icon name={group.tasks.length === 1 ? 'right' : 'down'} size={14} color={C.muted} />
+  </Pressable>;
+  return <View style={[s.card, { flexDirection: 'column', alignItems: 'stretch' }]}>
+    {group.finished ? <Pressable accessibilityRole="button" accessibilityState={{ expanded: true }} onPress={() => setExpanded(false)}>
+      <Text numberOfLines={1} style={s.status}>{group.summary}</Text>
+    </Pressable> : null}
+    {group.tasks.map(task => <Pressable key={task.id} accessibilityRole="button" accessibilityLabel={`Conversar com ${task.bot.name}. ${task.status}`}
+      onPress={() => onBot(task.botId)} style={s.link}>
+      <Avatar bot={task.bot} animated={false} size={32} state={task.state === 'running' ? 'working' : 'idle'} />
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Text numberOfLines={1} style={s.status}>{task.bot.name} · {task.status}</Text>
+        <Text numberOfLines={1} style={s.room}>{task.text}</Text>
+      </View>
+      <Icon name="right" size={14} color={C.muted} />
+    </Pressable>)}
+  </View>;
 }

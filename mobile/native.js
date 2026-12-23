@@ -20,8 +20,8 @@ export const randomBytesNative = count => {
   if (globalThis.crypto?.getRandomValues) return globalThis.crypto.getRandomValues(new Uint8Array(count));
   throw new Error('Este aparelho não tem fonte de números aleatórios seguros.');
 };
-export const readLocalStore = async () => { if (native) return JSON.parse(await native.readStore()); const raw = webRead('mybots.store'); try { return raw ? JSON.parse(raw) : null; } catch { return null; } };
-export const writeLocalStore = value => native ? native.writeStore(JSON.stringify(value)) : webWrite('mybots.store', JSON.stringify(value));
+export const readLocalStore = async (key = 'mybots.store') => { if (native) return JSON.parse(await native.readStore()); const raw = webRead(key); try { return raw ? JSON.parse(raw) : null; } catch { return null; } };
+export const writeLocalStore = (value, key = 'mybots.store') => native ? native.writeStore(JSON.stringify(value)) : webWrite(key, JSON.stringify(value));
 export const readPairing = () => native.readPairing();
 export const savePairing = value => native.savePairing(value);
 export const readDeviceInfo = () => native.deviceInfo();

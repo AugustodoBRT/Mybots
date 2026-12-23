@@ -9,17 +9,18 @@ import { useLiveCallback, useStickyScroll, nativeMessage, IconButton, RoomFaces,
 import { useEffect, useRef, useState } from 'react';
 import { pickFile } from '../native';
 import { reportOpen } from '../components/Report';
+import { useUnreadLine, useVisibleMessages } from '../components/Motion';
 import { FlatList, View, Text, ScrollView, Pressable } from 'react-native';
 import { styles, BOTTOM } from '../styles';
 import { C, F, Icon } from '../theme';
-import { Message } from '../components/Message';
+import { Message, StreamingMessage } from '../components/Message';
 import { FileChip } from '../RichMessage';
 import { Actionable, MessageActionSheet, quoteOf } from '../components/MessageActions';
 import { desktop, pwa, readingColumn } from '../desktop';
 // Files in one message (the supervisor's attachments LIMITS.files says the same).
 const MAX_FILES = 20;
 
-function RoomView({ memoryVersion, savedDraft, savedFiles, drafts, draftKeys, onPin, onReact, onDeleteMessage, focusMessage, room, data, onBack, onSend, onEdit, onCancel, onRespond, approvalBusy, onFile, fileBusy, phone, call, more, onEarlier, onDeliveryStep, hasChief }) {
+function RoomView({ memoryVersion, savedDraft, savedFiles, draftKeys, onPin, onReact, onDeleteMessage, focusMessage, onVisibleMessages, room, data, onBack, onSend, onEdit, onCancel, onRespond, approvalBusy, onFile, fileBusy, phone, call, more, onEarlier, onDeliveryStep, hasChief }) {
   const openFile = useLiveCallback(onFile);
   const [draftTime] = useState(() => new Date().toISOString());
   const [held, setHeld] = useState(null); const hold = useLiveCallback(message => setHeld(message));
@@ -28,10 +29,12 @@ function RoomView({ memoryVersion, savedDraft, savedFiles, drafts, draftKeys, on
   const [initialNum, setInitialNum] = useState(10);
   const lastFocus = useRef(null);
   const focusTries = useRef(0);
-  const messages = useMemo(() => [
-    ...Object.entries(drafts || {}).filter(([key]) => key.startsWith(room.id + ':')).map(([key, text]) => ({ id: draftKeys?.[key] || 'draft:' + key, botId: key.slice(room.id.length + 1), role: 'assistant', text, status: 'complete', streaming: true, createdAt: draftTime })),
+  const rows = useMemo(() => [
+    ...Object.entries(draftKeys || {}).map(([stream, id]) => ({ id, stream, botId: stream.slice(room.id.length + 1), role: 'assistant', status: 'complete', streaming: true, createdAt: draftTime })),
     ...[...room.messages].reverse()
-  ], [room.messages, room.id, drafts, draftKeys, draftTime]);
+  ], [room.messages, room.id, draftKeys, draftTime]);
+  const messages = useUnreadLine(rows, room.firstUnreadId);
+  const visibility = useVisibleMessages(onVisibleMessages, room.firstUnreadId);
   const { scroll, toEnd, away, props: scrollProps } = useStickyScroll(); const input = useRef(null);
   useEffect(() => {
     if (!focusMessage?.id || lastFocus.current === focusMessage.seq) return undefined;
@@ -75,7 +78,7 @@ function RoomView({ memoryVersion, savedDraft, savedFiles, drafts, draftKeys, on
   const send = async text => {
     if ((!text.trim() && !files.length) || sending) return; setSending(true); setError('');
     setDraft('');
-    try { await onSend(text, files); setFiles([]); toEnd(); } catch (e) { setDraft(old => old.trim() ? old : text); setError(nativeMessage(e)); } finally { setSending(false); }
+    try { const sent = onSend(text, files); toEnd(); await sent; setFiles([]); } catch (e) { setDraft(old => old.trim() ? old : text); setError(nativeMessage(e)); } finally { setSending(false); }
   };
   // Files go to the room like to a private chat (phone mode): every bot in it can read them.
   const attach = async () => {
@@ -127,7 +130,7 @@ function RoomView({ memoryVersion, savedDraft, savedFiles, drafts, draftKeys, on
       {isSide && owner ? <Avatar bot={owner} size={desktop ? 32 : 40} animated={false} /> : <RoomFaces bots={members} size={desktop ? 30 : 40} />}
       <View style={styles.chatTitleCopy}>
         <Text style={styles.chatTitle} numberOfLines={1}>{room.name}</Text>
-        {working.length ? <View style={styles.botWorking}><Text style={[styles.chatSubtitle, { color: C.accent }]} numberOfLines={1}>{working.filter(bot => !drafts?.[room.id + ':' + bot.id] || approvals.some(item => item.botId === bot.id)).map(bot => bot.name).join(', ')} respondendo</Text><Dots /></View>
+        {working.length ? <View style={styles.botWorking}><Text style={[styles.chatSubtitle, { color: C.accent }]} numberOfLines={1}>{working.filter(bot => !draftKeys?.[room.id + ':' + bot.id] || approvals.some(item => item.botId === bot.id)).map(bot => bot.name).join(', ')} respondendo</Text><Dots /></View>
           : <Text style={styles.chatSubtitle} numberOfLines={1}>{isSide ? `${owner?.name || 'Bot'} · assunto separado` : members.map(bot => bot.name).join(', ')}</Text>}
       </View>
       <IconButton icon="more" label={isSide ? 'Opções da conversa' : 'Editar sala'} onPress={onEdit} size={isSide ? 44 : 40} />
@@ -136,7 +139,7 @@ function RoomView({ memoryVersion, savedDraft, savedFiles, drafts, draftKeys, on
     <View style={styles.messagesWrap}>
     <FlatList key={listReset} showsVerticalScrollIndicator={!desktop} ref={scroll} style={[styles.messages, readingColumn]} contentContainerStyle={styles.messagesContent} keyboardShouldPersistTaps="handled"
       inverted data={messages} keyExtractor={messageKey} initialNumToRender={initialNum} windowSize={highlightedId ? 40 : 5} maxToRenderPerBatch={highlightedId ? 80 : 4}
-      {...scrollProps} removeClippedSubviews={false} maintainVisibleContentPosition={away ? { minIndexForVisible: 0 } : undefined}
+      {...scrollProps} {...visibility} removeClippedSubviews={false} maintainVisibleContentPosition={away ? { minIndexForVisible: 0 } : undefined}
       onScrollToIndexFailed={({ index, averageItemLength }) => {
         scroll.current?.scrollToOffset?.({ offset: Math.max(0, index * (averageItemLength || 100)), animated: false });
         if (focusTries.current++ < 8) setTimeout(() => scroll.current?.scrollToIndex?.({ index, animated: false, viewPosition: 0.5 }), 120);
@@ -151,15 +154,18 @@ function RoomView({ memoryVersion, savedDraft, savedFiles, drafts, draftKeys, on
         <Text style={styles.chatEmptyTitle}>{room.name}</Text>
         <Text style={styles.chatEmptyText}>Escreva para todos ou chame alguém com @. Os bots também podem se chamar entre si.</Text></View>}
       </View>}
-      renderItem={({ item }) => item.role === 'system' ? <Text style={styles.roomGone}>{item.text}</Text> : item.role === 'user' || byId[item.botId] ? <Actionable message={item} onHold={hold}><Message group={!isSide} message={item} bot={byId[item.botId] || members[0]} models={data.models || []} busy={sending} onRetry={retry} onFile={openFile} fileBusy={fileBusy} onHold={hold} focused={highlightedId === item.id} onNextStep={onDeliveryStep ? nextStep : undefined} hasChief={hasChief} /></Actionable> : <Text style={styles.roomGone}>Um bot que saiu da sala respondeu aqui.</Text>}
+      renderItem={({ item }) => item.streaming && byId[item.botId] ?
+        <StreamingMessage stream={item.stream} group={!isSide} message={item} bot={byId[item.botId]} models={data.models || []} onFile={openFile} /> :
+        item.optimistic ? <Message group={!isSide} message={item} bot={members[0]} models={data.models || []} /> :
+        item.role === 'day' ? <Text accessibilityRole="header" style={[styles.roomGone, { color: C.accent }]}>{item.text}</Text> : item.role === 'system' ? <Text style={[styles.roomGone, highlightedId === item.id && { color: C.accent }]}>{item.text}</Text> : item.role === 'user' || byId[item.botId] ? <Actionable message={item} onHold={hold}><Message group={!isSide} message={item} bot={byId[item.botId] || members[0]} models={data.models || []} busy={sending} onRetry={retry} onFile={openFile} fileBusy={fileBusy} onHold={hold} focused={highlightedId === item.id} onNextStep={onDeliveryStep ? nextStep : undefined} hasChief={hasChief} /></Actionable> : <Text style={styles.roomGone}>Um bot que saiu da sala respondeu aqui.</Text>}
       ListHeaderComponent={<View style={{ gap: 16 }}>
       {approvals.map(approval => <ApprovalPrompt key={approval.id} approval={approval} botName={byId[approval.botId]?.name} onRespond={onRespond}
         onEdit={(item, note) => onRespond(item, false, false, note)} busy={approvalBusy === approval.id} />)}
-      {working.length > 1 ? working.filter(bot => drafts?.[room.id + ':' + bot.id]).map(bot => <View key={'stop:' + bot.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+      {working.length > 1 ? working.filter(bot => draftKeys?.[room.id + ':' + bot.id]).map(bot => <View key={'stop:' + bot.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
         <Text style={styles.thinkingStep}>{bot.name} escrevendo</Text>
         <Pressable accessibilityRole="button" accessibilityLabel={`Parar resposta de ${bot.name}`} onPress={() => onCancel(bot.id)} hitSlop={8} style={styles.stopButton}><Icon name="stop" size={13} color={C.muted} /><Text style={styles.stopText}>Parar</Text></Pressable>
       </View>) : null}
-      {working.filter(bot => !drafts?.[room.id + ':' + bot.id] || approvals.some(item => item.botId === bot.id)).map(bot => <View key={bot.id} style={styles.thinking}><Avatar bot={bot} size={34} state={approvals.some(item => item.botId === bot.id) ? 'waiting' : offline(data, bot.id) ? 'sleeping' : 'working'} tile={false} />
+      {working.filter(bot => !draftKeys?.[room.id + ':' + bot.id] || approvals.some(item => item.botId === bot.id)).map(bot => <View key={bot.id} style={styles.thinking}><Avatar bot={bot} size={34} state={approvals.some(item => item.botId === bot.id) ? 'waiting' : offline(data, bot.id) ? 'sleeping' : 'working'} tile={false} />
         <View style={styles.thinkingCard}><View style={styles.botWorking}><Text style={styles.thinkingText}>{bot.name} {offline(data, bot.id) ? 'responde quando o computador ligar' : data.tasks?.find(task => room.activeTasks?.includes(task.id) && task.bot_id === bot.id)?.state === 'queued' ? 'na fila' : 'pensando'}</Text>{offline(data, bot.id) ? null : <Dots color={HUE_OF(bot)} />}</View>
           {(() => { const step = data.tasks?.find(task => room.activeTasks?.includes(task.id) && task.bot_id === bot.id)?.step; return step ? <Text style={styles.thinkingStep} numberOfLines={1}>{step}</Text> : null; })()}
           <Pressable accessibilityRole="button" onPress={() => onCancel(bot.id)} hitSlop={8} style={styles.stopButton}><Icon name="stop" size={13} color={C.muted} /><Text style={styles.stopText}>Parar</Text></Pressable></View>

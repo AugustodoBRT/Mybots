@@ -168,9 +168,10 @@ class MyBotsNativeModule : Module() {
     AsyncFunction("takeLaunchIntent") {
       captureLaunchIntent(appContext.currentActivity?.intent)
       val bot = launchBot; val action = launchAction; val noticeId = launchNoticeId
-      launchBot = null; launchAction = null; launchNoticeId = null
+      val roomId = launchRoomId; val messageId = launchMessageId
+      launchBot = null; launchAction = null; launchNoticeId = null; launchRoomId = null; launchMessageId = null
       if (bot == null && action == null && noticeId == null) null
-      else mapOf("botId" to bot, "action" to action, "noticeId" to noticeId)
+      else mapOf("botId" to bot, "action" to action, "noticeId" to noticeId, "roomId" to roomId, "messageId" to messageId)
     }
 
     // When the app is open the supervisor hands notices over the WebSocket and the app shows them here.
@@ -711,16 +712,23 @@ class MyBotsNativeModule : Module() {
     @Volatile private var launchBot: String? = null
     @Volatile private var launchAction: String? = null
     @Volatile private var launchNoticeId: String? = null
+    @Volatile private var launchRoomId: String? = null
+    @Volatile private var launchMessageId: String? = null
     private fun captureLaunchIntent(intent: Intent?): Map<String, String?>? {
       intent ?: return null
       val bot = intent.getStringExtra("mybotsBotId")?.takeIf { it.isNotEmpty() }
       val action = intent.getStringExtra("mybotsAction")?.takeIf { it.isNotEmpty() }
       val noticeId = intent.getStringExtra("mybotsNoticeId")?.takeIf { it.isNotEmpty() }
+      val roomId = intent.getStringExtra("mybotsRoomId")?.takeIf { it.isNotEmpty() }
+      val messageId = intent.getStringExtra("mybotsMessageId")?.takeIf { it.isNotEmpty() }
       if (bot == null && action == null && noticeId == null) return null
       if (bot != null) { launchBot = bot; intent.removeExtra("mybotsBotId") }
       if (action != null) { launchAction = action; intent.removeExtra("mybotsAction") }
-      if (noticeId != null) { launchNoticeId = noticeId; intent.removeExtra("mybotsNoticeId") }
-      return mapOf("botId" to bot, "action" to action, "noticeId" to noticeId)
+      if (noticeId != null) {
+        launchNoticeId = noticeId; launchRoomId = roomId; launchMessageId = messageId
+        intent.removeExtra("mybotsNoticeId"); intent.removeExtra("mybotsRoomId"); intent.removeExtra("mybotsMessageId")
+      }
+      return mapOf("botId" to bot, "action" to action, "noticeId" to noticeId, "roomId" to roomId, "messageId" to messageId)
     }
     @Volatile private var sharing = false
     private const val PICK_FILE = 41_017

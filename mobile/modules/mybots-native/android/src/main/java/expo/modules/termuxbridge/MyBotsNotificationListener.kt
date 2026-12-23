@@ -210,6 +210,8 @@ internal object BotNotifier {
       ?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
       ?.putExtra("mybotsBotId", botId)
       ?.putExtra("mybotsNoticeId", noticeId)
+      ?.putExtra("mybotsRoomId", item.optString("roomId"))
+      ?.putExtra("mybotsMessageId", item.optString("messageId"))
     val tap = open?.let {
       PendingIntent.getActivity(context, noticeId.hashCode(), it, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     }
@@ -238,7 +240,7 @@ internal object BotNotifier {
     val approvalId = item.optString("approvalId"); val actionHash = item.optString("actionHash")
     // Aprovar/Recusar answer one pending approval, once and never "sempre"; they ask for the unlocked phone.
     // "Responder" sends a message to that bot; "Abrir" opens the conversation directly.
-    if (approvalId.isNotEmpty() && actionHash.isNotEmpty()) {
+    if (!item.optBoolean("remote") && approvalId.isNotEmpty() && actionHash.isNotEmpty()) {
       builder.setVisibility(Notification.VISIBILITY_PRIVATE)
       for ((label, name, code) in listOf(Triple("Aprovar", NoticeAction.APPROVE, 1), Triple("Recusar", NoticeAction.REJECT, 2))) {
         val pending = NoticeAction.pending(context, name, notificationId + code, notificationId, false) {
@@ -250,9 +252,9 @@ internal object BotNotifier {
       if (tap != null) {
         @Suppress("DEPRECATION") builder.addAction(Notification.Action.Builder(null, "Abrir", tap).build())
       }
-    } else if (item.optBoolean("canReply") && botId.isNotEmpty()) {
+    } else if (!item.optBoolean("remote") && item.optBoolean("canReply") && botId.isNotEmpty()) {
       val pending = NoticeAction.pending(context, NoticeAction.REPLY, notificationId + 3, notificationId, true) {
-        it.putExtra("botId", botId).putExtra("title", botName).putExtra("groupKey", groupKey)
+        it.putExtra("botId", botId).putExtra("noticeId", noticeId).putExtra("title", botName).putExtra("groupKey", groupKey)
       }
       @Suppress("DEPRECATION") val action = Notification.Action.Builder(null, "Responder", pending)
         .addRemoteInput(RemoteInput.Builder(NoticeAction.REPLY_KEY).setLabel("Responder a $botName").build())
@@ -327,7 +329,7 @@ class NoticeActionReceiver : BroadcastReceiver() {
       NoticeAction.REPLY -> {
         val text = RemoteInput.getResultsFromIntent(intent)?.getCharSequence(NoticeAction.REPLY_KEY)?.toString()?.trim().orEmpty()
         if (text.isEmpty()) { manager.cancel(notificationId); BotNotifier.cleanupSummary(manager, groupKey); pending.finish(); return }
-        body.put("type", "reply").put("botId", intent.getStringExtra("botId")).put("text", text)
+        body.put("type", "reply").put("botId", intent.getStringExtra("botId")).put("noticeId", intent.getStringExtra("noticeId")).put("text", text)
       }
       else -> { pending.finish(); return }
     }

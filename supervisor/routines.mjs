@@ -302,18 +302,17 @@ export class Routines {
     if (routine.roomId && (!room || room.deletedAt || room.side || !room.botIds.includes(bot.id) || this.rooms.members(room).length < 2)) return this.skip(routine, 'a sala da rotina não existe mais ou o bot saiu dela.', schedule);
     if (routine.kind === 'reminder') {
       const text = delayed ? `Lembrete atrasado: ${routine.instructions}` : routine.instructions;
+      const chief = routine.conversationId && this.db.bot(routine.conversationId);
+      const owner = chief && !chief.deletedAt ? chief : bot;
       this.db.transaction(() => {
         const message = { id: run.id, role: 'assistant', text, status: 'complete', createdAt: at, routineDelivery: { id: routine.id, title: routine.title, delayed } };
         if (room) this.db.appendRoomMessage(room.id, { ...message, botId: bot.id });
-        else {
-          const chief = routine.conversationId && this.db.bot(routine.conversationId);
-          this.db.appendMessage(chief && !chief.deletedAt ? chief.id : bot.id, message);
-        }
+        else this.db.appendMessage(owner.id, message);
         this.db.run('UPDATE routines SET last_run_at=?,next_run_at=?,pending=0,last_result=?,skipped_at=NULL WHERE id=?', at, next, text, routine.id);
         this.remember(routine, { ...run, state: 'ok', summary: text, messageId: run.id }, { scheduled: schedule, next });
       });
       this.changed('activity.new');
-      this.announce(routine, routine.title, text);
+      this.announce(routine, routine.title, text, null, { messageId: run.id, ...(room ? { roomId: room.id } : { botId: owner.id }) });
       return true;
     }
     // A skill routine runs the program itself, without the IA and without the queue.
@@ -400,11 +399,17 @@ export class Routines {
     const result = task.state === 'done' ? reply : 'Falhou: ' + (task.error || 'a execução não terminou.');
     const saved = this.history(routine.id).runs?.find(item => item.id === taskId);
     this.complete(routine, saved || { id: taskId, at: run.created_at }, task.state === 'done' ? 'ok' : 'error', result, replyMessage?.id);
+    const target = turn ? { roomId: turn.room_id } : {};
+    let messageId = replyMessage?.id;
     if (routine.conversationId && routine.conversationId !== bot.id && !turn && task.state !== 'cancelled') {
       const owner = this.db.bot(routine.conversationId);
-      if (owner && !owner.deletedAt) this.db.appendMessage(owner.id, { id: randomUUID(), role: 'assistant', status: 'complete', text: result || 'Rotina concluída.',
-        createdAt: this.stamp(), ...(replyMessage?.nextSteps ? { nextSteps: replyMessage.nextSteps } : {}),
-        routineDelivery: { id: routine.id, title: `${routine.title} · ${bot.name}`, delayed: Boolean(saved?.delayed), botId: bot.id } });
+      if (owner && !owner.deletedAt) {
+        target.botId = owner.id;
+        messageId = randomUUID();
+        this.db.appendMessage(owner.id, { id: messageId, role: 'assistant', status: 'complete', text: result || 'Rotina concluída.',
+          createdAt: this.stamp(), ...(replyMessage?.nextSteps ? { nextSteps: replyMessage.nextSteps } : {}),
+          routineDelivery: { id: routine.id, title: `${routine.title} · ${bot.name}`, delayed: Boolean(saved?.delayed), botId: bot.id } });
+      }
     }
     // The routines chained after this one run now, with what it answered.
     if (task.state === 'done') for (const next of this.all().filter(item => item.enabled && item.trigger.type === 'after' && item.trigger.routine === routine.id)) {
@@ -412,7 +417,7 @@ export class Routines {
       this.db.run('UPDATE routines SET pending=1 WHERE id=?', next.id);
     }
     if (task.state === 'done' && this.all().some(item => item.pending && item.trigger.type === 'after')) setTimeout(() => this.tick(), 0);
-    if (task.state === 'done') this.announce(routine, `${bot.name} · ${routine.title}`, reply.replace(/\s+/g, ' ') || 'Rotina concluída.', taskId);
-    else if (task.state !== 'cancelled') this.announce(routine, `Rotina falhou: ${routine.title}`, `${bot.name}: ${task.error || 'a execução não terminou.'}`, taskId, { kind: 'routine_failed' });
+    if (task.state === 'done') this.announce(routine, `${bot.name} · ${routine.title}`, reply.replace(/\s+/g, ' ') || 'Rotina concluída.', taskId, { ...target, messageId });
+    else if (task.state !== 'cancelled') this.announce(routine, `Rotina falhou: ${routine.title}`, `${bot.name}: ${task.error || 'a execução não terminou.'}`, taskId, { ...target, messageId, kind: 'routine_failed' });
   }
 }

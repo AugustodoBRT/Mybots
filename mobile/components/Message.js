@@ -1,3 +1,4 @@
+import { useDraftText } from '../state/useStore';
 import { desktop } from '../desktop';
 import { sameMessage } from '../message-cache';
 import { nextStepLabel, nextStepsFor } from '../next-step';
@@ -208,3 +209,8 @@ export function MessageView({ message, bot, models, onRetry, busy, onFile, fileB
 }
 
 export const Message = memo(MessageView, sameMessage);
+
+export function StreamingMessage({ stream, message, ...props }) {
+  const text = useDraftText(stream);
+  return <Message {...props} message={{ ...message, text }} />;
+}

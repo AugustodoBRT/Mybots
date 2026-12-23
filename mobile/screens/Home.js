@@ -2,6 +2,7 @@ import { canOfferWeekly } from '../state/ideas';
 import { WEEK_MS, endOfLocalDay, isDismissed, readDismissals, saveDismissal } from '../state/dismissals';
 import { useState } from 'react';
 import { useStore } from '../state/useStore';
+import { createdByLine } from '../state/chief-home';
 import { selectHome } from '../state/store';
 import { offline, Avatar, IconButton, greeting, Notice, UpdateCard, ApprovalCard, RoomFaces, PrimaryButton, latestOf, latestInRoom, plain, seenText, shortTime, Dots } from '../components/shared';
 import { DecisionCard } from '../components/Message';
@@ -61,7 +62,7 @@ function BotRow({ bot, data, onPress, onProfile }) {
   const routines = (data.routines || []).filter(item => item.botId === bot.id && item.enabled).length;
   const items = (data.pendingItems || []).filter(item => item.botId === bot.id && item.state === 'open').length;
   const word = state === 'waiting' ? ['espera você', C.amber] : state === 'sleeping' ? [data.active?.includes(bot.id) ? 'esperando o computador' : 'dormindo', C.muted] : state === 'working' ? ['trabalhando', hue] : null;
-  const facts = [routines ? `${routines} ${routines > 1 ? 'rotinas' : 'rotina'}` : '', items ? `${items} ${items > 1 ? 'pendências' : 'pendência'}` : ''].filter(Boolean).join(' · ');
+  const facts = [createdByLine(bot, data.bots), routines ? `${routines} ${routines > 1 ? 'rotinas' : 'rotina'}` : '', items ? `${items} ${items > 1 ? 'pendências' : 'pendência'}` : ''].filter(Boolean).join(' · ');
   return <View style={[s.row, { paddingVertical: 0 }]}>
     <Pressable accessibilityRole="button" accessibilityLabel={`Conversar com ${bot.name}`} onPress={onPress} style={({ pressed }) => [{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 13 }, pressed && { opacity: 0.7 }]}>
       <Avatar bot={bot} size={52} state={state} animated={false} />
@@ -212,7 +213,7 @@ export function TeamScreen({ onBack, onOpen, onProfile, onCreate, onRoom, onNewR
       {chief ? <Group rows={[{ key: chief.id, title: `${chief.name} · Chefe`, sub: 'organiza os outros e te avisa', picture: <Avatar bot={chief} size={56} state={stateOf(chief, data)} animated={false} />, onPress: () => onOpen(chief.id) }]} />
         : onCreateChief ? <Pill icon="plus" title="Crie o seu Chefe" onPress={onCreateChief} disabled={!data.models?.length} /> : null}
       {bots.length ? <Heading>Especialistas</Heading> : null}
-      <Group rows={bots.map(bot => ({ key: bot.id, title: bot.name, sub: line(bot), label: `Conversar com ${bot.name}`, picture: <Avatar bot={bot} size={46} state={stateOf(bot, data)} animated={false} />, onPress: () => onOpen(bot.id),
+      <Group rows={bots.map(bot => ({ key: bot.id, title: bot.name, sub: [createdByLine(bot, all), line(bot)].filter(Boolean).join(' · '), label: `Conversar com ${bot.name}`, picture: <Avatar bot={bot} size={46} state={stateOf(bot, data)} animated={false} />, onPress: () => onOpen(bot.id),
         end: <Pressable accessibilityRole="button" accessibilityLabel={`Perfil de ${bot.name}`} hitSlop={8} onPress={() => onProfile(bot)} style={s.more}>{bot.unread ? <Text style={s.unread}>{bot.unread > 99 ? '99+' : bot.unread}</Text> : <Icon name="more" size={20} color={C.muted} />}</Pressable> }))} />
       {bots.length >= 2 || (data.rooms || []).some(room => !room.deletedAt && !room.side) ? <Heading>Salas</Heading> : null}
       <Group rows={[...(data.rooms || []).filter(room => !room.deletedAt && !room.side).map(room => { const members = room.botIds.map(id => all.find(bot => bot.id === id)).filter(Boolean); const latest = latestInRoom(room);

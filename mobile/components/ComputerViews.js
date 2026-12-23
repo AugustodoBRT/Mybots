@@ -1,5 +1,6 @@
+import { BottomSheet } from './BottomSheet';
 import { useEffect, useMemo, useState } from 'react';
-import { View, Text, Pressable, TextInput, ActivityIndicator, Modal, ScrollView } from 'react-native';
+import { View, Text, Pressable, TextInput, ActivityIndicator, ScrollView } from 'react-native';
 import { TopBar, RoundButton, Heading, Card, Group, LoadingCard, Pill, Chip, Note, Page } from './kit';
 import { C, F, Icon, themed } from '../theme';
 import { desktop, pwa } from '../desktop';
@@ -41,7 +42,6 @@ const s = themed(() => ({
   emptySub: { color: C.muted, fontFamily: F.m, fontSize: 13.5, lineHeight: 20, textAlign: 'center' },
   logBox: { backgroundColor: C.bg, borderRadius: 18, padding: 16, maxHeight: '78%', width: '100%', maxWidth: 680, alignSelf: 'center' },
   logText: { color: C.text2, fontFamily: 'monospace', fontSize: 12.5, lineHeight: 19 },
-  backdrop: { flex: 1, backgroundColor: '#000000B3', justifyContent: 'center', padding: 18 }
 }));
 
 const IMAGE_FILE = /\.(png|jpe?g|webp|gif|svg)$/i;
@@ -318,9 +318,7 @@ export function JobsView({ data, chiefName, call, reload, onBack }) {
 
       <Note>Quando um trabalho termina, o {chiefName} volta na conversa para te contar.</Note>
     </Page>
-    <Modal transparent visible={Boolean(logModal)} animationType="fade" onRequestClose={() => setLogModal(null)}>
-      <View style={s.backdrop}>
-        <View style={s.logBox}>
+    <BottomSheet visible={Boolean(logModal)} onClose={() => setLogModal(null)} style={s.logBox}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 12 }}>
             <Text style={[s.jobTitle, { flex: 1 }]} numberOfLines={1}>{logModal?.title}</Text>
             <RoundButton icon="close" label="Fechar registro" onPress={() => setLogModal(null)} />
@@ -328,9 +326,7 @@ export function JobsView({ data, chiefName, call, reload, onBack }) {
           {logModal?.loading ? <ActivityIndicator color={C.accent} style={{ marginVertical: 20 }} /> : <ScrollView style={{ maxHeight: 380 }}>
             <Text selectable style={s.logText}>{logModal?.text}</Text>
           </ScrollView>}
-        </View>
-      </View>
-    </Modal>
+    </BottomSheet>
   </View>;
 }
 

@@ -1,4 +1,5 @@
 import { CharacterTab } from './Character';
+import { UsageMeter } from './UsageMeter';
 import { useEffect, useMemo, useState } from 'react';
 import { View, Text, Pressable, TextInput, ActivityIndicator, ScrollView } from 'react-native';
 import { TopBar, RoundButton, Heading, Card, Group, LoadingCard, Pill, Chip, Note, Page, Toggle } from './kit';
@@ -39,8 +40,6 @@ const s = themed(() => ({
   limitHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   limitName: { flex: 1, color: C.text, fontFamily: F.b, fontSize: 15.5 },
   limitPct: { color: C.muted, fontFamily: F.m, fontSize: 13.5 },
-  barTrack: { height: 5, borderRadius: 3, backgroundColor: C.surface2, overflow: 'hidden', marginTop: 6 },
-  barFill: { height: 5, borderRadius: 3 },
   footer: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 16, gap: 10, ...(desktop ? { width: '100%', maxWidth: 720, alignSelf: 'center' } : {}) },
   emptyCard: { paddingVertical: 20, alignItems: 'center', gap: 8 },
   emptyTitle: { color: C.text, fontFamily: F.b, fontSize: 15.5, textAlign: 'center' },
@@ -508,14 +507,13 @@ export function UsageView({ data, onRefreshLimits, onUsage, onBack }) {
         const item = limits[provider];
         const win = item?.windows?.[0];
         const used = win?.used ?? null;
-        const tone = used >= 90 ? C.red : used >= 70 ? C.amber : C.accent;
         return <Card key={provider} style={s.limitCard}>
           <View style={s.limitHead}>
             <Text style={s.limitName}>{NAMES[provider] || provider}</Text>
-            <Text style={s.limitPct}>{used !== null ? `${used}% usado` : 'sem leitura'}</Text>
+            {used === null ? <Text style={s.limitPct}>Sem leitura</Text> : null}
           </View>
           <Text style={s.diarySub}>{win?.resetsAt ? resetLabel(win.resetsAt) : item ? 'Limites da conta' : 'Aparece após a próxima resposta'}</Text>
-          {used !== null ? <View style={s.barTrack}><View style={[s.barFill, { width: `${Math.max(2, Math.min(100, used))}%`, backgroundColor: tone }]} /></View> : null}
+          {Number.isFinite(used) ? <UsageMeter used={used} /> : null}
           {connections[provider]?.loggedIn && onRefreshLimits ? <View style={{ alignItems: 'flex-start', marginTop: 6 }}>
             <Chip title={busyProvider === provider ? 'Consultando…' : 'Consultar agora'} icon="refresh" onPress={() => refresh(provider)} />
           </View> : null}

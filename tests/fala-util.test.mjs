@@ -240,6 +240,7 @@ test('a busca mostra recentes do aparelho, limpa o histÃ³rico e dispensa sugestÃ
     'react-native': { Modal: host, Pressable: host, ScrollView: host, Text: host, TextInput: host, View: host, Platform: { OS: 'android' } },
     '../theme': { C: {}, F: {}, Icon: () => null, themed: fn => fn() }, '../styles': { TOP: 0 }, '../desktop': {},
     '../native': { prefGet: key => prefs.get(key), prefSet: (key, value) => prefs.set(key, value) },
+    './BottomSheet': { BottomSheet: ({ visible, children }) => visible ? children : null },
     './kit': { Card: host, Heading: host, Note: host, RoundButton: () => null }
   };
   const exports = {};

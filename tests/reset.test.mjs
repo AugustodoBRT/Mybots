@@ -260,7 +260,7 @@ test('folha habilita Resetar agora apenas ao digitar RESETAR, bloqueia durante o
     useRef: initial => { const i = index++; return memory[i] ||= { current: initial }; }
   };
   const deps = { react, 'react-native': new Proxy({}, { get: (_, name) => component(name) }), '../styles': { styles: {} },
-    '../theme': { themed: () => ({}), C: {}, F: {} }, './kit': { Pill: 'Pill' } };
+    '../theme': { themed: () => ({}), C: {}, F: {} }, './kit': { Pill: 'Pill' }, './BottomSheet': { BottomSheet: 'BottomSheet' } };
   const exports = {};
   runInNewContext(code, { exports, React: react, require: name => deps[name] || {} });
   let calls = 0, fail;
@@ -283,7 +283,8 @@ test('folha habilita Resetar agora apenas ao digitar RESETAR, bloqueia durante o
   assert.equal(control('Pill', 'Resetar agora').disabled, false);
   const sending = control('Pill', 'Resetar agora').onPress();
   assert.equal(control('Pill', 'Resetando…').disabled, true);
-  control('Modal').onRequestClose();
+  assert.equal(control('BottomSheet').dismissible, false);
+  control('BottomSheet').onClose();
   assert.equal(calls, 1);
   fail(new Error('Não consegui salvar o backup.'));
   await sending;

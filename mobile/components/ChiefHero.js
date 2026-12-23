@@ -26,7 +26,7 @@ const s = themed(() => ({
  * Lightweight start screen when the Chefe has no messages yet (first use or after a reset):
  * still mascot, greeting, short status line and touchable suggestions that prefill the message box.
  */
-export function ChiefHero({ bot, state = 'idle', active = true, onPick }) {
+export function ChiefHero({ bot, state = 'idle', active = true, onPick, hideIdentity = false }) {
   const home = useStore(({ data }) => data);
   const computed = botStateInfo(bot, home);
   const effectiveState = state && state !== 'idle' && computed.state === 'idle' ? state : computed.state;
@@ -46,11 +46,11 @@ export function ChiefHero({ bot, state = 'idle', active = true, onPick }) {
   ].filter(Boolean).join(' · ') || (home?.chiefReady === false ? '' : `Diga o que precisa: ${bot.name} cuida ou chama quem sabe.`);
 
   return <ScrollView style={s.scroll} contentContainerStyle={s.wrap} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-    <Avatar bot={bot} size={desktop ? 156 : 132} state={status.state} animated={active} visible={active} />
+    {!hideIdentity ? <><Avatar bot={bot} size={desktop ? 156 : 132} state={status.state} animated={active} visible={active} />
     <View style={s.statusPill}>
       <View style={[s.statusDot, { backgroundColor: tone }]} />
       <Text style={[s.statusText, { color: status.state === 'idle' ? C.muted : tone }]} numberOfLines={1}>{status.headline}</Text>
-    </View>
+    </View></> : null}
     <Text style={s.hi}>{greeting()}{home?.person?.name ? `, ${home.person.name}` : ''}.</Text>
     {sum ? <Text style={s.sum} numberOfLines={2}>{sum}</Text> : null}
     {suggestions.length ? <View style={s.picks}>

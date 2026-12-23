@@ -1,5 +1,7 @@
+import { PressScale } from '../components/Motion';
+import { MotionRows } from '../components/MotionRows';
 import { useEffect, useMemo, useState } from 'react';
-import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { ScrollView, Text, TextInput, View } from 'react-native';
 import { desktop } from '../desktop';
 import { C, F, Icon, themed } from '../theme';
 import { ApprovalCard, Avatar } from '../components/shared';
@@ -10,7 +12,7 @@ import { Card, Heading, LoadingCard, Note, Page, Pill, RoundButton, TopBar } fro
 const s = themed(() => ({
   screen: { flex: 1, backgroundColor: C.bg },
   filters: { flexDirection: 'row', gap: 8, paddingBottom: 12 },
-  chip: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, paddingHorizontal: 14, borderRadius: 22, backgroundColor: C.surface2 },
+  chip: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 56, paddingHorizontal: 14, borderRadius: 22, backgroundColor: C.surface2 },
   chipOn: { backgroundColor: C.accent },
   chipText: { color: C.text, fontFamily: F.s, fontSize: 13.5 },
   chipTextOn: { color: C.accentInk },
@@ -18,28 +20,28 @@ const s = themed(() => ({
   chipCountOn: { backgroundColor: C.accentInk + '22' },
   chipCountText: { color: C.accent, fontFamily: F.b, fontSize: 11 },
   chipCountTextOn: { color: C.accentInk },
-  card: { backgroundColor: C.surface, borderRadius: 22, padding: 14, marginBottom: 10 },
+  card: { paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: C.line },
   row: { flexDirection: 'row', alignItems: 'flex-start', gap: 6 },
-  rowMain: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'flex-start', gap: 11, minHeight: 44 },
-  moreBtn: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', marginTop: -6, marginRight: -6 },
+  rowMain: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'flex-start', gap: 11, minHeight: 56 },
+  moreBtn: { width: 56, height: 56, borderRadius: 22, alignItems: 'center', justifyContent: 'center', marginTop: -6, marginRight: -6 },
   menuBox: { marginTop: 8, borderRadius: 16, backgroundColor: C.surface2, overflow: 'hidden' },
-  menuItem: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44, paddingHorizontal: 14 },
+  menuItem: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 56, paddingHorizontal: 14 },
   menuRule: { borderTopWidth: 1, borderTopColor: C.line },
   menuText: { color: C.text, fontFamily: F.s, fontSize: 13.5 },
   metaRow: { flexDirection: 'row', alignItems: 'center', gap: 7 },
-  title: { flex: 1, color: C.text, fontFamily: F.b, fontSize: 14, lineHeight: 19 },
+  title: { flex: 1, color: C.text, fontFamily: F.s, fontSize: 17, lineHeight: 23 },
   ask: { color: C.muted, fontFamily: F.s, fontSize: 12.5 },
   question: { color: C.text, fontFamily: F.s, fontSize: 15.5, marginTop: 3 },
   dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: C.accent },
   body: { color: C.text2, fontFamily: F.m, fontSize: 13.5, lineHeight: 19, marginTop: 2 },
   status: { color: C.muted, fontFamily: F.m, fontSize: 12, marginTop: 4 },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingTop: 10 },
-  pill: { minHeight: 44, borderRadius: 22, paddingHorizontal: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: C.surface2 },
+  pill: { minHeight: 56, borderRadius: 22, paddingHorizontal: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: C.surface2 },
   pillPrimary: { backgroundColor: C.accent },
   pillText: { color: C.text, fontFamily: F.s, fontSize: 13 },
   pillPrimaryText: { color: C.accentInk },
   replyRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingTop: 10 },
-  replyInput: { flex: 1, minHeight: 44, borderRadius: 22, paddingHorizontal: 14, backgroundColor: C.surface2, color: C.text, fontFamily: F.m, fontSize: 13.5 },
+  replyInput: { flex: 1, minHeight: 56, borderRadius: 22, paddingHorizontal: 14, backgroundColor: C.surface2, color: C.text, fontFamily: F.m, fontSize: 13.5 },
   empty: { paddingVertical: 28, alignItems: 'center', gap: 8 }
 }));
 
@@ -224,7 +226,7 @@ export function NotificationsScreen({ data = {}, call, version = 0, onBack, onOp
     const hasMenu = unread || canOpen;
     return <View key={item.id} style={s.card}>
       <View style={s.row}>
-        <Pressable
+        <PressScale
           accessibilityRole={canOpen ? 'button' : undefined}
           accessibilityLabel={canOpen ? `Abrir ${bot.name}` : undefined}
           disabled={!canOpen}
@@ -240,28 +242,28 @@ export function NotificationsScreen({ data = {}, call, version = 0, onBack, onOp
             {approvalInfo ? <Text style={[s.status, pendingApproval && { color: C.amber }]}>{approvalInfo}</Text> : null}
             {item.silent && !approvalInfo ? <Text style={s.status}>Chegou no silêncio</Text> : null}
           </View>
-        </Pressable>
-        {hasMenu ? <Pressable
+        </PressScale>
+        {hasMenu ? <PressScale
           accessibilityRole="button"
           accessibilityLabel={`Mais opções de ${bot.name}`}
           accessibilityState={{ expanded: menuOpen === item.id }}
           onPress={() => setMenuOpen(old => old === item.id ? null : item.id)}
           style={({ pressed }) => [s.moreBtn, pressed && { opacity: 0.7 }]}>
           <Icon name="more" size={18} color={C.muted} />
-        </Pressable> : null}
+        </PressScale> : null}
       </View>
 
       {menuOpen === item.id ? <View style={s.menuBox}>
-        {canOpen ? <Pressable accessibilityRole="menuitem" accessibilityLabel={`Abrir conversa com ${bot.name}`}
+        {canOpen ? <PressScale accessibilityRole="menuitem" accessibilityLabel={`Abrir conversa com ${bot.name}`}
           onPress={() => { setMenuOpen(null); return openNotice(item); }} style={s.menuItem}>
           <Icon name="chat" size={16} color={C.text} />
           <Text style={s.menuText}>Abrir conversa</Text>
-        </Pressable> : null}
-        {unread ? <Pressable accessibilityRole="menuitem" accessibilityLabel={`Marcar aviso de ${bot.name} como lido`}
+        </PressScale> : null}
+        {unread ? <PressScale accessibilityRole="menuitem" accessibilityLabel={`Marcar aviso de ${bot.name} como lido`}
           onPress={() => { setMenuOpen(null); return markOne(item.id); }} style={[s.menuItem, canOpen && s.menuRule]}>
           <Icon name="check" size={16} color={C.accent} />
           <Text style={s.menuText}>Marcar como lida</Text>
-        </Pressable> : null}
+        </PressScale> : null}
       </View> : null}
 
       {replyOpen === item.id ? <View style={s.replyRow}>
@@ -275,28 +277,28 @@ export function NotificationsScreen({ data = {}, call, version = 0, onBack, onOp
           onSubmitEditing={() => sendReply(item)}
           style={s.replyInput}
         />
-        <Pressable accessibilityRole="button" accessibilityLabel="Enviar resposta" disabled={busyId === item.id || !replyText.trim()}
+        <PressScale accessibilityRole="button" accessibilityLabel="Enviar resposta" disabled={busyId === item.id || !replyText.trim()}
           onPress={() => sendReply(item)} style={[s.pill, s.pillPrimary, (!replyText.trim() || busyId === item.id) && { opacity: 0.45 }]}>
           <Text style={[s.pillText, s.pillPrimaryText]}>Enviar</Text>
-        </Pressable>
-        <Pressable accessibilityRole="button" accessibilityLabel="Cancelar resposta" onPress={() => { setReplyOpen(null); setReplyText(''); }} style={s.pill}>
+        </PressScale>
+        <PressScale accessibilityRole="button" accessibilityLabel="Cancelar resposta" onPress={() => { setReplyOpen(null); setReplyText(''); }} style={s.pill}>
           <Text style={s.pillText}>Cancelar</Text>
-        </Pressable>
+        </PressScale>
       </View> : (pendingApproval || (item.canReply && item.botId)) ? <View style={s.actions}>
         {pendingApproval ? <>
-          <Pressable accessibilityRole="button" accessibilityLabel={`Aprovar ${item.title || bot.name}`} disabled={busyId === item.id}
+          <PressScale accessibilityRole="button" accessibilityLabel={`Aprovar ${item.title || bot.name}`} disabled={busyId === item.id}
             onPress={() => answerApproval(item, true)} style={[s.pill, s.pillPrimary, busyId === item.id && { opacity: 0.5 }]}>
             <Text style={[s.pillText, s.pillPrimaryText]}>Aprovar</Text>
-          </Pressable>
-          <Pressable accessibilityRole="button" accessibilityLabel={`Recusar ${item.title || bot.name}`} disabled={busyId === item.id}
+          </PressScale>
+          <PressScale accessibilityRole="button" accessibilityLabel={`Recusar ${item.title || bot.name}`} disabled={busyId === item.id}
             onPress={() => answerApproval(item, false)} style={[s.pill, busyId === item.id && { opacity: 0.5 }]}>
             <Text style={s.pillText}>Recusar</Text>
-          </Pressable>
+          </PressScale>
         </> : null}
-        {!pendingApproval && item.canReply && item.botId ? <Pressable accessibilityRole="button" accessibilityLabel={`Responder ${bot.name}`}
+        {!pendingApproval && item.canReply && item.botId ? <PressScale accessibilityRole="button" accessibilityLabel={`Responder ${bot.name}`}
           onPress={() => { setMenuOpen(null); setReplyOpen(item.id); setReplyText(''); }} style={s.pill}>
           <Text style={s.pillText}>Responder</Text>
-        </Pressable> : null}
+        </PressScale> : null}
       </View> : null}
     </View>;
   };
@@ -312,7 +314,7 @@ export function NotificationsScreen({ data = {}, call, version = 0, onBack, onOp
   </Card>;
 
   return <View style={s.screen}>
-    <TopBar
+    <TopBar prominent
       title="Notificações"
       sub={subParts.length ? subParts.join(' · ') : 'Tudo lido'}
       left={desktop && !onBack ? null : onBack ? <RoundButton icon="back" label="Voltar" onPress={onBack} /> : null}
@@ -320,22 +322,22 @@ export function NotificationsScreen({ data = {}, call, version = 0, onBack, onOp
     />
     <Page tabs={false}>
       {botFilters.length ? <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.filters}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Filtrar por todos os bots" accessibilityState={{ selected: !filter }}
+        <PressScale accessibilityRole="button" accessibilityLabel="Filtrar por todos os bots" accessibilityState={{ selected: !filter }}
           onPress={() => setFilter(null)} style={[s.chip, !filter && s.chipOn]}>
           <Text style={[s.chipText, !filter && s.chipTextOn]}>Todos</Text>
           {unreadTotal ? <View style={[s.chipCount, !filter && s.chipCountOn]}>
             <Text style={[s.chipCountText, !filter && s.chipCountTextOn]}>{unreadTotal}</Text>
           </View> : null}
-        </Pressable>
+        </PressScale>
         {botFilters.map(entry => {
           const on = filter === entry.id;
-          return <Pressable key={entry.id} accessibilityRole="button" accessibilityLabel={`Filtrar por ${entry.name}`} accessibilityState={{ selected: on }}
+          return <PressScale key={entry.id} accessibilityRole="button" accessibilityLabel={`Filtrar por ${entry.name}`} accessibilityState={{ selected: on }}
             onPress={() => setFilter(on ? null : entry.id)} style={[s.chip, on && s.chipOn]}>
             <Text style={[s.chipText, on && s.chipTextOn]}>{entry.name}</Text>
             {entry.unread ? <View style={[s.chipCount, on && s.chipCountOn]}>
               <Text style={[s.chipCountText, on && s.chipCountTextOn]}>{entry.unread}</Text>
             </View> : null}
-          </Pressable>;
+          </PressScale>;
         })}
       </ScrollView> : null}
 
@@ -351,12 +353,12 @@ export function NotificationsScreen({ data = {}, call, version = 0, onBack, onOp
           <DecisionCard decision={item} />
         </Card>)}
         {approvals.map(approval => <ApprovalCard key={approval.id} approval={approval} bot={bots.find(b => b.id === approval.botId)} onRespond={onRespond} busy={approvalBusy === approval.id} />)}
-        {pendingApprovalNotices.map(renderNoticeCard)}
+        <MotionRows rows={pendingApprovalNotices.map(item => ({ ...item, key: item.id }))} render={renderNoticeCard} />
       </> : null}
 
       {!loading && noticeList.length ? <>
         <Heading>Avisos</Heading>
-        {(allNotices ? noticeList : noticeList.slice(0, NOTICES_SHOWN)).map(renderNoticeCard)}
+        <MotionRows rows={(allNotices ? noticeList : noticeList.slice(0, NOTICES_SHOWN)).map(item => ({ ...item, key: item.id }))} render={renderNoticeCard} />
         {!allNotices && noticeList.length > NOTICES_SHOWN ? <Pill ghost title={`Ver os ${noticeList.length} avisos`} onPress={() => setAllNotices(true)} /> : null}
       </> : null}
 

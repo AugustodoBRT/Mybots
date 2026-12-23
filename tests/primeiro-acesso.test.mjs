@@ -130,7 +130,12 @@ function loadOnboardingHarness({ desktopMode = false, remote = false, reduceMoti
     return exports;
   };
   const motionMod = load('components/Motion.js', { react: React, 'react/jsx-runtime': require('react/jsx-runtime'), 'react-native': rn, '../desktop': desktopMod });
-  const kitMod = load('components/kit.js', { react: React, 'react/jsx-runtime': require('react/jsx-runtime'), 'react-native': rn, '../theme': themeMod, '../styles': { TOP: 0 }, '../desktop': desktopMod });
+  const kitMod = load('components/kit.js', { react: React, 'react/jsx-runtime': require('react/jsx-runtime'), 'react-native': rn, '../theme': themeMod, '../styles': { TOP: 0 }, '../desktop': desktopMod,
+    './PhoneTop': { PhoneTab: React.createContext(null), PageTitle: ({ children }) => React.createElement('h1', null, children) },
+    './Motion': { PressScale: rn.Pressable },
+    './ScreenFade': { useEdgeBack() {} },
+    './MotionRows': { MotionRows: ({ rows, render }) => rows.map(render) },
+  });
   const characterMod = load('components/Character.js', { react: React, 'react/jsx-runtime': require('react/jsx-runtime'), 'react-native': rn, '../theme': themeMod, '../characters': { useDrawing: () => null }, './Motion': motionMod, './kit': kitMod });
   const onboardingMod = load('components/Onboarding.js', {
     react: hookReact,

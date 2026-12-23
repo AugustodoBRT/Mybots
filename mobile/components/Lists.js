@@ -1,4 +1,5 @@
-import { Modal, View, ScrollView, Text, Pressable } from 'react-native';
+import { BottomSheet } from './BottomSheet';
+import { View, ScrollView, Text, Pressable } from 'react-native';
 import { styles } from '../styles';
 import { C, Icon, F, themed } from '../theme';
 import { SheetHeader, Avatar, EmptyState } from './shared';
@@ -24,13 +25,10 @@ function ListSheet({ visible, inline, empty, title, hint, onClose, children }) {
     <View style={r.col}><Text style={r.pageTitle}>{title}</Text><Text style={r.pageHint}>{hint}</Text></View>
     <ScrollView style={{ flex: 1 }} contentContainerStyle={[r.col, { paddingBottom: 30 }]}>{children}</ScrollView>
   </View>;
-  return <Modal transparent visible={visible} animationType="slide" onRequestClose={onClose}>
-    <View style={styles.sheetBackdrop}><View style={[styles.sheet, styles.sheetTall]}>
-      <View style={styles.sheetHandle} />
+  return <BottomSheet visible={visible} onClose={onClose} style={[styles.sheet, styles.sheetTall]}>
       <SheetHeader title={title} subtitle={hint} onClose={onClose} />
       <ScrollView style={styles.sheetOptions} contentContainerStyle={{ paddingBottom: 18 }}>{children}</ScrollView>
-    </View></View>
-  </Modal>;
+    </BottomSheet>;
 }
 
 // The empty list offers the next step: pick the bot that will get the first one (its profile opens on the right tab).

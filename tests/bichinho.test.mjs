@@ -120,8 +120,17 @@ function createMascotHarness({ reduceMotion = false, appState = 'active', visibi
     './MascotRig': { MascotRig: ({ pose, running, look }) => React.createElement('i', { 'data-rig': pose, 'data-running': String(running), 'data-look': String(Boolean(look)) }) },
     './characters': { useCharacter: () => null, useDrawing: () => null },
     './mascot-state': stateMod,
+    './assets/mascot/rig': loadRigAssets(),
+    'react-native-svg': { __esModule: true, default: host('svg'), Circle: host('circle'), Defs: host('defs'),
+      Path: host('path'), RadialGradient: host('radialGradient'), Stop: host('stop') },
     './theme': themeMod
   };
+
+  function loadRigAssets() {
+    const exports = {};
+    runInNewContext(compile('assets/mascot/rig/index.js'), { exports, require: name => name });
+    return exports;
+  }
 
   const load = file => {
     const exp = {};
@@ -144,6 +153,7 @@ function createMascotHarness({ reduceMotion = false, appState = 'active', visibi
     return exp;
   };
 
+  deps['./MascotRig'] = load('MascotRig.js');
   const MascotMod = load('Mascot.js');
   deps['./Mascot'] = MascotMod;
   const BotAvatarMod = load('BotAvatar.js');
@@ -162,7 +172,7 @@ test('arquivos do bichinho não têm referências soltas nem dependências pesad
   const parser = require('@babel/parser');
   const traverse = require('@babel/traverse').default;
   const globals = new Set(['undefined', 'require', 'console', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'globalThis', 'Intl', 'Set', 'Map', 'Promise', 'Date', 'Math', 'Number', 'Boolean', 'String', 'Array', 'Object', 'IntersectionObserver']);
-  const files = ['mascot-state.js', 'Mascot.js', 'MascotRig.js', 'characters.js', 'components/Character.js', 'BotAvatar.js', 'mood-director.js', 'components/ChiefHero.js', 'components/ChatTop.js', 'components/DesktopBotPanel.js', 'components/DesktopShell.js', 'screens/Chat.js', 'screens/MyBot.js'];
+  const files = ['mascot-state.js', 'Mascot.js', 'MascotRig.js', 'characters.js', 'components/Character.js', 'BotAvatar.js', 'mood-director.js', 'components/ChiefHero.js', 'components/PhoneTop.js', 'components/DesktopBotPanel.js', 'components/DesktopShell.js', 'screens/Chat.js', 'screens/MyBot.js'];
   for (const file of files) {
     const ast = parser.parse(readFileSync(new URL('../mobile/' + file, import.meta.url), 'utf8'), { sourceType: 'module', plugins: ['jsx'] });
     const missing = new Set();
@@ -260,7 +270,7 @@ test('pequeno nas listas não anima; reduzir movimento desliga animação e troc
   assert.match(shellSrc, /face=\{<Avatar bot=\{item\} size=\{32\} state=\{line\.state\} animated=\{false\}/);
 });
 
-test('estado escrito aparece junto do bichinho grande (ChiefHero, ChatTop, DesktopBotPanel, MyBot)', () => {
+test('estado escrito aparece junto do bichinho grande (ChiefHero, PhoneTop, DesktopBotPanel, MyBot)', () => {
   const mascotSrc = readFileSync(new URL('../mobile/Mascot.js', import.meta.url), 'utf8');
   // Crossfade implementation present when pose changes without reduceMotion
   assert.match(mascotSrc, /CROSSFADE_MS = 220/);
@@ -271,8 +281,8 @@ test('estado escrito aparece junto do bichinho grande (ChiefHero, ChatTop, Deskt
   assert.match(chiefHeroSrc, /animated=\{active\}/);
   assert.match(chiefHeroSrc, /status\.headline/);
 
-  const chatTopSrc = readFileSync(new URL('../mobile/components/ChatTop.js', import.meta.url), 'utf8');
-  assert.match(chatTopSrc, /animated=\{!faceless\}/);
+  const chatTopSrc = readFileSync(new URL('../mobile/components/PhoneTop.js', import.meta.url), 'utf8');
+  assert.match(chatTopSrc, /size=\{88\} state=\{state\} animated/);
 
   const panelSrc = readFileSync(new URL('../mobile/components/DesktopBotPanel.js', import.meta.url), 'utf8');
   assert.match(panelSrc, /botStateInfo\(bot, data\)/);
@@ -282,14 +292,14 @@ test('estado escrito aparece junto do bichinho grande (ChiefHero, ChatTop, Deskt
   assert.match(myBotSrc, /botStateInfo\(chief, data\)/);
   assert.match(myBotSrc, /status\.label/);
 
-  // Render ChatTop directly with Mascot to confirm 70px head mascot animates when visible and displays written status
+  // Render PhoneTop directly with Mascot to confirm the mascot at the top animates when visible and displays written status
   const h = createMascotHarness();
   const C = { ...PHONE_PALETTES.dark };
   const themeMod = { C, F: { r: 'r', m: 'm', s: 's', b: 'b', x: 'x' }, themed: f => new Proxy({}, { get: (_, k) => f()[k] }), Icon: () => null };
   const host = tag => ({ children, accessibilityLabel, ...rest }) => React.createElement(tag, { 'aria-label': accessibilityLabel }, children);
-  const rn = { View: host('div'), Text: host('span'), Pressable: host('button'), Animated: { View: host('div'), Value: class { setValue() {} interpolate() { return 0; } }, timing: () => ({ start() {}, stop() {} }), createAnimatedComponent: c => c }, Easing: { bezier: () => x => x, out: x => x, cubic: x => x }, AccessibilityInfo: {} };
+  const rn = { View: host('div'), Text: host('span'), ScrollView: host('div'), Pressable: host('button'), StyleSheet: { absoluteFillObject: {} }, Animated: { View: host('div'), Value: class { setValue() {} interpolate() { return 0; } }, timing: () => ({ start() {}, stop() {} }), createAnimatedComponent: c => c }, Easing: { bezier: () => x => x, out: x => x, cubic: x => x }, AccessibilityInfo: {} };
   const chatTopExp = {};
-  runInNewContext(compile('components/ChatTop.js'), {
+  runInNewContext(compile('components/PhoneTop.js'), {
     exports: chatTopExp,
     require: name => ({
       react: React,
@@ -297,7 +307,9 @@ test('estado escrito aparece junto do bichinho grande (ChiefHero, ChatTop, Deskt
       'react-native': rn,
       './shared': { Avatar: h.BotAvatar, IconButton: ({ label }) => React.createElement('button', { 'aria-label': label }) },
       './Drawer': { Drawer: () => null },
-      './Motion': { Collapse: ({ open, children }) => (open ? children : null) },
+      './Motion': { PressScale: rn.Pressable },
+      './BottomSheet': { BottomSheet: () => null },
+      'react-native-svg': { __esModule: true, default: host('svg'), Defs: host('defs'), LinearGradient: host('linearGradient'), Rect: host('rect'), Stop: host('stop') },
       '../state/useStore': { useStore: sel => sel({ data: { bots: [], approvals: [], decisions: [] } }) },
       '../theme': themeMod,
       '../styles': { TOP: 0 }
@@ -306,7 +318,7 @@ test('estado escrito aparece junto do bichinho grande (ChiefHero, ChatTop, Deskt
     clearTimeout,
     globalThis: {}
   });
-  const topHtml = h.render(chatTopExp.ChatTop, { bot: { id: 'c1', name: 'Pipo', isChief: true }, avatarState: 'working', state: 'trabalhando em…', faceless: false });
+  const topHtml = h.render(chatTopExp.PhoneTop, { bot: { id: 'c1', name: 'Pipo', isChief: true }, state: 'working', status: 'trabalhando em…' });
   assert.match(topHtml, /data-mascot-pose="trabalhando"/);
   assert.match(topHtml, /data-mascot-animated="true"/);
   assert.match(topHtml, /trabalhando em…/);

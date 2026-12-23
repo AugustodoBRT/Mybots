@@ -1,18 +1,18 @@
-import { useEffect, useState } from 'react';
-import { Modal, Pressable, Text, TextInput, View } from 'react-native';
+import { BottomSheet } from './BottomSheet';
+import { useEffect, useRef, useState } from 'react';
+import { Pressable, Text, TextInput, View } from 'react-native';
 import { C, F, Icon, themed } from '../theme';
 import { styles } from '../styles';
 import { Pill, RoundButton } from './kit';
 
 const s = themed(() => ({
-  backdrop: { flex: 1, backgroundColor: '#000000A8', justifyContent: 'center', padding: 18 },
   card: { width: '100%', maxWidth: 440, alignSelf: 'center', backgroundColor: C.bg, borderRadius: 24, padding: 20, gap: 12 },
   head: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   title: { flex: 1, color: C.text, fontFamily: F.b, fontSize: 18 },
   sub: { color: C.muted, fontFamily: F.m, fontSize: 13.5, lineHeight: 19 },
   input: { minHeight: 48, borderRadius: 18, backgroundColor: C.surface, color: C.text, fontFamily: F.m, fontSize: 15, paddingHorizontal: 15, paddingVertical: 12 },
   actions: { flexDirection: 'row', gap: 10, marginTop: 4 },
-  menuItem: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 48, paddingHorizontal: 14, borderRadius: 16, backgroundColor: C.surface },
+  menuItem: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56, paddingHorizontal: 14, borderRadius: 16, backgroundColor: C.surface },
   menuText: { color: C.text, fontFamily: F.s, fontSize: 15 },
   error: { color: C.red, fontFamily: F.m, fontSize: 13 }
 }));
@@ -34,9 +34,7 @@ export function SideChatCreateModal({ visible, bot, onClose, onCreate }) {
     catch (e) { setError(e?.message || 'Não consegui criar a conversa.'); setBusy(false); }
   };
 
-  return <Modal transparent visible={Boolean(visible && bot)} animationType="fade" onRequestClose={onClose}>
-    <Pressable style={s.backdrop} onPress={busy ? undefined : onClose}>
-      <Pressable style={s.card} onPress={() => {}} accessibilityViewIsModal>
+  return <BottomSheet visible={Boolean(visible && bot)} onClose={onClose} dismissible={!busy} style={s.card}>
         <View style={s.head}>
           <Text style={s.title}>Nova conversa sobre um assunto</Text>
           <RoundButton icon="close" label="Fechar" onPress={busy ? undefined : onClose} />
@@ -59,9 +57,7 @@ export function SideChatCreateModal({ visible, bot, onClose, onCreate }) {
           <Pill title="Cancelar" ghost disabled={busy} onPress={onClose} style={{ flex: 1 }} />
           <Pill title={busy ? 'Criando…' : 'Criar conversa'} disabled={busy} onPress={submit} style={{ flex: 1.3 }} />
         </View>
-      </Pressable>
-    </Pressable>
-  </Modal>;
+  </BottomSheet>;
 }
 
 /** Modal para renomear uma conversa lateral. */
@@ -82,9 +78,7 @@ export function SideChatRenameModal({ visible, room, onClose, onSave }) {
     catch (e) { setError(e?.message || 'Não consegui renomear a conversa.'); setBusy(false); }
   };
 
-  return <Modal transparent visible={Boolean(visible && room)} animationType="fade" onRequestClose={onClose}>
-    <Pressable style={s.backdrop} onPress={busy ? undefined : onClose}>
-      <Pressable style={s.card} onPress={() => {}} accessibilityViewIsModal>
+  return <BottomSheet visible={Boolean(visible && room)} onClose={onClose} dismissible={!busy} style={s.card}>
         <View style={s.head}>
           <Text style={s.title}>Renomear assunto</Text>
           <RoundButton icon="close" label="Fechar" onPress={busy ? undefined : onClose} />
@@ -106,16 +100,18 @@ export function SideChatRenameModal({ visible, room, onClose, onSave }) {
           <Pill title="Cancelar" ghost disabled={busy} onPress={onClose} style={{ flex: 1 }} />
           <Pill title={busy ? 'Salvando…' : 'Salvar'} disabled={busy || !title.trim()} onPress={submit} style={{ flex: 1 }} />
         </View>
-      </Pressable>
-    </Pressable>
-  </Modal>;
+  </BottomSheet>;
 }
 
 /** Menu de opções da conversa lateral: renomear ou apagar (mostrando o que some). */
 export function SideChatMenuModal({ visible, room, bot, onClose, onRename, onDelete }) {
-  return <Modal transparent visible={Boolean(visible && room)} animationType="none" onRequestClose={onClose}>
-    <Pressable style={s.backdrop} onPress={onClose}>
-      <Pressable style={s.card} onPress={() => {}} accessibilityViewIsModal>
+  const afterClose = useRef(null);
+  const choose = action => {
+    afterClose.current = () => action?.(room);
+    onClose();
+  };
+  return <BottomSheet visible={Boolean(visible && room)} onClose={onClose} style={s.card}
+    onDismiss={() => { const action = afterClose.current; afterClose.current = null; action?.(); }}>
         <View style={s.head}>
           <View style={{ flex: 1, minWidth: 0 }}>
             <Text style={s.title} numberOfLines={1}>{room?.name || 'Conversa lateral'}</Text>
@@ -123,18 +119,16 @@ export function SideChatMenuModal({ visible, room, bot, onClose, onRename, onDel
           </View>
           <RoundButton icon="close" label="Fechar opções" onPress={onClose} />
         </View>
-        <Pressable accessibilityRole="button" accessibilityLabel="Renomear assunto" onPress={() => { onClose(); onRename?.(room); }}
+        <Pressable accessibilityRole="button" accessibilityLabel="Renomear assunto" onPress={() => choose(onRename)}
           style={({ pressed }) => [s.menuItem, pressed && styles.pressed]}>
           <Icon name="edit" size={18} color={C.text} />
           <Text style={s.menuText}>Renomear assunto</Text>
         </Pressable>
-        <Pressable accessibilityRole="button" accessibilityLabel="Apagar conversa" onPress={() => { onClose(); onDelete?.(room); }}
+        <Pressable accessibilityRole="button" accessibilityLabel="Apagar conversa" onPress={() => choose(onDelete)}
           style={({ pressed }) => [s.menuItem, pressed && styles.pressed]}>
           <Icon name="trash" size={18} color={C.red} />
           <Text style={[s.menuText, { color: C.red }]}>Apagar conversa</Text>
         </Pressable>
         <Pill title="Cancelar" ghost onPress={onClose} />
-      </Pressable>
-    </Pressable>
-  </Modal>;
+  </BottomSheet>;
 }

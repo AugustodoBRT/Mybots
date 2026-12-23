@@ -1,5 +1,6 @@
+import { BottomSheet } from './BottomSheet';
 import { useEffect, useState } from 'react';
-import { Modal, View, ScrollView, Text, Pressable, ActivityIndicator } from 'react-native';
+import { View, ScrollView, Text, Pressable, ActivityIndicator } from 'react-native';
 import { styles } from '../styles';
 import { C, F, themed } from '../theme';
 import { SheetHeader, Avatar } from './shared';
@@ -20,13 +21,10 @@ const s = themed(() => ({
 }));
 
 function Sheet({ visible, title, hint, onClose, children }) {
-  return <Modal transparent visible={visible} animationType="slide" onRequestClose={onClose}>
-    <View style={styles.sheetBackdrop}><View style={[styles.sheet, styles.sheetTall]}>
-      <View style={styles.sheetHandle} />
+  return <BottomSheet visible={visible} onClose={onClose} style={[styles.sheet, styles.sheetTall]}>
       <SheetHeader title={title} subtitle={hint} onClose={onClose} />
       <ScrollView style={styles.sheetOptions} contentContainerStyle={{ paddingBottom: 24 }}>{children}</ScrollView>
-    </View></View>
-  </Modal>;
+    </BottomSheet>;
 }
 
 /** "O seu jeito" (stage 3): what the Chefe learned about how the person talks; any line can go. */

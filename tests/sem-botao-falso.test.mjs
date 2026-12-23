@@ -170,6 +170,16 @@ function createHarness({ storageMap = new Map(), platform = 'web', nativeAvailab
     'react-native': RN,
     'react-native-svg': new Proxy({}, { get: (_, k) => (k === '__esModule' ? true : stub(String(k))) }),
     'expo-camera': { useCameraPermissions: () => [null, async () => ({ granted: false })], CameraView: stub('div') },
+    './BottomSheet': { BottomSheet: ({ visible, children }) => visible ? children : null },
+    '../components/ScreenFade': { ScreenFade: ({ children }) => children },
+    '../components/PhoneTop': { PhoneTab: React.createContext(null) },
+    './ScreenFade': { useEdgeBack() {}, ScreenFade: ({ children }) => children },
+    './Motion': { PressScale: RN.Pressable, haptic() {} },
+    '../components/Motion': { PressScale: RN.Pressable, haptic() {} },
+    './CompletionButton': { CompletionButton: ({ title, onComplete }) => RN.Pressable({ accessibilityLabel: `Concluir ${title}`, onPress: onComplete }) },
+    './MotionRows': { MotionRows: ({ rows, render }) => rows.map(render) },
+    '../components/MotionRows': { MotionRows: ({ rows, render }) => rows.map(render) },
+    './UsageMeter': { UsageMeter: stub('div'), settingsUsage: () => [] },
     './VoiceSheet': { VoiceSheet: stub('div') },
     '../ai-accounts': { accountChoices: () => [], DEFAULT_ACCOUNT: {} },
     'expo-clipboard': { setStringAsync: async () => {} },
@@ -722,7 +732,8 @@ test('Chromium E2E: PC abas inteiras, Meu bot sem poses, Ajustes unificado, Comp
     assert.equal(await cel.getByText('Senhas', { exact: true }).count(), 0);
     await shot(cel, 'depois-computador-web-sem-senhas.png');
 
-    await cel.getByLabel(/Parear computador|Conectar celular/).click();
+    await cel.getByLabel(/^Mais opções/).last().click();
+    await cel.getByRole('button', { name: /Parear computador|Conectar celular/ }).click();
     await cel.getByText('Conecte pelo link do PC', { exact: true }).waitFor();
     await cel.getByRole('button', { name: 'Digitar o código', exact: true }).waitFor();
     assert.equal(await cel.getByText(/Aponte para o código no PC|Código QR de exemplo/).count(), 0);

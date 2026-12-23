@@ -102,6 +102,10 @@ test('Hoje: Metas, Feed e Ideias somem quando vazios e mostram no máximo 3 iten
     '../state/store': { selectHome: x => x.data },
     '../state/ideas': { canDraftWithChief, canOfferWeekly, ideaCatalog, offersFor },
     '../state/dismissals': { WEEK_MS: 604800000, endOfLocalDay: () => Date.now() + 86400000, isDismissed: (m, k) => Boolean(m?.[k]), readDismissals: () => ({}), saveDismissal: () => ({}) },
+    './PhoneTop': { PhoneTab: React.createContext(null) },
+    './Motion': { PressScale: rn.Pressable },
+    './ScreenFade': { useEdgeBack() {} },
+    './MotionRows': { MotionRows: ({ rows, render }) => rows.map(render) },
     '../components/Message': { DecisionCard: () => null },
     '../components/shared': {
       Avatar: () => null, ApprovalCard: () => null, Notice: () => null, UpdateCard: () => null,
@@ -201,6 +205,8 @@ test('Sino único: renderiza Precisa de você primeiro, depois Avisos e O que fo
       ApprovalCard: ({ approval }) => React.createElement('div', null, `CARD:${approval.title}`)
     },
     '../components/Message': { DecisionCard: ({ decision }) => React.createElement('div', null, `DEC:${decision.question}`) },
+    '../components/Motion': { PressScale: rn.Pressable },
+    '../components/MotionRows': { MotionRows: ({ rows, render }) => rows.map(render) },
     '../components/Activity': {
       ActivityFeed: ({ heading }) => React.createElement('section', null, React.createElement('h2', null, heading), 'FEITO:Backup')
     },
@@ -377,7 +383,7 @@ test('Chromium: menu enxuto no PC (768px sem rolagem) e no celular (ícones alin
   await pc.getByText('O que seus bots lembram', { exact: true }).waitFor({ timeout: 10000 });
   await pc.getByLabel('Voltar', { exact: true }).first().click();
   await pc.getByRole('button', { name: /^Uso e limites\./ }).click();
-  await pc.getByText('30% usado', { exact: true }).waitFor({ timeout: 10000 });
+  await pc.locator('[role=progressbar][aria-valuenow="30"]').first().waitFor({ timeout: 10000 });
   // Tocar de novo em Meu bot volta para a tela inicial dele
   await rail.getByLabel('Meu bot', { exact: true }).first().click();
   await pc.getByRole('button', { name: /^Uso e limites\./ }).waitFor({ timeout: 10000 });
@@ -399,10 +405,15 @@ test('Chromium: menu enxuto no PC (768px sem rolagem) e no celular (ícones alin
   await cel.getByLabel('Sua mensagem').waitFor({ timeout: 40000 });
   await cel.waitForTimeout(800);
 
-  // Sino no topo nas 4 abas
+  // Sino a no máximo dois toques nas 4 abas: no topo ou dentro de Mais opções, que mostra o contador
   for (const tab of ['Hoje', 'Computador', 'Meu bot', 'Conversa']) {
     await cel.getByRole('tab', { name: tab, exact: true }).click();
-    await cel.getByLabel(/^Notificações/).first().waitFor({ timeout: 10000 });
+    const more = cel.getByLabel(/^Mais opções/).last();
+    if (tab === 'Meu bot') { await cel.getByLabel(/^Notificações/).first().waitFor({ timeout: 10000 }); continue; }
+    await more.click();
+    await cel.getByRole('button', { name: /^Notificações/ }).last().waitFor({ timeout: 10000 });
+    await cel.mouse.click(195, 120);
+    await cel.getByRole('button', { name: /^Notificações/ }).waitFor({ state: 'hidden', timeout: 5000 });
   }
 
   // Menu curto no celular e alinhamento vertical ícone/texto

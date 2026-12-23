@@ -131,6 +131,7 @@ test('VoiceSheet e Composer: bichinho ouvindo, onda, texto aparecendo, enviar e 
   const deps = {
     react: React, 'react/jsx-runtime': mobilePkg('react/jsx-runtime'), 'react-native': rn,
     '../theme': theme, '../styles': { TOP: 0 }, '../desktop': { column: {}, desktop: null },
+    './BottomSheet': { BottomSheet: ({ visible, children }) => visible ? React.createElement('dialog', null, children) : null },
     './kit': { RoundButton: ({ label, icon }) => React.createElement('button', { 'aria-label': label, 'data-icon': icon }) },
     '../BotAvatar': { __esModule: true, default: ({ bot, size }) => React.createElement('figure', { 'data-bot': bot.name, 'data-size': size }) }
   };

@@ -57,6 +57,10 @@ test('Meu bot agrupa em Identidade, O que ele sabe e Como trabalha sem esconder 
   const modules = {
     react: React, 'react/jsx-runtime': require('react/jsx-runtime'), 'react-native': rn,
     '../desktop': { desktop: null }, '../theme': theme, '../styles': { TOP: 0 },
+    './PhoneTop': { PhoneTab: React.createContext(null), PageTitle: ({ children }) => React.createElement('h1', null, children) },
+    './Motion': { PressScale: rn.Pressable },
+    './ScreenFade': { useEdgeBack() {} },
+    './MotionRows': { MotionRows: ({ rows, render }) => rows.map(render) },
     '../state/useStore': { useStore: sel => sel({ data }) }, '../state/store': { selectHome: x => x.data },
     '../components/shared': { Avatar: () => null, claudeName: () => 'Claude' },
     '../mascot-state': { botStateInfo: () => ({ state: 'idle', label: 'conectado' }) },
@@ -106,6 +110,7 @@ test('Sino: cartão abre ao tocar, Responder visível e restante no menu sem 3 b
     '../components/shared': { Avatar: () => null, ApprovalCard: () => null },
     '../components/Message': { DecisionCard: () => null },
     '../components/Activity': { ActivityFeed: () => null, ApprovalHistory: () => null },
+    '../components/Motion': { PressScale: rn.Pressable }, '../components/MotionRows': { MotionRows: ({ rows, render }) => rows.map(render) },
     '../components/kit': {
       TopBar: ({ title }) => React.createElement('h1', null, title),
       RoundButton: ({ label, onPress }) => { if (label && onPress) presses[label] = onPress; return React.createElement('button', { 'aria-label': label }); },
@@ -299,7 +304,7 @@ test('Chromium: conferência visual em celular (390×844) e PC (1024×768 e 1440
 
     // Ajustes em ordem de uso, sem duplicar Novidades/Ajuda nem Senhas/Carteira
     await page.getByLabel('Ajustes', { exact: true }).first().click();
-    await page.getByLabel(/^Geral\./).first().waitFor();
+    await page.getByLabel(/^Geral/).first().waitFor();
     assert.equal(await page.getByText('Novidades', { exact: true }).count(), 0);
     assert.equal(await page.getByText('Seu nome', { exact: true }).count(), 1, 'Seu nome aparece uma vez só na tela Geral');
     await checkLayout(page, `pc-${vpName}-${theme}-ajustes`);
@@ -343,7 +348,7 @@ test('Chromium: conferência visual em celular (390×844) e PC (1024×768 e 1440
 
     await page.getByLabel('Abrir o menu', { exact: true }).first().click();
     await page.getByRole('button', { name: 'Ajustes', exact: true }).last().click();
-    await page.getByLabel(/^Geral\./).first().waitFor();
+    await page.getByLabel(/^Geral/).first().waitFor();
     assert.equal(await page.getByText('Novidades', { exact: true }).count(), 0);
     await checkLayout(page, `cel-${theme}-ajustes`);
     await page.close();

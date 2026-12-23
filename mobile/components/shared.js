@@ -1,3 +1,6 @@
+import { CompletionButton } from './CompletionButton';
+import { MotionRows } from './MotionRows';
+import { BottomSheet } from './BottomSheet';
 import { internalTeamPrompt } from '../state/sessions';
 import { useStore } from '../state/useStore';
 import { selectHome, selectBots, selectShareTargets } from '../state/store';
@@ -154,10 +157,7 @@ export function Notice({ text, onRetry, onLogs, onDismiss, onConnect, loading = 
 
 export function RunLogModal({ visible, log, copied, onClose, onCopy }) {
   if (!log) return null;
-  return <Modal transparent visible={visible} animationType="slide" onRequestClose={onClose}>
-    <Pressable style={styles.sheetBackdrop} onPress={onClose}>
-      <Pressable style={styles.logsSheet} onPress={event => event.stopPropagation()}>
-        <View style={styles.sheetHandle} />
+  return <BottomSheet visible={visible} onClose={onClose} style={styles.logsSheet}>
         <View style={styles.logsHeading}>
           <View style={styles.logsHeadingCopy}><Text style={styles.sheetTitle}>Detalhes do erro</Text><Text style={styles.logsHint}>Copie este diagnóstico e cole aqui na conversa.</Text></View>
           <Pressable accessibilityRole="button" accessibilityLabel="Fechar logs" onPress={onClose} style={styles.modalClose}><Text style={styles.modalCloseText}>×</Text></Pressable>
@@ -168,16 +168,11 @@ export function RunLogModal({ visible, log, copied, onClose, onCopy }) {
         <Text style={styles.logsPrivacy}>Chaves e tokens reconhecidos são ocultados. Confira o texto antes de enviar.</Text>
         <PrimaryButton title={copied ? 'Logs copiados ✓' : 'Copiar logs'} onPress={onCopy} />
         <Pressable accessibilityRole="button" onPress={onClose} style={styles.closeSheet}><Text style={styles.closeSheetText}>Fechar</Text></Pressable>
-      </Pressable>
-    </Pressable>
-  </Modal>;
+      </BottomSheet>;
 }
 
 export function ChoiceSheet({ visible, title, options, value, onClose, onSelect }) {
-  return <Modal transparent visible={visible} animationType="slide" onRequestClose={onClose}>
-    <Pressable style={styles.sheetBackdrop} onPress={onClose}>
-      <Pressable style={styles.sheet} onPress={event => event.stopPropagation()}>
-        <View style={styles.sheetHandle} />
+  return <BottomSheet visible={visible} onClose={onClose}>
         <Text style={styles.sheetTitle}>{title}</Text>
         <ScrollView keyboardShouldPersistTaps="handled" style={styles.sheetOptions}>
           {options.map((option, index) => {
@@ -192,9 +187,7 @@ export function ChoiceSheet({ visible, title, options, value, onClose, onSelect 
           })}
         </ScrollView>
         <Pressable accessibilityRole="button" onPress={onClose} style={styles.closeSheet}><Text style={styles.closeSheetText}>Voltar</Text></Pressable>
-      </Pressable>
-    </Pressable>
-  </Modal>;
+      </BottomSheet>;
 }
 
 export function ChoiceField({ label, value, disabled, onPress }) {
@@ -704,12 +697,12 @@ export function WalletPanel({ bots = [] }) {
       </View>
       {item.status === 'paga' ? <Pressable accessibilityRole="button" onPress={() => dismiss(item)} style={styles.stopButton}><Text style={styles.stopText}>Desconsiderar</Text></Pressable> : null}
     </View>)}
-    <Modal visible={Boolean(receipt)} transparent animationType="fade" onRequestClose={() => setReceipt(null)}>
+    <BottomSheet visible={Boolean(receipt)} onClose={() => setReceipt(null)} style={styles.sheetTall}>
       <Pressable style={{ flex: 1, backgroundColor: '#000000E6', justifyContent: 'center', padding: 16 }} onPress={() => setReceipt(null)}>
         {receipt ? <Image source={{ uri: receipt }} resizeMode="contain" style={{ width: '100%', height: '80%' }} /> : null}
         <Text style={[styles.optionDetail, { textAlign: 'center', marginTop: 10 }]}>Comprovante do checkout, com o cartão tapado. Toque para fechar.</Text>
       </Pressable>
-    </Modal>
+    </BottomSheet>
   </View>;
 }
 
@@ -839,7 +832,6 @@ export function resetLabel(iso) {
 }
 
 export function ItemsByDeadline({ items, bots, onComplete }) {
-  if (!items.length) return null;
   const pad = value => String(value).padStart(2, '0');
   const day = date => `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
   const now = new Date(); const today = day(now); const week = day(new Date(now.getTime() + 7 * 86400000));
@@ -855,19 +847,17 @@ export function ItemsByDeadline({ items, bots, onComplete }) {
   return <View>
     {groups.map(([key, title]) => {
       const list = items.filter(item => groupOf(item) === key).sort((a, b) => order(a) - order(b));
-      return list.length ? <View key={key}>
-        <Text style={[styles.sheetSection, { color: tones[key] }]}>{title.toUpperCase()} · {list.length}</Text>
-        {list.map(item => <View key={item.id} style={[styles.modeOption, styles.rowOption]}>
-          <Pressable accessibilityRole="button" accessibilityLabel={`Concluir ${item.title}`} onPress={() => onComplete(item.id)} style={{ minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' }}>
-            <View style={[styles.itemCheck, { borderColor: tones[key] }]} />
-          </Pressable>
+      return <View key={key}>
+        {list.length ? <Text style={[styles.sheetSection, { color: tones[key] }]}>{title} · {list.length}</Text> : null}
+        <MotionRows rows={list.map(item => ({ ...item, key: item.id }))} render={item => <View
+          style={{ flexDirection: 'row', alignItems: 'center', minHeight: 62, paddingVertical: 4, gap: 6 }}>
+          <CompletionButton title={item.title} tone={tones[key]} onComplete={() => onComplete(item.id)} />
           <View style={{ flex: 1 }}>
             <Text style={styles.optionLabel}>{item.title}</Text>
-            <Text style={styles.optionDetail} numberOfLines={2}>{[item.course, bots.find(bot => bot.id === item.botId)?.name].filter(Boolean).join(' · ')}</Text>
-            {item.dueLabel ? <View style={[styles.dueTag, { backgroundColor: tones[key] + '1A' }]}><Icon name="calendar" size={12} color={tones[key]} /><Text style={[styles.dueTagText, { color: tones[key] }]}>{item.dueLabel}</Text></View> : null}
+            <Text style={styles.optionDetail}>{[item.course, bots.find(bot => bot.id === item.botId)?.name, item.dueLabel].filter(Boolean).join(' · ')}</Text>
           </View>
-        </View>)}
-      </View> : null;
+        </View>} />
+      </View>;
     })}
   </View>;
 }
@@ -882,10 +872,7 @@ export function ShareSheet({ share, bots: ignored, phone, onPick, onClose }) {
   const text = shareText(share); const files = share?.files || [];
   const ordered = [...bots].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   const parts = [text ? (/^https?:\/\/\S+$/.test((share?.text || '').trim()) ? 'um link' : 'um texto') : '', files.length ? `${files.length} ${files.length > 1 ? 'arquivos' : 'arquivo'}` : ''].filter(Boolean);
-  return <Modal transparent visible={Boolean(share)} animationType="slide" onRequestClose={onClose}>
-    <Pressable style={styles.sheetBackdrop} onPress={onClose}>
-      <Pressable style={[styles.sheet, styles.sheetTall]} onPress={event => event.stopPropagation()}>
-        <View style={styles.sheetHandle} />
+  return <BottomSheet visible={Boolean(share)} onClose={onClose} style={[styles.sheet, styles.sheetTall]}>
         <SheetHeader icon="send" title="Enviar para um bot" subtitle={parts.length ? `Você compartilhou ${parts.join(' e ')}. Escolha quem recebe; você revisa antes de mandar.` : 'Nada chegou do outro app.'} onClose={onClose} />
         {text || files.length ? <View style={styles.sharePreview}>
           {text ? <Text style={styles.sharePreviewText} numberOfLines={3}>{text}</Text> : null}
@@ -900,9 +887,7 @@ export function ShareSheet({ share, bots: ignored, phone, onPick, onClose }) {
             <Icon name="right" size={16} color={C.faint} />
           </Pressable>) : <Text style={styles.optionDetail}>Crie um bot primeiro para poder enviar coisas a ele.</Text>}
         </ScrollView>
-      </Pressable>
-    </Pressable>
-  </Modal>;
+      </BottomSheet>;
 }
 
 export function useDictation({ phone, call, value = '', setValue, onSend, onError }) {
@@ -1050,9 +1035,7 @@ export function RoomSheet({ visible, room, bots, onClose, onSave, onDelete }) {
   const [name, setName] = useState(''); const [picked, setPicked] = useState([]); const [error, setError] = useState(''); const [busy, setBusy] = useState(false);
   useEffect(() => { if (visible) { setName(room?.name || ''); setPicked(room?.botIds || []); setError(''); } }, [visible, room?.id]);
   const save = async () => { setBusy(true); setError(''); try { await onSave({ name, botIds: picked }); } catch (e) { setError(nativeMessage(e)); } finally { setBusy(false); } };
-  return <Modal transparent visible={visible} animationType="slide" onRequestClose={onClose}>
-    <View style={styles.sheetBackdrop}><View style={[styles.sheet, styles.sheetTall]}>
-      <View style={styles.sheetHandle} />
+  return <BottomSheet visible={visible} onClose={onClose} style={[styles.sheet, styles.sheetTall]}>
       <SheetHeader title={room ? 'Editar sala' : 'Nova sala'} subtitle="Uma conversa com vários bots. Sem @, todos respondem; com @Nome, só quem você chamar." onClose={onClose} />
       <ScrollView style={styles.sheetOptions} contentContainerStyle={{ paddingBottom: 18 }} keyboardShouldPersistTaps="handled">
         <Text style={styles.sheetSection}>Nome</Text>
@@ -1069,8 +1052,7 @@ export function RoomSheet({ visible, room, bots, onClose, onSave, onDelete }) {
         <PrimaryButton icon="check" title={busy ? 'Salvando…' : room ? 'Salvar sala' : 'Criar sala'} disabled={busy || !name.trim() || picked.length < 2} onPress={save} style={{ marginTop: 16 }} />
         {room ? <Pressable accessibilityRole="button" onPress={onDelete} style={styles.closeSheet}><Icon name="trash" size={16} color={C.red} /><Text style={[styles.closeSheetText, { color: C.red }]}>Apagar sala</Text></Pressable> : null}
       </ScrollView>
-    </View></View>
-  </Modal>;
+    </BottomSheet>;
 }
 
 export function useLiveCallback(handler) {

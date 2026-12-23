@@ -16,10 +16,10 @@ const s = themed(() => ({
   helloSub: { color: C.muted, fontFamily: F.m, fontSize: 14.5, marginTop: 1 },
   ask: { color: C.muted, fontFamily: F.s, fontSize: 12.5 },
   question: { color: C.text, fontFamily: F.s, fontSize: 15.5, marginTop: 3 },
-  stop: { paddingHorizontal: 14, minHeight: 44, borderRadius: 22, justifyContent: 'center', backgroundColor: C.surface2 },
+  stop: { paddingHorizontal: 14, minHeight: 56, borderRadius: 22, justifyContent: 'center', backgroundColor: C.surface2 },
   stopText: { color: C.red, fontFamily: F.b, fontSize: 13 },
   sectionHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  allBtn: { flexDirection: 'row', alignItems: 'center', gap: 3, minHeight: 44, paddingLeft: 10, paddingRight: 4, marginTop: 6 },
+  allBtn: { flexDirection: 'row', alignItems: 'center', gap: 3, minHeight: 56, paddingLeft: 10, paddingRight: 4, marginTop: 6 },
   allText: { color: C.accent, fontFamily: F.s, fontSize: 13.5 },
   switchBtn: { minWidth: 48, height: 44, justifyContent: 'center', alignItems: 'center' },
   switchRail: { width: 46, height: 28, borderRadius: 14, backgroundColor: C.surface2, borderWidth: 1, borderColor: C.line, paddingHorizontal: 2, justifyContent: 'center' },
@@ -106,13 +106,11 @@ export function TodayScreen({ onInitiative, onUnwatch, onMenu, onNotifications, 
   const activateWeekly = async () => { setWeekly('busy'); try { await onWeekly(); setWeekly('done'); } catch (e) { setWeekly(e?.message || 'Não consegui ativar.'); } };
   const showWeekly = onWeekly && chief && !isDismissed(hidden, 'weekly') && canOfferWeekly(data);
   const bellTotal = bellCount || unreadNotices;
-  const hasAnything = waiting || tasks.length || items.length || routines.length || activeGoals.length || feedPosts.length || ideaItems.length;
   return <View style={{ flex: 1, backgroundColor: C.bg }}>
     <TopBar title="Hoje" left={<RoundButton icon="menu" label="Abrir o menu" onPress={onMenu} />}
       right={!desktop && onNotifications ? <RoundButton icon="bell" label={bellTotal ? `Notificações, ${bellTotal} ${bellTotal === 1 ? 'pendência ou aviso' : 'pendências ou avisos'}` : 'Notificações'} count={bellTotal} onPress={onNotifications} /> : null} />
     <Page>
       <Pressable accessibilityRole="button" accessibilityLabel={chief ? `Conversar com ${chief.name}` : 'Conversa'} onPress={onOpenChat} style={s.hello}>
-        {chief ? <Avatar bot={chief} size={58} state={waiting ? 'waiting' : 'idle'} mood={waiting ? 'acenando' : undefined} animated={false} /> : null}
         <View style={{ flex: 1 }}><Text style={s.helloText}>{greeting()}{name ? `, ${name}` : ''}!</Text><Text style={s.helloSub}>{line}</Text></View>
       </Pressable>
       {error ? <Notice text={error} onRetry={onRetry} onLogs={onLogs} /> : null}
@@ -129,22 +127,23 @@ export function TodayScreen({ onInitiative, onUnwatch, onMenu, onNotifications, 
 
       {tasks.length ? <>
         <SectionHead title="Fazendo agora" onAll={tasks.length > 3 ? onNotifications : null} label="Ver tudo: Fazendo agora" />
-        <Group rows={tasks.slice(0, 3).map(task => { const bot = botOf(task.bot_id) || { name: 'Bot' }; return {
+        <Group flat rows={tasks.slice(0, 3).map(task => { const bot = botOf(task.bot_id) || { name: 'Bot' }; return {
           key: task.id, title: bot.name, sub: offline(data, task.bot_id) ? 'esperando o computador' : TASK_WORDS[task.state],
           picture: <Avatar bot={bot} size={40} state={task.state === 'waiting_approval' ? 'waiting' : 'working'} animated={false} />,
           end: <Pressable accessibilityRole="button" accessibilityLabel={`Parar ${bot.name}`} onPress={() => onCancelTask(task.id)} style={({ pressed }) => [s.stop, pressed && { opacity: 0.7 }]}><Text style={s.stopText}>Parar</Text></Pressable> }; })} />
       </> : null}
 
-      {items.length ? <><Heading>Prazos e pendências</Heading><ItemsByDeadline items={items} bots={bots} onComplete={onComplete} /></> : null}
+      {items.length ? <Heading>Prazos e pendências</Heading> : null}
+      <ItemsByDeadline items={items} bots={bots} onComplete={onComplete} />
 
       {routines.length ? <>
         <SectionHead title="Rotinas que vêm aí" onAll={routines.length > 3 ? onRoutines : null} label="Ver todas as rotinas" />
-        <Group rows={routines.slice(0, 3).map(item => ({ key: item.id, icon: 'bolt', title: item.title, sub: `${time(item.nextRunAt)} · ${botOf(item.botId)?.name}`, onPress: onRoutines }))} />
+        <Group flat rows={routines.slice(0, 3).map(item => ({ key: item.id, icon: 'bolt', title: item.title, sub: `${time(item.nextRunAt)} · ${botOf(item.botId)?.name}`, onPress: onRoutines }))} />
       </> : null}
 
       {activeGoals.length ? <>
         <SectionHead title="Metas" onAll={onGoals} />
-        <Group rows={activeGoals.slice(0, 3).map(goal => ({
+        <Group flat rows={activeGoals.slice(0, 3).map(goal => ({
           key: goal.id, icon: 'calendar', tint: C.accent, title: goal.title,
           sub: [GOAL_AREAS[goal.area], goal.progress, goal.nextStep && `Próximo passo: ${goal.nextStep}`].filter(Boolean).join(' · ') || 'Em andamento',
           subLines: 2, onPress: onGoals
@@ -153,7 +152,7 @@ export function TodayScreen({ onInitiative, onUnwatch, onMenu, onNotifications, 
 
       {feedPosts.length ? <>
         <SectionHead title="Feed" onAll={onFeed} />
-        <Group rows={feedPosts.slice(0, 3).map(post => ({
+        <Group flat rows={feedPosts.slice(0, 3).map(post => ({
           key: post.id, icon: 'book', tint: C.accent, title: post.title,
           sub: `${post.topic} · ${post.text}`, subLines: 2, onPress: onFeed
         }))} />
@@ -161,7 +160,7 @@ export function TodayScreen({ onInitiative, onUnwatch, onMenu, onNotifications, 
 
       {ideaItems.length ? <>
         <SectionHead title="Ideias" onAll={onIdeas} />
-        <Group rows={ideaItems.slice(0, 3).map(item => ({
+        <Group flat rows={ideaItems.slice(0, 3).map(item => ({
           key: item.title, icon: item.icon || 'spark', tint: C.accent, title: item.title,
           sub: item.sub, subLines: 1, onPress: () => onDraft(item.prompt)
         }))} />
@@ -179,7 +178,6 @@ export function TodayScreen({ onInitiative, onUnwatch, onMenu, onNotifications, 
 
       {chief && data.initiative ? <Initiative chief={chief} value={data.initiative} onSet={onInitiative} onUnwatch={onUnwatch} canAskChief={canDraftWithChief(data)} /> : null}
 
-      {!hasAnything ? <Note style={{ marginTop: 18 }}>Quando um bot pedir sua decisão, começar um trabalho ou tiver um prazo, aparece aqui.</Note> : null}
     </Page>
   </View>;
 }

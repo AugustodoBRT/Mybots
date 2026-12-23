@@ -1,5 +1,6 @@
+import { BottomSheet } from './BottomSheet';
 import { useEffect, useState } from 'react';
-import { Modal, View, Text, Pressable, ScrollView, Platform, ActivityIndicator } from 'react-native';
+import { View, Text, Pressable, ScrollView, Platform, ActivityIndicator } from 'react-native';
 import { styles } from '../styles';
 import { C, F, Icon } from '../theme';
 import { pickFile } from '../native';
@@ -67,9 +68,7 @@ export function HistoryImport({ visible, onClose, call, onOpenChief }) {
     <View style={{ flex: 1 }}><Text style={styles.optionLabel}>{title}</Text><Text style={styles.optionDetail}>{detail}</Text></View>
   </Pressable>;
   const count = key => sources?.[key]?.sessions ? `${sources[key].sessions} ${sources[key].sessions > 1 ? 'conversas' : 'conversa'} neste aparelho, a última em ${when(sources[key].latest)}` : 'Nenhuma conversa neste aparelho';
-  return <Modal transparent visible={visible} animationType="fade" onRequestClose={onClose}>
-    <View style={[styles.sheetBackdrop, { justifyContent: 'center', padding: 16 }]}>
-      <View style={[styles.sheet, { maxWidth: 560, width: '100%', alignSelf: 'center', borderRadius: 24, maxHeight: '92%' }]}>
+  return <BottomSheet visible={visible} onClose={onClose} dismissible={!busy} style={[styles.sheet, { maxWidth: 560, width: '100%', alignSelf: 'center', borderRadius: 24, maxHeight: '92%' }]}>
         <SheetHeader icon="spark" title="Importar o que as IAs já sabem de você" subtitle="O Chefe lê o que você escreveu para outras IAs e propõe a sua nota Você." onClose={busy ? undefined : onClose} />
         <ScrollView style={{ flexGrow: 0 }} contentContainerStyle={{ paddingBottom: 6 }}>
           {result ? <View style={{ alignItems: 'center', gap: 10, paddingVertical: 12 }}>
@@ -91,7 +90,5 @@ export function HistoryImport({ visible, onClose, call, onOpenChief }) {
             <PrimaryButton icon={busy ? undefined : 'send'} title={state || 'Mandar para o Chefe'} disabled={busy || !sources} onPress={start} style={{ marginTop: 14 }} />
           </>}
         </ScrollView>
-      </View>
-    </View>
-  </Modal>;
+      </BottomSheet>;
 }

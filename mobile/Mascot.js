@@ -156,7 +156,9 @@ function Mascot({ bot, size = 54, state = 'idle', mood: forced, animated = false
   const prevKey = noTransition ? null : layer.prevKey;
 
   // Large and animated: the mascot in pieces, which moves by itself. Otherwise the still picture of the pose.
-  const rigged = Boolean(animated) && big && !reduceMotion;
+  // Once in pieces it stays so: pausing (a sheet on top, another tab) only holds it still, never swaps the picture.
+  const moved = useRef(false); moved.current = moved.current || Boolean(animated);
+  const rigged = moved.current && big && !reduceMotion;
   const zzz = useRef(new Animated.Value(0)).current;
   useEffect(() => {
     zzz.setValue(0);

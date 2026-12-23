@@ -84,7 +84,17 @@ function harness(file, look = 'dark', platform = 'android', exportName) {
     '../diagnostics.js': { showDiagnostics: async () => {} }, '../password-groups.js': { passwordSummary: () => 'Nenhuma senha guardada' }
   };
   const modules = { react: hooks, 'react/jsx-runtime': require('react/jsx-runtime'), 'react-native': native,
-    '../theme': theme, '../styles': { TOP: 0, styles: {} }, ...stubbed };
+    '../theme': theme, '../styles': { TOP: 0, styles: {} }, ...stubbed,
+    './PhoneTop': { PhoneTab: React.createContext(null), PageTitle: ({ children }) => React.createElement('h1', null, children) },
+    './ScreenFade': { useEdgeBack() {}, ScreenFade: ({ children }) => children },
+    '../components/ScreenFade': { ScreenFade: ({ children }) => children },
+    './Motion': { PressScale: native.Pressable },
+    '../components/Motion': { haptic() {} },
+    './MotionRows': { MotionRows: ({ rows, render }) => rows.map(render) },
+    '../components/CompletionButton': { CompletionButton: ({ title, onComplete, disabled }) => native.Pressable({ accessibilityLabel: `Concluir ${title}`, onPress: onComplete, disabled }) },
+    './BottomSheet': { BottomSheet: ({ visible, children }) => visible ? children : null },
+    './UsageMeter': { UsageMeter: marker('Consumo da assinatura'), settingsUsage: () => [] }
+  };
   const load = name => {
     const exports = {};
     runInNewContext(compile(name), {
@@ -210,7 +220,7 @@ test('Ajustes renderiza busca, páginas e dados existentes em tema claro e escur
     await ui.render(props);
     ui.inputs['Buscar um ajuste']('');
     await ui.render(props);
-    ui.actions['Aparência. Tema claro, escuro ou do sistema']();
+    ui.actions['Aparência']();
     assert.match(await ui.render(props), /Claro.*Escuro.*Do sistema.*Comece pelos desta semana/s);
   }
 });

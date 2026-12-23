@@ -1,5 +1,6 @@
+import { BottomSheet } from './BottomSheet';
 import { useEffect, useRef, useState } from 'react';
-import { Modal, View, Text, TextInput, Pressable, Image, Platform, ScrollView } from 'react-native';
+import { View, Text, TextInput, Pressable, Image, Platform, ScrollView } from 'react-native';
 import { styles } from '../styles';
 import { C, F, Icon } from '../theme';
 import { desktop } from '../desktop';
@@ -122,12 +123,8 @@ export function ReportForm({ active = true, onDone }) {
 
 /** The same form in a window (the computer's side rail). */
 export function ReportSheet({ visible, onClose }) {
-  return <Modal transparent visible={visible} animationType="fade" onRequestClose={onClose}>
-    <View style={[styles.sheetBackdrop, { justifyContent: 'center', padding: 16 }]}>
-      <View style={[styles.sheet, { maxWidth: 520, width: '100%', alignSelf: 'center', borderRadius: 24, maxHeight: '90%' }]}>
+  return <BottomSheet visible={visible} onClose={onClose} style={{ maxWidth: 520, width: '100%', maxHeight: '90%' }}>
         <SheetHeader icon="alert" title="Reportar" subtitle="Conte um problema ou peça uma melhoria. Chega direto para quem faz o MyBots." onClose={onClose} />
         <ScrollView style={{ flexGrow: 0 }} keyboardShouldPersistTaps="handled">{visible ? <ReportForm active={visible} onDone={onClose} /> : null}</ScrollView>
-      </View>
-    </View>
-  </Modal>;
+  </BottomSheet>;
 }

@@ -39,7 +39,8 @@ test('movimento reduzido e animações em loop respeitam acessibilidade', () => 
   assert.match(mascot, /isInteraction:\s*false/);
   assert.match(voice, /isInteraction:\s*false/);
   assert.match(voice, /useReducedMotion/);
-  assert.match(drawer, /useReducedMotion/);
+  assert.match(drawer, /useReducedMotion\(\)/);
+  assert.match(drawer, /if \(!still\) progress\.setValue/);
   assert.match(motion, /isReduceMotionEnabled/);
   assert.match(desktop, /prefers-reduced-motion:\s*reduce/);
 });
@@ -267,7 +268,7 @@ test('Chromium: telas no computador e celular sem rolagem horizontal, botões ro
       ['Buscar', 'Fechar busca'],
       ['Biblioteca', 'Voltar'],
       ['Rotinas', 'Voltar'],
-      ['Ajustes', 'Fechar os ajustes']
+      ['Ajustes', 'Voltar']
     ]) {
       await page.getByRole('button', { name: label, exact: true }).last().click();
       await auditScreen(page, `cel-${theme}-${label}`);

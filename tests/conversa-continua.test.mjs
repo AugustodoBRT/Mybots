@@ -110,6 +110,7 @@ function loadChatHarness({ desktopMode = false, homeData = { bots: [{ id: 'chief
     return exports;
   };
 
+  rn.Animated.FlatList = rn.FlatList;
   const sessionsMod = loadFile('state/sessions.js', {});
   const mascotStateMod = loadFile('mascot-state.js', {});
   const motionMod = loadFile('components/Motion.js', { react: React, 'react/jsx-runtime': require('react/jsx-runtime'), 'react-native': rn, '../desktop': desktopMod });
@@ -138,7 +139,10 @@ function loadChatHarness({ desktopMode = false, homeData = { bots: [{ id: 'chief
     '../components/Message': { LiveMessage: ({ message }) => React.createElement('article', { 'data-msg-id': message.id }, message.text) },
     '../RichMessage': { FileChip: () => null },
     '../components/QueuePanel': { QueuePanel: () => null },
-    '../components/ChatTop': { ChatTop: props => { rendered.chatTops.push(props); return React.createElement('header', { 'data-faceless': String(Boolean(props.faceless)) }, props.bot?.name); } },
+    '../components/PhoneTop': { TOP_SPACE: 160, usePhoneScroll: () => ({}), PhoneTop: props => {
+      rendered.chatTops.push(props);
+      return React.createElement('header', null, sharedMod.Avatar({ bot: props.bot, animated: true }));
+    } },
     '../components/Conversation': { WorkCard: () => null, ApprovalPrompt: () => null, AttachSheet: () => null, LimitCard: () => null, useStepTrail: () => [], limitReset: () => null, otherModel: () => null },
     '../components/MessageActions': { Actionable: ({ children }) => children, MessageActionSheet: () => null, quoteOf: () => '' },
     '../components/Motion': motionMod
@@ -201,7 +205,8 @@ test('conversa contínua do Chefe: abre na última mensagem com dias separados e
   assert.ok(html.includes('Ver mensagens anteriores'), 'botão de carregar anteriores aparece quando more=true');
   assert.ok(html.includes('Última resposta') && html.includes('Mensagem de ontem'), 'histórico contínuo aparece inteiro');
   assert.ok(!html.includes('Sugestão:'), 'ChiefHero não aparece quando há mensagens');
-  assert.equal(rendered.chatTops[0].faceless, false);
+  assert.equal(rendered.chatTops[0].bot.name, bot.name);
+  assert.equal(list.contentContainerStyle.at(-1).paddingBottom, 160, 'a lista invertida reserva espaço para o topo');
 });
 
 test('começo leve do Chefe: só quando não há mensagens, com o bichinho vivo e sugestões que escrevem na caixa', () => {
@@ -221,7 +226,8 @@ test('começo leve do Chefe: só quando não há mensagens, com o bichinho vivo 
   };
 
   const emptyHtml = render(chatMod.ChatView, baseProps);
-  assert.equal(rendered.chatTops[0].faceless, true, 'topo sem rosto duplicado na abertura vazia');
+  assert.equal(rendered.chatTops[0].bot.name, 'Pipo');
+  assert.equal(rendered.avatars.filter(avatar => avatar.bot?.id === 'chief-1').length, 1, 'a abertura vazia mostra o mascote uma vez');
   assert.match(emptyHtml, /Boa tarde, Augusto\./);
   assert.match(emptyHtml, /Diga o que precisa: Pipo cuida ou chama quem sabe\./);
   assert.equal(rendered.avatars.some(a => a.bot?.id === 'chief-1' && a.animated !== false), true, 'bichinho vivo no começo');
@@ -393,6 +399,8 @@ test('conversa contínua no navegador real: abre na última mensagem, carrega an
           createdAt
         });
       }
+      // Already read, or the opening would load back to the first unread message.
+      app.db.run('INSERT INTO metadata VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', 'read.' + chief.id, app.db.messages(chief.id).at(-1).id);
     }
     const web = createServer(async (request, response) => {
       const path = decodeURIComponent(new URL(request.url, 'http://x').pathname);

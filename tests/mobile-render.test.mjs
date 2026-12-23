@@ -52,6 +52,7 @@ async function loadMobile(file, extra = {}) {
       Easing: { bezier: () => x => x }, AccessibilityInfo: {}, Vibration: { vibrate() {} }, Keyboard: { addListener: () => ({ remove() {} }) } },
     'react-native-svg': { __esModule: true, default: host('svg'), G: host('g'), Circle: host('circle'), Path: host('path'), Text: host('text') },
     '../state/graph-layout': layout, '../state/svg-budget': budget, '../markdown': markdown, '../RichMessage': { Chart: () => null },
+    './BottomSheet': { BottomSheet: ({ visible, children }) => visible ? children : null },
     './memory-look': { look: () => LOOK, botHues: bots => new Map(bots.map((bot, i) => [bot.id, '#hue' + i])), kindHues: () => ({ chefe: '#chefe', entrega: '#entrega', arquivo: '#arquivo' }), KIND_NAMES: { chefe: 'Chefe', entrega: 'Entregas', arquivo: 'Arquivo' } },
     '../components/shared': { Avatar: () => null, IconButton: ({ label }) => React.createElement('button', { 'aria-label': label }) },
     '../state/note-view': view, '../styles': { TOP: 0 }, '../components/HistoryImport': { HistoryImport: () => null },
@@ -168,7 +169,7 @@ test('phone tabs: Conversa, Hoje, Computador and Meu bot at the bottom, the curr
   const React = require('react'); const presses = {};
   const PressScale = ({ accessibilityLabel, accessibilityRole, accessibilityState, onPress, children }) => { presses[accessibilityLabel] = onPress;
     return React.createElement('button', { role: accessibilityRole, 'aria-label': accessibilityLabel, 'aria-selected': accessibilityState?.selected }, children); };
-  const { exports, render } = await loadMobile('components/PhoneTabs.js', { ...THEMED, './Motion': { PressScale, haptic() {}, reducedMotion: () => true } });
+  const { exports, render } = await loadMobile('components/PhoneTabs.js', { ...THEMED, './Motion': { PressScale, haptic() {}, useReducedMotion: () => true } });
   const picked = [];
   const html = render(exports.PhoneTabs, { current: 'today', onPick: key => picked.push(key), dots: { today: true } });
   assert.deepEqual([...html.matchAll(/role="tab" aria-label="([^"]+)"/g)].map(match => match[1]), ['Conversa', 'Hoje', 'Computador', 'Meu bot']);

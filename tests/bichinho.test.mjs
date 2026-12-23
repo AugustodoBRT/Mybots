@@ -219,7 +219,7 @@ test('estado → pose e estado escrito (Trabalhando em…, Esperando você, Dorm
   assert.deepEqual([workingNoStep.state, workingNoStep.pose, workingNoStep.headline], ['working', 'trabalhando', 'Trabalhando em…']);
 
   const workingStep = botStateInfo(bot, { active: ['c1'], tasks: [{ id: 't1', bot_id: 'c1', state: 'running', step: 'Lendo seus e-mails' }] }, { now: day });
-  assert.deepEqual([workingStep.state, workingStep.pose, workingStep.headline], ['working', 'trabalhando', 'Trabalhando em Lendo seus e-mails']);
+  assert.deepEqual([workingStep.state, workingStep.pose, workingStep.headline], ['working', 'trabalhando', 'Lendo seus e-mails']);
 
   const waitingApproval = botStateInfo(bot, { active: ['c1'], approvals: [{ id: 'a1', botId: 'c1' }], initiative, timeZone: 'UTC' }, { now: night });
   assert.deepEqual([waitingApproval.state, waitingApproval.pose, waitingApproval.headline], ['waiting', 'acenando', 'Esperando você']);

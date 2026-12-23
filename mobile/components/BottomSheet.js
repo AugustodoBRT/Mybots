@@ -66,8 +66,8 @@ export function BottomSheet({ visible, onClose, onBack = onClose, children, styl
   if (!visible && !mounted) return null;
   return <Modal transparent visible={Boolean(visible || mounted)} animationType="none" onRequestClose={visible && dismissible ? onBack : () => {}}>
     <View style={[{ flex: 1, justifyContent: 'flex-end' }, backdropStyle]} pointerEvents={visible ? 'auto' : 'none'}>
-      <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFillObject, { backgroundColor: '#000000', opacity: shade }]} />
-      <Pressable accessible={false} style={StyleSheet.absoluteFillObject} onPress={dismissible && visible ? onClose : undefined} />
+      <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: '#000000', opacity: shade }]} />
+      <Pressable accessible={false} style={StyleSheet.absoluteFill} onPress={dismissible && visible ? onClose : undefined} />
       <Animated.View accessibilityViewIsModal style={[styles.sheet, fullScreen && { height: '100%', maxHeight: '100%', paddingHorizontal: 0, paddingBottom: 0, paddingTop: TOP, backgroundColor: C.bg }, style, { transform: [{ translateY: y }] }]}>
         <View {...drag.current.panHandlers} style={{ height: 32, justifyContent: 'center', alignItems: 'center', marginTop: fullScreen ? 0 : -10 }}>
           <View style={{ width: 40, height: 4, borderRadius: 2, backgroundColor: C.line2 }} />

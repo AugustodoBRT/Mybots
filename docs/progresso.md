@@ -2665,3 +2665,11 @@ Plano em `docs/planos/paridade-muse-duet.md`. Rodada 1 com os dois agentes no PC
 - Telas: `PhoneTop`, `BottomSheet`, `MotionRows`, `UsageMeter`, `CompletionButton`; `ChatTop` saiu.
 - O pacote do supervisor está com 583 KB de um limite de 600 KB: a próxima peça grande precisa sair dele.
 - Falta conferir em Android real: menu e voltar pela borda junto ao gesto do sistema, folha com teclado aberto, guarda do personagem no aparelho, e desempenho do bichinho em celular simples. Próxima etapa: os bots usarem o celular numa tela só deles.
+
+## 23/12/2026 — 0.94.53 (245): topo no lugar, pesquisa primeiro e ajudante igual ao Chefe
+
+- `StyleSheet.absoluteFillObject` não existe no React Native 0.86 (só no react-native-web): no Android o fundo do `PhoneTop` entrava no fluxo e empurrava a barra para o meio, e a `BottomSheet` ficava sem o fundo escuro. `tests/react-native-real.test.mjs` confere tudo o que o app usa contra o código do React Native do celular.
+- Workflow "Telas no Android" (`scripts/emulator/telas.sh`): app inteiro num Android emulado do GitHub, com prints e a posição das barras. Rodar antes de publicar mudança de tela.
+- Pesquisa: `COMMON_TOOLS_TEXT` contradizia a `WEB_GUIDANCE` e mandava abrir o navegador para consultar qualquer site. `HELPER_TEXT` pede três caminhos antes de desistir; o Chefe não transforma suposição em exigência. `PROMPT_VERSION` 21.
+- Ajudante: herda conta Google, conta da IA (mesma IA) e controle do celular ao nascer; GitHub e tela do computador seguem quem o criou (`Tools.allowed`) até a pessoa mudar no perfil dele. O `access: ask` que aparece no banco do computador é só o registro da sincronização: `defaultBotAccess` lê todos como `full`.
+- Iniciativa: falha passageira (`PASSING_FAILURE`) não vira mensagem, devolve o que ia contar e tenta o resumo de novo até 2 vezes, com 10 minutos de intervalo. Limite e login continuam aparecendo.

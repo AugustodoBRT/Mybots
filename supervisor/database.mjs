@@ -86,6 +86,8 @@ const sinceKey = (botId, roomId) => 'session.since.' + (roomId ? roomId + '.' : 
 const handoffKey = (botId, roomId) => 'session.handoff.' + (roomId ? roomId + '.' : '') + botId;
 export const HANDOFF_CHARS = 6000;
 // The answer the Chefe gives when one of its own rounds found nothing to tell (initiative.mjs SILENT).
+/** Errors that pass by themselves: the connection, the computer going away, a restart. */
+export const PASSING_FAILURE = /não conseguiu se conectar|desconectou durante|foi interrompido durante|Confira a internet/i;
 const SILENT_REPLY = /^\s*\[NADA\]\s*\.?\s*$/i;
 const initiativeText = text => String(text || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
   .replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
@@ -1244,7 +1246,7 @@ export class Database {
       (data.instructions !== undefined && (typeof data.instructions !== 'string' || data.instructions.length > 2000)) ||
       !['green','blue','purple','orange'].includes(data.color || 'green')) throw new Error('Informe nome, personalidade e cor válidos.');
     const stamp = now();
-    const bot = { id: randomUUID(), name: data.name.trim(), instructions: (data.instructions || '').trim(), color: data.color || 'green', avatar: data.avatar || 'orbit', ...(data.face ? { face: data.face } : {}), ...(data.createdBy ? { createdBy: data.createdBy } : {}), ...(data.fallback ? { fallback: { provider: data.fallback.provider, model: data.fallback.model, reasoningEffort: data.fallback.reasoningEffort } } : {}), autonomy: data.autonomy || 'ask', ...(data.access ? { access: data.access } : {}), home: data.home || 'phone', browserMode: data.access === 'basic' && browserMode({ ...data, ...selection }) === 'shared' ? 'separate' : browserMode({ ...data, ...selection }), ...selection, ...(data.aiAccount && data.aiAccount !== 'default' ? { aiAccount: data.aiAccount } : {}), createdAt: stamp, updatedAt: stamp, messages: [] };
+    const bot = { id: randomUUID(), name: data.name.trim(), instructions: (data.instructions || '').trim(), color: data.color || 'green', avatar: data.avatar || 'orbit', ...(data.face ? { face: data.face } : {}), ...(data.createdBy ? { createdBy: data.createdBy } : {}), ...(data.fallback ? { fallback: { provider: data.fallback.provider, model: data.fallback.model, reasoningEffort: data.fallback.reasoningEffort } } : {}), autonomy: data.autonomy || 'ask', ...(data.access ? { access: data.access } : {}), ...(data.phoneControl === true ? { phoneControl: true } : {}), home: data.home || 'phone', browserMode: data.access === 'basic' && browserMode({ ...data, ...selection }) === 'shared' ? 'separate' : browserMode({ ...data, ...selection }), ...selection, ...(data.aiAccount && data.aiAccount !== 'default' ? { aiAccount: data.aiAccount } : {}), createdAt: stamp, updatedAt: stamp, messages: [] };
     Object.assign(bot, defaultBotAccess(bot), { googleAccount: data.googleAccount || '' });
     this.transaction(() => {
       if (bot.googleAccount) this.addGoogleAccount(bot.googleAccount);
@@ -1384,7 +1386,8 @@ export class Database {
       const delivery = source?.routineId && source?.origin === 'routine'
         ? { routineDelivery: { id: source.routineId, title: source.routineTitle, delayed: source.delayed }, replyTo: task.message_id }
         : source?.via === 'chief' ? { replyTo: task.message_id } : {};
-      let silent = source?.feedOnly === true;
+      // One that could not even run (no connection, a restart) says nothing either: initiative.mjs tries it again. A used-up limit or a missing login stays, for the person to solve.
+      let silent = source?.feedOnly === true || Boolean(source?.initiative && state === 'failed' && !reply?.limit && PASSING_FAILURE.test(error || ''));
       if (source?.initiative && state === 'done') {
         const text = initiativeText(reply?.text);
         silent ||= SILENT_REPLY.test(String(reply?.text || '')) || EMPTY_INITIATIVE.test(text);

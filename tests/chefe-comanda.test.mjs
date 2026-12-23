@@ -29,7 +29,7 @@ function setup(t, execute) {
   const team = tools.team = new Team(db, { rooms, schedule: () => queue.schedule(), catalog: () => CATALOG, createBot: (data, selection) => db.create(data, selection) });
   queue.on('changed', change => { if (change?.event === 'task.done') team.settled(change.taskId); });
   t.after(async () => { await queue.close(); db.close(); rmSync(dir, { recursive: true, force: true }); });
-  return { db, chief, queue, team };
+  return { db, chief, queue, team, tools };
 }
 const until = async check => { for (let n = 0; n < 400; n++) { if (check()) return; await new Promise(resolve => setTimeout(resolve, 10)); } assert.fail('Estado esperado não chegou.'); };
 
@@ -89,4 +89,27 @@ test('o texto do Chefe manda comandar e não traz o freio dos outros bots', () =
   const chief = promptFor({ ...bot, isChief: true }, '1', { tools: true });
   assert.ok(chief.includes(CHIEF_TEXT)); assert.doesNotMatch(chief, /não crie bots nem salas à toa/);
   assert.match(promptFor(bot, '1', { tools: true }), /não crie bots nem salas à toa/);
+});
+
+test('o auxiliar nasce igual ao Chefe: mesmas contas, GitHub e tela do computador, até a pessoa separar', async t => {
+  const { db, chief, team, tools } = setup(t, async () => ({ text: 'ok' }));
+  db.configure(chief.id, {}, { googleAccount: 'eu@example.com' });
+  const run = { botId: chief.id, taskId: randomUUID() };
+  tools.grant(chief.id, 'github', true);
+  const made = team.create(run, { name: 'Clara' }, db.bot(chief.id));
+  const clara = db.bot(made.id);
+  assert.equal(clara.googleAccount, 'eu@example.com'); assert.equal(clara.access, 'full');
+  assert.equal(tools.policy(clara.id, 'github'), 'allow'); assert.equal(tools.policy(clara.id, 'desktop'), 'deny');
+  tools.grant(chief.id, 'desktop', true); assert.equal(tools.policy(clara.id, 'desktop'), 'allow', 'acompanha o Chefe');
+  tools.grant(clara.id, 'github', false); assert.equal(tools.policy(clara.id, 'github'), 'deny', 'a escolha da pessoa para o bot vale mais');
+  const own = db.create({ name: 'Da pessoa' }, chiefSelection);
+  assert.equal(tools.policy(own.id, 'github'), 'deny', 'bot criado pela pessoa segue o perfil dele');
+});
+
+test('pesquisa da própria IA antes do navegador, e o auxiliar não desiste na primeira busca', () => {
+  const helper = promptFor({ name: 'Clara', messages: [{ id: 'a', role: 'user', text: 'oi', status: 'complete' }] }, 'a', { tools: true });
+  assert.match(helper, /comece pela pesquisa na internet e pela leitura de páginas da sua própria IA/);
+  assert.match(helper, /pelo menos três caminhos diferentes/);
+  assert.doesNotMatch(helper, /consultar ou ver um site, link ou página, use browser_open/);
+  assert.match(CHIEF_TEXT, /O que você supôs .* vai como preferência/);
 });

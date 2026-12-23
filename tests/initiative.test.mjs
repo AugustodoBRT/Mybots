@@ -192,3 +192,49 @@ test('a morning summary missed because the device was off does not come at 1 am,
   await f.idle();
   assert.equal(f.prompts.filter(item => item.startsWith('[Resumo')).length, 1);
 });
+
+test('a morning summary cut short by the connection leaves no error in the chat, keeps what had arrived and tries again', async t => {
+  let down = true;
+  const f = await setup(t, () => { if (down) throw new Error('O Claude não conseguiu se conectar. Confira a internet e tente novamente.'); return 'Marina respondeu sobre a matrícula.'; });
+  f.set(at('2026-12-07T19:30:00')); f.tick();
+  f.email('Marina', 'Matrícula fecha sexta');
+  f.set(at('2026-12-08T08:00:00')); f.tick();
+  await until(() => f.prompts.length === 1); await f.idle();
+  await until(() => !Object.keys(f.app.initiative.local().runs || {}).length);
+  assert.equal(f.chat().length, 0, 'nada de erro vermelho na conversa');
+  assert.equal(f.notices.length, 0);
+  f.set(at('2026-12-08T08:05:00')); f.tick(); await f.idle();
+  assert.equal(f.prompts.length, 1, 'espera um pouco antes de tentar de novo');
+  down = false;
+  f.set(at('2026-12-08T08:11:00')); f.tick();
+  await until(() => f.notices.some(item => item.id === 'mybots-initiative-morning')); await f.idle();
+  assert.match(f.prompts[1], /Matrícula fecha sexta/, 'o e-mail que esperava volta para o resumo');
+  assert.doesNotMatch(f.prompts[1], /não terminou um trabalho/);
+  assert.match(f.chat().at(-1).text, /Marina respondeu/);
+});
+
+test('without connection all morning it gives up after two more tries; a used-up login stays visible', async t => {
+  let error = 'O Claude não conseguiu se conectar. Confira a internet e tente novamente.';
+  const f = await setup(t, () => { throw new Error(error); });
+  f.tick();
+  for (const time of ['08:00', '08:11', '08:22', '08:33', '08:44']) { f.set(at(`2026-12-08T${time}:00`)); f.tick(); await f.idle(); await until(() => !Object.keys(f.app.initiative.local().runs || {}).length); }
+  assert.equal(f.prompts.length, 3); assert.equal(f.chat().length, 0);
+  error = 'Entre no Claude pelo terminal com claude e o comando /login, depois tente novamente.';
+  f.set(at('2026-12-09T08:00:00')); f.tick(); await f.idle();
+  await until(() => f.chat().some(item => item.status === 'error'));
+});
+
+test('a morning summary the restart interrupted is noticed at the next tick and tried again', async t => {
+  const f = await setup(t, () => 'Bom dia, há uma prova hoje.');
+  f.set(at('2026-12-07T19:30:00')); f.tick();
+  f.set(at('2026-12-08T08:00:00'));
+  const chief = f.app.db.bot(f.chief.id), id = randomUUID();
+  // As recover() leaves it: the run ended before anyone was listening.
+  f.app.db.enqueue(chief.id, id, '[Resumo da manhã · teste]', selection, { origin: 'routine', initiative: 'morning' });
+  f.app.db.finish(id, 'failed', null, 'O supervisor foi interrompido durante esta resposta. O histórico foi preservado; tente novamente.');
+  f.app.initiative.saveLocal({ ...f.app.initiative.local(), runs: { [id]: 'morning' }, morningAt: '2026-12-09T11:00:00.000Z' });
+  f.tick(); assert.equal(f.chat().length, 0);
+  f.set(at('2026-12-08T08:11:00')); f.tick();
+  await until(() => f.prompts.length === 1); await f.idle();
+  assert.match(f.chat().at(-1).text, /prova hoje/);
+});

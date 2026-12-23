@@ -101,9 +101,11 @@ export function botStateInfo(bot, data, options = {}) {
     const runningTask = data?.tasks?.find(task => task.bot_id === bot.id && ['queued', 'running', 'waiting_approval'].includes(task.state));
     const activityStep = runningTask && data?.activity?.find(item => item.task_id === runningTask.id && /^tool_|^approval_/.test(item.kind))?.detail;
     const step = cleanStepText(options.stepDetail ?? runningTask?.step ?? activityStep ?? '');
-    const label = step ? `trabalhando em ${step}` : runningTask ? 'trabalhando em…' : 'trabalhando';
-    const headline = step ? `Trabalhando em ${step}` : 'Trabalhando em…';
-    const chatLabel = step ? `trabalhando em ${step}` : 'trabalhando em…';
+    // The step already says what is being done ("Lendo página…"): it stands alone.
+    const lower = step && /^\p{Lu}\p{Ll}/u.test(step) ? step[0].toLowerCase() + step.slice(1) : step;
+    const label = step ? lower : runningTask ? 'trabalhando em…' : 'trabalhando';
+    const headline = step ? step : 'Trabalhando em…';
+    const chatLabel = step ? lower : 'trabalhando em…';
     return { state: 'working', pose: 'trabalhando', label, headline, chatLabel, step, untilLabel: '', toneKey: 'accent' };
   }
   const quiet = quietHoursState(data?.initiative, data?.timeZone, now);

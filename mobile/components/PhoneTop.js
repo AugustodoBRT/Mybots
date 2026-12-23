@@ -52,7 +52,7 @@ export function PhoneTop({ bot, name = bot?.name || 'MyBots', state, status, sta
     </Animated.View>
   </>;
   return <View pointerEvents="box-none" style={{ position: 'absolute', top: 0, left: 0, right: 0, zIndex: 4 }}>
-    <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFillObject, { transform: [{ scaleY: shrink(1, 0.64) }, { translateY: shrink(0, -36) }] }]}>
+    <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { transform: [{ scaleY: shrink(1, 0.64) }, { translateY: shrink(0, -36) }] }]}>
       <Svg width="100%" height="100%">
         <Defs><LinearGradient id="phone-top-fade" x1="0%" y1="0%" x2="0%" y2="100%">
           <Stop offset="32%" stopColor={C.bg} /><Stop offset="72%" stopColor={C.bg} stopOpacity={0.94} /><Stop offset="100%" stopColor={C.bg} stopOpacity={0} />

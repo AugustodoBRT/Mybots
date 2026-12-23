@@ -238,7 +238,7 @@ export function NotificationsScreen({ data = {}, call, version = 0, onBack, onOp
               <Text style={s.title} numberOfLines={2}>{header}</Text>
               {unread ? <View accessibilityLabel="Não lida" style={s.dot} /> : null}
             </View>
-            {item.text ? <Text style={s.body}>{item.text}</Text> : null}
+            {item.text ? <Text style={s.body} numberOfLines={3}>{item.text}</Text> : null}
             {approvalInfo ? <Text style={[s.status, pendingApproval && { color: C.amber }]}>{approvalInfo}</Text> : null}
             {item.silent && !approvalInfo ? <Text style={s.status}>Chegou no silêncio</Text> : null}
           </View>

@@ -2,6 +2,15 @@
 // ainda não viu. A primeira entrada precisa ser a versão do app (versionName): um teste confere a cada entrega.
 // kind: 'novo' (algo que não existia), 'melhoria' (algo que ficou melhor) ou 'correcao' (algo que estava errado).
 export const CHANGELOG = [
+  { version: '0.94.53', date: '2026-12-23', items: [
+    ['correcao', 'O bot, o menu e o botão "…" voltaram para o topo da tela no celular. Na 0.94.52 eles ficavam no meio, por cima da conversa.'],
+    ['correcao', 'As janelas que sobem de baixo voltaram a escurecer o fundo e a fechar com um toque fora.'],
+    ['melhoria', 'Os bots procuram primeiro com a pesquisa da própria IA, que é mais rápida, e só abrem o navegador quando a página não vem assim, precisa de login ou de cliques.'],
+    ['melhoria', 'O bot que o Chefe cria nasce com a mesma conta Google, o mesmo GitHub e o mesmo acesso à tela do computador que ele.'],
+    ['melhoria', 'O ajudante tenta outros caminhos antes de dizer que não deu, e o Chefe devolve o trabalho a ele em vez de refazer tudo sozinho.'],
+    ['melhoria', 'Se a internet falhar na hora do resumo da manhã, o bot tenta de novo sem deixar um erro na conversa.'],
+    ['melhoria', 'Avisos mais curtos na lista: toque para ler tudo na conversa.']
+  ] },
   { version: '0.94.52', date: '2026-12-23', items: [
     ['novo', 'O personagem é seu: descreva como ele deve ser (roupa, cabelo, cor, acessório) em Meu bot, Visual, ou peça na conversa, e ele é desenhado e passa a se mexer com esse visual. O desenho usa o ChatGPT conectado e leva cerca de 1 minuto.'],
     ['novo', 'O Chefe comanda a equipe: em trabalhos grandes ele cria sozinho os bots de que precisa, escolhe para cada um o modelo mais barato que dá conta, acompanha, confere e entrega o resultado. Pedidos simples ele mesmo responde.'],

@@ -12,6 +12,7 @@ Tudo fica em `.build-tools/` (fora do Git). O login do Codex no emulador é sepa
 - `node post-notification.mjs Gmail "título" "texto"` simula uma notificação chegando ao supervisor.
 - `node send-file.mjs <botId> <arquivo> "mensagem"` manda um anexo como o botão ＋ do app e espera a resposta.
 - `screen.sh <arquivo.png>` tira print da tela.
+- `telas.sh <pasta>` percorre as telas principais, tira print de cada uma e falha se as barras estiverem fora do lugar. No GitHub, o workflow "Telas no Android" faz tudo isso numa máquina limpa: rode antes de publicar mudança de tela.
 - `node seed-long.mjs [5000] [3000]` cria o bot "Histórico longo" com milhares de mensagens e a "Sala longa" com milhares mais (Markdown, tabelas, código, anexos), direto no banco do emulador, para medir abrir e rolar conversas longas.
 
 Cuidados aprendidos:

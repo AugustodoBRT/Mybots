@@ -164,6 +164,11 @@ export class Tools {
   allowed(botId, tool) {
     const saved = this.db.get('SELECT body FROM grants WHERE bot_id=? AND tool=?', botId, tool)?.body;
     if (chiefOnly(tool)) return this.db.requireBot(botId).isChief && saved !== 'false';
+    // A helper works with what its maker was given, until the person sets it apart: the same GitHub, the same computer screen.
+    if (saved === undefined && ['github', 'desktop'].includes(tool)) for (let bot = this.db.bot(botId), step = 0; bot?.createdBy && step < 5; step++) {
+      bot = this.db.bot(bot.createdBy); if (!bot || bot.deletedAt) break;
+      const given = this.saved(bot.id, tool); if (given !== undefined) return given === 'true';
+    }
     return saved === undefined ? Boolean(TOOL_DEFINITIONS.find(item => item.name === tool)?.defaultAllowed) : saved === 'true';
   }
   /**

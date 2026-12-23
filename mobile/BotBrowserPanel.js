@@ -1,9 +1,10 @@
+import { BottomSheet } from './components/BottomSheet';
 import { desktop as desktopWindow } from './desktop';
 import { textEdit, protectEdit } from './browser-input';
 import { touchPoint, zoomAt } from './browser-coordinates';
 import { browserMode, ownAccountBrowser } from './local';
 import React, { useEffect, useRef, useState } from 'react';
-import { View, Text, Pressable, StyleSheet, PixelRatio, Image, PanResponder, TextInput, Modal, StatusBar, ScrollView, ActivityIndicator, useWindowDimensions } from 'react-native';
+import { Modal, View, Text, Pressable, StyleSheet, PixelRatio, Image, PanResponder, TextInput, StatusBar, ScrollView, ActivityIndicator, useWindowDimensions } from 'react-native';
 import { BotBrowserView, BotFrameView, browserAction, browserInfo, browserPresentation, browserInput, nativeAvailable, walletRules, walletFreeze } from './native';
 import { C, F, Icon, themed } from './theme';
 
@@ -125,10 +126,10 @@ const formatSize = size => size >= 1048576 ? `${(size / 1048576).toFixed(1).repl
 const formatTime = at => { const date = new Date(at); return isNaN(date) ? '' : date.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }); };
 
 /** Files the bot's browser downloaded: on the phone they are already the bot's files; on the computer they stay there until opened or sent. */
-export function BrowserDownloads({ bot, call, onFile, onClose }) {
+export function BrowserDownloads({ visible = true, bot, call, onFile, onClose }) {
   const [list, setList] = useState(null); const [busy, setBusy] = useState(null); const [note, setNote] = useState('');
   const load = () => call('browser.downloads', { botId: bot.id }).then(setList).catch(e => setList({ files: [], pcError: e.message }));
-  useEffect(() => { load(); const listener = (event, data) => { if (event === 'browser.download' && data?.botId === bot.id) load(); }; browserEvents.add(listener); return () => browserEvents.delete(listener); }, [bot.id]);
+  useEffect(() => { if (!visible) return; load(); const listener = (event, data) => { if (event === 'browser.download' && data?.botId === bot.id) load(); }; browserEvents.add(listener); return () => browserEvents.delete(listener); }, [bot.id, visible]);
   const act = async (file, send) => {
     setBusy(file.id + (send ? ':send' : '')); setNote('');
     try {
@@ -136,7 +137,7 @@ export function BrowserDownloads({ bot, call, onFile, onClose }) {
       else { const saved = await call('browser.download.open', { botId: bot.id, id: file.id }); onClose(); onFile?.(saved); }
     } catch (e) { setNote(e.message); } finally { setBusy(null); }
   };
-  return <Modal visible transparent animationType="slide" onRequestClose={onClose}><View style={styles.sheetBack}><View style={styles.sheet}>
+  return <BottomSheet visible={visible} onClose={onClose}>
     <View style={styles.sheetHead}><Icon name="download" size={18} color={C.accent} /><Text style={styles.sheetTitle}>Downloads do navegador</Text>
       <Pressable accessibilityRole="button" accessibilityLabel="Fechar downloads" hitSlop={8} onPress={onClose} style={styles.tool}><Icon name="close" size={17} color={C.text2} /></Pressable></View>
     <Text style={styles.hint}>Arquivos que o navegador de {bot.name} baixou. Os do celular já são arquivos do bot; os do computador ficam em ~/.mybots-pc/downloads até você abrir ou enviar.</Text>
@@ -150,7 +151,7 @@ export function BrowserDownloads({ bot, call, onFile, onClose }) {
       <Pressable accessibilityRole="button" disabled={Boolean(busy)} onPress={() => act(file, false)} style={styles.key}>{busy === file.id ? <ActivityIndicator color={C.accent} size="small" /> : <Text style={styles.keyText}>Abrir</Text>}</Pressable>
       <Pressable accessibilityRole="button" disabled={Boolean(busy)} onPress={() => act(file, true)} style={styles.key}>{busy === file.id + ':send' ? <ActivityIndicator color={C.accent} size="small" /> : <Text style={styles.keyText}>Enviar ao bot</Text>}</Pressable>
     </View>)}</ScrollView>
-  </View></View></Modal>;
+  </BottomSheet>;
 }
 
 // Pictures of the timeline, fetched once per step.
@@ -234,7 +235,8 @@ export function BrowserTimeline({ bot, call, working }) {
         <Text style={styles.stepText} numberOfLines={2}>{step.caption}</Text>
       </Pressable>)}
     </ScrollView> : null}
-    {current ? <Modal visible transparent animationType="fade" onRequestClose={() => setOpen(null)}><View style={styles.viewerBack}><View style={styles.viewer}>
+    <BottomSheet visible={Boolean(current)} onClose={() => setOpen(null)} style={styles.viewer}>
+      {current ? <>
       <View style={styles.sheetHead}><Text style={[styles.sheetTitle, { flex: 1 }]} numberOfLines={2}>{current.caption}</Text>
         <Pressable accessibilityRole="button" accessibilityLabel="Fechar" hitSlop={8} onPress={() => setOpen(null)} style={styles.tool}><Icon name="close" size={17} color={C.text2} /></Pressable></View>
       <StepImage key={current.id} step={current} call={call} style={[styles.viewerImage, { aspectRatio: current.width && current.height ? current.width / current.height : 1.6 }]} />
@@ -244,7 +246,8 @@ export function BrowserTimeline({ bot, call, working }) {
         <Pressable accessibilityRole="button" disabled={index <= 0} onPress={() => setOpen(shown[index - 1].id)} style={[styles.key, index <= 0 && { opacity: 0.4 }]}><Text style={styles.keyText}>‹ Anterior</Text></Pressable>
         <Pressable accessibilityRole="button" disabled={index >= shown.length - 1} onPress={() => setOpen(shown[index + 1].id)} style={[styles.key, index >= shown.length - 1 && { opacity: 0.4 }]}><Text style={styles.keyText}>Próximo ›</Text></Pressable>
       </View>
-    </View></View></Modal> : null}
+    </> : null}
+    </BottomSheet>
   </View>;
 }
 
@@ -420,7 +423,7 @@ function PcBrowserLive({ bot, call, assumed: assumedByBot, busy, error, control,
     <AddressRow win={desktopWindow} url={frame?.url} enabled={assumed} back={tabbar ? tabbar.back : true} forward={tabbar?.forward} onBack={() => send({ type: 'back' })} onForward={() => send({ type: 'forward' })} onReload={() => send({ type: 'reload' })} onOpen={url => send({ type: 'open', url })}
       placeholder={state === 'closed' ? 'Fechado' : assumed ? 'Toque aqui para digitar um endereço.' : 'Ainda não abriu nenhuma página.'} />
     {notice ? <Pressable accessibilityRole="button" onPress={() => { setDownloads(true); setNotice(null); }} style={styles.notice}><Icon name="download" size={14} color={C.accent} /><Text style={[styles.hint, { flex: 1, color: C.text2 }]} numberOfLines={1}>{notice.name} baixado · ver downloads</Text></Pressable> : null}
-    {downloads ? <BrowserDownloads bot={bot} call={call} onFile={onFile} onClose={() => setDownloads(false)} /> : null}
+    <BrowserDownloads visible={downloads} bot={bot} call={call} onFile={onFile} onClose={() => setDownloads(false)} />
     <View ref={liveNode} style={[styles.live, assumed || side ? styles.fullFrame : { aspectRatio: frame ? frame.width / frame.height : 1.6 }, assumed && styles.frameAssumed, desktopWindow && styles.winFrame]}
       onLayout={event => { const layout = event.nativeEvent.layout; area.current = layout; setAreaSize({ width: layout.width, height: layout.height }); const next = { maxWidth: PixelRatio.getPixelSizeForLayoutSize(layout.width), maxHeight: PixelRatio.getPixelSizeForLayoutSize(layout.height), cssWidth: layout.width, cssHeight: layout.height }; setViewport(current => current?.maxWidth === next.maxWidth && current?.maxHeight === next.maxHeight ? current : next); }} {...responder.panHandlers}>
       {/* The page keeps its proportions: a desktop page on a standing phone gets bands instead of being stretched. */}
@@ -508,7 +511,7 @@ export default function BotBrowserPanel({ bot, browser, onControl, onClose, call
     </View>
     {page?.url && page.url !== 'about:blank' ? <TabStrip tabs={[{ tab: 1, title: page.title, url: page.url, icon: page.icon, active: true }]} enabled={false} /> : null}
     <AddressRow url={page?.url} enabled={assumed} back={page?.back} forward={page?.forward} onBack={() => act('back')} onForward={() => act('forward')} onReload={() => act('reload')} placeholder="Ainda não abriu nenhuma página." />
-    {downloads ? <BrowserDownloads bot={bot} call={call} onFile={onFile} onClose={() => setDownloads(false)} /> : null}
+    <BrowserDownloads visible={downloads} bot={bot} call={call} onFile={onFile} onClose={() => setDownloads(false)} />
     {/* the page leaves room for the button below it: on a tall phone the frame alone filled the screen and Assumir fell off the end */}
     <View style={[styles.frame, (assumed || side) && styles.fullFrame, assumed && styles.frameAssumed, !assumed && !side && { aspectRatio: undefined, height: Math.round(windowHeight * 0.5) }]}>
       <BotBrowserView botId={bot.id} separate={!shared} interactive={assumed} style={StyleSheet.absoluteFill} onPage={event => { setPage(event.nativeEvent); if (event.nativeEvent.action) showAction(event.nativeEvent.action); }} />
@@ -552,7 +555,6 @@ const styles = themed(() => ({
   caption: { position: 'absolute', left: 8, top: 8, right: 8, alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 12, backgroundColor: '#090B10E6' },
   captionText: { flexShrink: 1, color: C.text, fontFamily: F.b, fontSize: 12 },
   notice: { flexDirection: 'row', alignItems: 'center', gap: 7, paddingHorizontal: 10, paddingVertical: 7, borderRadius: 12, backgroundColor: C.surface2, borderWidth: 1, borderColor: C.accent + '66' },
-  sheetBack: { flex: 1, justifyContent: 'flex-end', backgroundColor: '#000000AA' },
   sheet: { padding: 16, paddingBottom: 26, gap: 10, borderTopLeftRadius: 24, borderTopRightRadius: 24, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line2, width: '100%', maxWidth: 720, alignSelf: 'center' },
   sheetHead: { flexDirection: 'row', alignItems: 'center', gap: 9 }, sheetTitle: { flex: 1, color: C.text, fontFamily: F.x, fontSize: 16 },
   download: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 10, borderRadius: 14, backgroundColor: C.surface2, borderWidth: 1, borderColor: C.line },
@@ -560,7 +562,6 @@ const styles = themed(() => ({
   timelineHead: { flexDirection: 'row', alignItems: 'center', gap: 7 }, timelineTitle: { flex: 1, color: C.sky, fontFamily: F.b, fontSize: 13 },
   step: { width: 128, gap: 5 }, stepImage: { width: 128, height: 80, borderRadius: 10, backgroundColor: C.surface2, borderWidth: 1, borderColor: C.line },
   stepText: { color: C.text2, fontFamily: F.m, fontSize: 11, lineHeight: 15 },
-  viewerBack: { flex: 1, justifyContent: 'center', padding: 14, backgroundColor: '#000000CC' },
   viewer: { padding: 14, gap: 10, borderRadius: 22, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line2, width: '100%', maxWidth: 900, alignSelf: 'center' },
   viewerImage: { width: '100%', borderRadius: 12, backgroundColor: C.surface2 },
   panel: { marginHorizontal: 12, marginTop: 10, marginBottom: 6, padding: 10, borderRadius: 24, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line2, gap: 9 },

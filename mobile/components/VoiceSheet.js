@@ -1,7 +1,7 @@
+import { BottomSheet } from './BottomSheet';
 import { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Animated, Easing, Modal, Pressable, Text, View } from 'react-native';
+import { AccessibilityInfo, Animated, Easing, Pressable, Text, View } from 'react-native';
 import { C, F, Icon, themed } from '../theme';
-import { TOP } from '../styles';
 import { column, desktop } from '../desktop';
 import { RoundButton } from './kit';
 import BotAvatar from '../BotAvatar';
@@ -11,7 +11,7 @@ const WEIGHTS = [0.24, 0.46, 0.76, 0.4, 1, 0.6, 0.86, 0.34, 0.66, 0.28];
 const s = themed(() => ({
   screen: { flex: 1, backgroundColor: C.bg },
   inner: { flex: 1, ...(desktop ? { ...column, width: '100%' } : {}) },
-  top: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingTop: desktop ? 18 : TOP + 10, paddingBottom: 10, paddingHorizontal: 18 },
+  top: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingTop: desktop ? 18 : 4, paddingBottom: 10, paddingHorizontal: 18 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 18, paddingHorizontal: 28 },
   headline: { color: C.text, fontFamily: F.b, fontSize: 22, textAlign: 'center' },
   wave: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, height: 70 },
@@ -57,7 +57,7 @@ export function VoiceSheet({ voice, bot, label, onEdit, onSend, onCancel }) {
 
   const rawLevel = Math.max(0.18, Math.min(1, voice?.level || 0.35));
 
-  return <Modal visible={Boolean(voice)} animationType="fade" onRequestClose={onCancel}>
+  return <BottomSheet visible={Boolean(voice)} onClose={onCancel} fullScreen>
     <View style={s.screen}>
       <View style={s.inner}>
         <View style={s.top}>
@@ -93,5 +93,5 @@ export function VoiceSheet({ voice, bot, label, onEdit, onSend, onCancel }) {
         </View>
       </View>
     </View>
-  </Modal>;
+  </BottomSheet>;
 }

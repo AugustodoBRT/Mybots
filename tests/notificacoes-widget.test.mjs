@@ -385,6 +385,8 @@ test('tela de Notificações (NotificationsScreen): sem referências soltas, fil
       Avatar: ({ bot }) => React.createElement('i', null, bot?.name || ''),
       ApprovalCard: ({ approval }) => React.createElement('div', null, approval?.title || 'Aprovação')
     },
+    '../components/Motion': { PressScale: host('button') },
+    '../components/MotionRows': { MotionRows: ({ rows, render }) => rows.map(render) },
     '../components/Message': { DecisionCard: () => null },
     '../components/Activity': { ActivityFeed: ({ empty }) => empty || null },
     '../components/kit': {

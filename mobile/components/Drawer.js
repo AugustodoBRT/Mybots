@@ -20,12 +20,12 @@ const s = themed(() => ({
   tool: { width: 52, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center', backgroundColor: C.surface },
   find: { flex: 1, height: 52, borderRadius: 26, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 18, backgroundColor: C.surface },
   findText: { color: C.muted, fontFamily: F.m, fontSize: 16 },
-  item: { flexDirection: 'row', alignItems: 'center', gap: 16, minHeight: 54, paddingHorizontal: 12, borderRadius: 18 },
+  item: { flexDirection: 'row', alignItems: 'center', gap: 16, minHeight: 56, paddingHorizontal: 12, borderRadius: 18 },
   itemRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  itemEnd: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
-  sideItem: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44, paddingLeft: 24, paddingRight: 10, borderRadius: 14 },
+  itemEnd: { width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center' },
+  sideItem: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 56, paddingLeft: 24, paddingRight: 10, borderRadius: 14 },
   sideText: { color: C.text2, fontFamily: F.m, fontSize: 14, lineHeight: 19 },
-  sideAll: { minHeight: 44, justifyContent: 'center', paddingLeft: 56, paddingRight: 10, borderRadius: 14 },
+  sideAll: { minHeight: 56, justifyContent: 'center', paddingLeft: 56, paddingRight: 10, borderRadius: 14 },
   sideAllText: { color: C.accent, fontFamily: F.s, fontSize: 13 },
   itemOn: { backgroundColor: C.surface },
   itemIcon: { width: 24, height: 24, alignItems: 'center', justifyContent: 'center' },
@@ -48,7 +48,7 @@ export function botStatus(bot, data) {
   return {};
 }
 
-const SPRING = { stiffness: 320, damping: 34, mass: 0.9, overshootClamping: true, restDisplacementThreshold: 0.002, restSpeedThreshold: 0.01, useNativeDriver: true };
+const SPRING = { stiffness: 440, damping: 33, mass: 0.75, overshootClamping: true, restDisplacementThreshold: 0.005, restSpeedThreshold: 0.035, useNativeDriver: true };
 
 /**
  * The side menu, under the app: opening it slides the whole screen to the right with the finger, like a sheet of paper over the menu,
@@ -62,16 +62,25 @@ export function Drawer({ visible, onOpen, onClose, canDrag = true, items, head, 
   const progress = useRef(new Animated.Value(0)).current;
   const [out, setOut] = useState(visible);
   const now = useRef({}); now.current = { visible, reach, canDrag, reduced, onOpen, onClose };
+  const deadline = useRef(null);
+  const stopSettling = () => { clearTimeout(deadline.current); progress.stopAnimation(); };
   const settle = (open, velocity = 0) => {
+    stopSettling();
     if (now.current.reduced) { progress.setValue(open ? 1 : 0); setOut(open); return; }
-    Animated.spring(progress, { ...SPRING, toValue: open ? 1 : 0, velocity }).start(({ finished }) => { if (finished && !open) setOut(false); });
+    Animated.spring(progress, { ...SPRING, toValue: open ? 1 : 0, velocity }).start(({ finished }) => {
+      if (finished) { clearTimeout(deadline.current); if (!open) setOut(false); }
+    });
+    deadline.current = setTimeout(() => {
+      progress.stopAnimation(); progress.setValue(open ? 1 : 0); setOut(open);
+    }, 330);
   };
   const dragging = useRef(false);
   useEffect(() => {
     if (visible) { Keyboard.dismiss?.(); setOut(true); }
     if (!dragging.current) settle(visible);
     dragging.current = false;
-  }, [visible]);
+  }, [visible, reduced]);
+  useEffect(() => stopSettling, []);
   useEffect(() => {
     if (!visible) return undefined;
     const back = BackHandler?.addEventListener?.('hardwareBackPress', () => { now.current.onClose(); return true; });
@@ -95,9 +104,9 @@ export function Drawer({ visible, onOpen, onClose, canDrag = true, items, head, 
     };
     hand.current = PanResponder.create({
       onMoveShouldSetPanResponderCapture: (_, gesture) => wants(gesture),
-      onPanResponderGrant: () => { Keyboard.dismiss?.(); setOut(true); progress.stopAnimation(); },
-      onPanResponderMove: (_, { dx }) => { const { visible: open, reach: far } = now.current; progress.setValue(Math.min(1, Math.max(0, (open ? 1 : 0) + dx / far))); },
-      onPanResponderRelease: finish, onPanResponderTerminate: finish, onPanResponderTerminationRequest: () => false
+      onPanResponderGrant: () => { Keyboard.dismiss?.(); if (!now.current.reduced) setOut(true); stopSettling(); },
+      onPanResponderMove: (_, { dx }) => { const { visible: open, reach: far, reduced: still } = now.current; if (!still) progress.setValue(Math.min(1, Math.max(0, (open ? 1 : 0) + dx / far))); },
+      onPanResponderRelease: finish, onPanResponderTerminate: () => settle(now.current.visible), onPanResponderTerminationRequest: () => false
     });
   }
   const leave = item => { if (!item.keepOpen) onClose(); item.onPress?.(); };

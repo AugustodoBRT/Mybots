@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Modal, Pressable, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import { Card, Group, Heading, Note, Page, Pill, RoundButton, Row, TopBar } from '../components/kit';
 import { C, F, Icon, themed } from '../theme';
 import { BOTTOM } from '../styles';
@@ -49,7 +49,7 @@ function groupOf({ trigger }) {
 }
 
 function Head({ title, onBack, onNew }) {
-  return <TopBar title={title} left={onBack && <RoundButton icon="back" label="Voltar" onPress={onBack} />}
+  return <TopBar prominent title={title} left={onBack && <RoundButton icon="back" label="Voltar" onPress={onBack} />}
     right={onNew && <RoundButton icon="plus" label="Nova rotina" onPress={onNew} />} />;
 }
 
@@ -138,32 +138,25 @@ export function RoutinesScreen({ routines = [], bots = [], timeZone, selected, o
       {error ? <Note style={s.error}>{error}</Note> : null}
       {upcoming.length ? <>
         <Heading>Próximas execuções</Heading>
-        <Group rows={upcoming.map(item => ({ key: item.id, icon: 'clock', title: item.title, sub: stamp(item.effectiveRunAt || item.nextRunAt, timeZone), onPress: () => open(item.id) }))} />
+        <Group flat rows={upcoming.map(item => ({ key: item.id, icon: 'clock', title: item.title, sub: stamp(item.effectiveRunAt || item.nextRunAt, timeZone), onPress: () => open(item.id) }))} />
       </> : null}
       {groups.map(group => {
         const entries = rows.filter(item => groupOf(item) === group);
         if (!entries.length) return null;
-        return <View key={group}><Heading>{group}</Heading><Card>{entries.map((item, index) => {
+        return <View key={group}><Heading>{group}</Heading><Group flat rows={entries.map(item => {
           const finished = item.trigger.type === 'once' && !item.nextRunAt && Boolean(item.lastRunAt);
-          const summary = `${item.label} · ${botOf(item).name}${item.lastRunAt ? `\nÚltima: ${stamp(item.lastRunAt, timeZone, false)}` : ''}${item.lastResult ? ` · ${item.lastResult}` : ''}`;
-          return <View key={item.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, borderTopWidth: index ? 1 : 0, borderTopColor: C.line }}>
-            <View style={{ flex: 1 }}><Row first icon={item.kind === 'reminder' ? 'bell' : 'bolt'} title={item.title} sub={summary} subLines={3} onPress={() => open(item.id)} end={null} /></View>
-            {finished ? <Icon name="check" size={18} color={C.good} /> : <RoutineSwitch value={item.enabled} label={`Ativar ${item.title}`} disabled={Boolean(pending)} onPress={() => mutate('routine.update', item.id, { enabled: !item.enabled })} />}
-          </View>;
-        })}</Card></View>;
+          return { key: item.id, icon: item.kind === 'reminder' ? 'bell' : 'bolt', title: item.title,
+            sub: [item.label, botOf(item).name].filter(Boolean).join(' · '), onPress: () => open(item.id),
+            end: finished ? <Icon name="check" size={18} color={C.good} /> :
+              <RoutineSwitch value={item.enabled} label={`Ativar ${item.title}`} disabled={Boolean(pending)} onPress={() => mutate('routine.update', item.id, { enabled: !item.enabled })} /> };
+        })} /></View>;
       })}
       {!rows.length ? <Card style={s.empty}>
         <Icon name="bolt" size={26} color={C.accent} />
         <Text style={s.emptyTitle}>Nenhuma rotina ainda</Text>
         <Note style={s.emptyNote}>Crie conversando. Experimente “todo dia útil às 7h me diga o tempo”.</Note>
         {onDraft ? <Pill title="Criar rotina" onPress={() => onDraft(NEW_ROUTINE)} /> : null}
-      </Card> : <Note>Crie conversando. Experimente “todo dia útil às 7h me diga o tempo”.</Note>}
+      </Card> : null}
     </Page>
   </View>;
-}
-
-export function RoutinesSheet({ visible, onClose, selected, onSelect, ...props }) {
-  return <Modal visible={visible} animationType="slide" onRequestClose={selected ? () => onSelect(null) : onClose}>
-    {visible && <RoutinesScreen {...props} selected={selected} onSelect={onSelect} onClose={onClose} />}
-  </Modal>;
 }

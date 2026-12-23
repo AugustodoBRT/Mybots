@@ -1,11 +1,14 @@
+import { BottomSheet } from './BottomSheet';
+import { UsageMeter, settingsUsage } from './UsageMeter';
+import { ScreenFade } from './ScreenFade';
 import { useEffect, useRef, useState } from 'react';
 import { PhoneSetup } from './PhoneSetup';
-import { Modal, View, Text, Pressable, ScrollView, TextInput, useWindowDimensions } from 'react-native';
+import { BackHandler, View, Text, Pressable, ScrollView, TextInput, useWindowDimensions } from 'react-native';
 import { styles } from '../styles';
 import { C, Icon, F, themed } from '../theme';
 import { embeddedEnabled, embeddedSupported, nativeAvailable, passwordsList } from '../native';
 import { desktop, desktopBus } from '../desktop';
-import { Avatar, PersonName, ComputerPanel, DesktopPair, WidgetRow, PhoneAccess, ScreenOff, UpdateCard, WalletPanel } from './shared';
+import { Avatar, resetLabel, WINDOW_NAMES, PersonName, ComputerPanel, DesktopPair, WidgetRow, PhoneAccess, ScreenOff, UpdateCard, WalletPanel } from './shared';
 import { GoogleAccounts } from './GoogleAccounts';
 import { AiAccounts } from './AiAccounts';
 import { EmbeddedConnect } from './EmbeddedConnect';
@@ -280,6 +283,11 @@ export function SettingsSheet({ visible, inline, onClose, a }) {
   const subpages = { passwords: ['Senhas guardadas', 'secrets'], setup: ['Tudo só no celular', 'devices'], controls: ['Tabelas e limites', 'permissions'] };
   const title = subpages[active]?.[0] || categories.find(item => item.key === active)?.title || 'Ajustes';
   const back = () => page ? setPage(subpages[page]?.[1] || null) : onClose();
+  useEffect(() => {
+    if (!shownSheet || !inline || desktop) return;
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => { back(); return true; });
+    return () => subscription.remove();
+  }, [shownSheet, inline, page, onClose]);
   const openProfile = (bot, tab) => { onClose(); a.openProfile(bot, tab); };
   const savePerson = async patch => { await a.call('person.update', patch); await a.reload(); };
   const onGuide = () => { onClose(); desktopBus.emit('open-guide'); };
@@ -425,23 +433,40 @@ export function SettingsSheet({ visible, inline, onClose, a }) {
     return null;
   };
 
+  const navigationRows = shown.map(item => ({
+    key: item.key, title: item.title, sub: desktop || query.trim() ? item.summary : undefined, icon: item.icon, onPress: () => setPage(item.key),
+    tint: wide && active === item.key ? C.accent : undefined, active: wide && active === item.key
+  }));
+  const plans = desktop ? [] : settingsUsage(data);
+  const groups = [['general', 'appearance', 'initiative'], ['ai', 'connectors', 'browser', 'permissions', 'secrets', 'wallet'], ['devices', 'backup', 'report']];
   const navigation = <Page tabs={false}>
+    {!desktop ? <Card style={{ paddingVertical: 16, marginBottom: 12, gap: 10 }}>
+      <Text style={{ color: C.text, fontFamily: F.r, fontSize: 22 }}>Uso das assinaturas</Text>
+      {plans.length ? plans.map(({ provider, name, plan, limit }) => <View key={provider}>
+        <Text style={styles.optionLabel}>{name}{plan ? ` · Plano ${plan}` : ''}</Text>
+        <Text style={styles.optionDetail}>{[
+          limit && WINDOW_NAMES[limit.key],
+          limit?.resetsAt && Number.isFinite(Date.parse(limit.resetsAt)) ? resetLabel(limit.resetsAt) : limit ? 'Renovação não informada' : 'Uso ainda não informado'
+        ].filter(Boolean).join(' · ')}</Text>
+        {limit ? <UsageMeter used={limit.used} /> : null}
+      </View>) : <Note style={{ textAlign: 'left', paddingHorizontal: 0 }}>Nenhuma leitura de uso disponível.</Note>}
+      {phone ? <Pill title="IAs e contas" ghost onPress={() => setPage('ai')} /> : null}
+    </Card> : null}
     <View style={s.search}>
       <Icon name="search" size={18} color={C.muted} />
       <TextInput accessibilityLabel="Buscar um ajuste" value={query} onChangeText={setQuery} placeholder="Buscar um ajuste"
         placeholderTextColor={C.muted} autoCorrect={false} style={s.searchInput} />
     </View>
-    {shown.length ? group(shown.map(item => ({
-      key: item.key, title: item.title, sub: item.summary, icon: item.icon, onPress: () => setPage(item.key),
-      tint: wide && active === item.key ? C.accent : undefined,
-      active: wide && active === item.key
-    }))) : <Note>Nenhum ajuste encontrado.</Note>}
+    {shown.length ? desktop ? group(navigationRows) : <View style={{ gap: 14, paddingTop: 8 }}>
+      {(query.trim() ? [navigationRows] : groups.map(keys => keys.flatMap(key => navigationRows.filter(row => row.key === key))))
+        .map((rows, index) => <Group key={index} setting rows={rows} />)}
+    </View> : <Note>Nenhum ajuste encontrado.</Note>}
   </Page>;
   const pane = active === 'passwords' ? <View style={{ flex: 1, paddingHorizontal: 16 }}><PasswordsScreen bots={bots} onChanged={setPasswords} /></View> :
     <Page key={active} tabs={false}>{body(active)}</Page>;
   const header = <TopBar title={title}
-    left={page && !wide ? <RoundButton icon="back" label="Voltar" onPress={back} /> : null}
-    right={inline && wide ? null : <RoundButton icon="close" label="Fechar os ajustes" onPress={onClose} />} />;
+    left={!desktop || (page && !wide) ? <RoundButton icon="back" label="Voltar" onPress={back} /> : null}
+    right={!desktop || (inline && wide) ? null : <RoundButton icon="close" label="Fechar os ajustes" onPress={onClose} />} />;
   const inner = <View style={s.screen}>
     {wide ? <View style={{ flex: 1, flexDirection: 'row' }}>
       <View style={{ width: 300 }}>
@@ -452,16 +477,19 @@ export function SettingsSheet({ visible, inline, onClose, a }) {
         <TopBar title={title} left={subpages[active] ? <RoundButton icon="back" label="Voltar" onPress={back} /> : null} />
         {pane}
       </View>
-    </View> : <>{header}{active ? pane : navigation}</>}
-    {importing ? <HistoryImport visible call={a.call} onClose={() => setImporting(false)}
-      onOpenChief={a.openChief ? () => { onClose(); a.openChief(); } : null} /> : null}
-    {resetOpen ? <ResetSheet onClose={() => setResetOpen(false)} onReset={a.resetApp} /> : null}
+    </View> : desktop ? <>{header}{active ? pane : navigation}</> :
+      <ScreenFade screen={active || 'settings-home'} order={active ? subpages[active] ? 5 : 4 : 0} onBack={active ? back : undefined}>
+        <View style={{ flex: 1 }}>{header}{active ? pane : navigation}</View>
+      </ScreenFade>}
+    <HistoryImport visible={importing} call={a.call} onClose={() => setImporting(false)}
+      onOpenChief={a.openChief ? () => { onClose(); a.openChief(); } : null} />
+    <ResetSheet visible={resetOpen} onClose={() => setResetOpen(false)} onReset={a.resetApp} />
   </View>;
   if (inline) return inner;
-  return <Modal visible={Boolean(visible)} animationType="slide" onRequestClose={back}>{visible ? inner : null}</Modal>;
+  return <BottomSheet visible={Boolean(visible)} onClose={onClose} onBack={back} fullScreen>{visible ? inner : null}</BottomSheet>;
 }
 
-export function ResetSheet({ onClose, onReset }) {
+export function ResetSheet({ visible = true, onClose, onReset }) {
   const [confirmation, setConfirmation] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -476,10 +504,8 @@ export function ResetSheet({ onClose, onReset }) {
     catch (failure) { setError(failure.message || 'Não consegui resetar o MyBots. Tente de novo.'); }
     finally { submitting.current = false; setBusy(false); }
   };
-  return <Modal visible transparent animationType="fade" onRequestClose={close}>
-    <View style={styles.sheetBackdrop}>
-      <View style={[styles.sheet, { maxWidth: 520 }]} accessibilityViewIsModal>
-        <View style={styles.sheetHandle} />
+  const clear = () => { setConfirmation(''); setError(''); };
+  return <BottomSheet visible={visible} onDismiss={clear} onClose={close} dismissible={!busy} style={[styles.sheet, { maxWidth: 520 }]}>
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 12 }}>
           <Text accessibilityRole="header" style={styles.sheetTitle}>Resetar o MyBots?</Text>
           <Text style={styles.optionDetail}>Vale para este MyBots e o outro aparelho pareado. Se ele estiver desligado, o reset chega quando conectar.</Text>
@@ -502,7 +528,5 @@ export function ResetSheet({ onClose, onReset }) {
             <Pill title={busy ? 'Resetando…' : 'Resetar agora'} ghost color={C.red} disabled={!enabled} onPress={submit} style={{ flexGrow: 1 }} />
           </View>
         </ScrollView>
-      </View>
-    </View>
-  </Modal>;
+      </BottomSheet>;
 }

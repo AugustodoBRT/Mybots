@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Modal, View, Text, TextInput, Pressable, ScrollView, Keyboard, StyleSheet } from 'react-native';
+import { View, Text, TextInput, Pressable, ScrollView, Keyboard, StyleSheet } from 'react-native';
+import { BottomSheet } from './components/BottomSheet';
 import { Toggle } from './components/kit';
 import BotAvatar from './BotAvatar';
 import { FacePicker } from './components/FacePicker';
@@ -9,7 +10,7 @@ import { C, F, Icon, themed } from './theme';
 import { desktop } from './desktop';
 import { plainText } from './markdown';
 import NegotiationPanel from './NegotiationPanel';
-import { column, dialogBackdrop, dialogShape, noHandle } from './desktop';
+import { column, dialogShape, noHandle } from './desktop';
 const when = value => new Date(value).toLocaleString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 /**
  * Android draws the app edge to edge, so the window does not shrink for the keyboard: the sheet leaves its height
@@ -56,9 +57,9 @@ export default function BotProfile({ chiefName, chiefStyle, onChiefStyle, initia
   const toggle = (value, onChange, label) => <Toggle label={label} value={value} disabled={saving} onValueChange={onChange} />;
   // On the computer the profile lives inside the window's right bar instead of a dialog.
   const frame = sheet => inline ? (visible ? <View style={{ flex: 1 }}>{sheet}</View> : null)
-    : <Modal transparent visible={visible} animationType="slide" onRequestClose={onClose}><View style={[s.backdrop, { paddingBottom: keyboard }]}><View style={s.keyboard}>{sheet}</View></View></Modal>;
+    : <BottomSheet visible={visible} onClose={onClose} style={s.keyboard} backdropStyle={{ paddingBottom: keyboard }}>{sheet}</BottomSheet>;
   return frame(<View style={[s.sheet, inline && s.inlineSheet]}>
-      <View style={s.handle} />
+      {inline ? <View style={s.handle} /> : null}
       <View style={s.heading}>
         <View style={{ flex: 1 }}><Text style={s.title}>{bot ? bot.name : 'Novo bot'}</Text><Text style={s.subtitle}>{bot ? 'Perfil, rotinas, acesso e memória' : 'Um rosto, um jeito e um trabalho'}</Text></View>
         {inline ? null : <Pressable accessibilityLabel="Fechar perfil" accessibilityRole="button" onPress={onClose} style={s.close}><Icon name="close" size={19} color={C.text2} /></Pressable>}
@@ -180,7 +181,7 @@ export default function BotProfile({ chiefName, chiefStyle, onChiefStyle, initia
 }
 const boxOf = () => ({ backgroundColor: C.surface, borderRadius: 22 });
 const s = themed(() => ({
-  backdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: '#000000B3', ...dialogBackdrop }, keyboard: { height: '92%', ...column, ...(dialogShape.borderRadius ? { height: '100%', maxHeight: 900 } : {}) },
+  keyboard: { height: '92%', ...column, paddingHorizontal: 0, paddingBottom: 0, backgroundColor: C.bg },
   sheet: { flex: 1, backgroundColor: C.bg, borderTopLeftRadius: 30, borderTopRightRadius: 30, paddingHorizontal: 20, paddingBottom: 20, ...dialogShape, ...(dialogShape.borderRadius ? { paddingTop: 20 } : {}) },
   inlineSheet: { borderRadius: 0, borderTopLeftRadius: 0, borderTopRightRadius: 0, borderWidth: 0, borderTopWidth: 0, paddingTop: 14, paddingHorizontal: 16 },
   handle: { alignSelf: 'center', width: 42, height: 5, backgroundColor: C.line2, borderRadius: 3, marginTop: 10, marginBottom: 12, ...noHandle },

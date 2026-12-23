@@ -1,12 +1,14 @@
-import { useEffect, useState } from 'react';
-import { BackHandler, Pressable, Text, View } from 'react-native';
+import { ScreenFade } from '../components/ScreenFade';
+import { PhoneTab } from '../components/PhoneTop';
+import { useEffect, useLayoutEffect, useState } from 'react';
+import { BackHandler, Text, View } from 'react-native';
 import { useStore } from '../state/useStore';
 import { selectHome } from '../state/store';
 import { Avatar, offline, seenText } from '../components/shared';
 import { PcUpdate } from '../components/PcUpdate';
 import { TopBar, RoundButton, Heading, Group, Chip, Pill, Page, Note } from '../components/kit';
 import { DocumentOpenView, FilesView, BrowserView, JobsView, PasswordsView, PairView } from '../components/ComputerViews';
-import { C, F, Icon, themed } from '../theme';
+import { C, F, themed } from '../theme';
 import { desktop } from '../desktop';
 import { nativeAvailable } from '../native';
 
@@ -14,14 +16,9 @@ const s = themed(() => ({
   screen: { flex: 1, backgroundColor: C.bg },
   statusRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 4, paddingVertical: 4 },
   dot: { width: 10, height: 10, borderRadius: 5 },
-  pcName: { flex: 1, color: C.text, fontFamily: F.b, fontSize: 15 },
-  pcState: { color: C.muted, fontFamily: F.m, fontSize: 13.5 },
+  pcName: { flex: 1, color: C.text, fontFamily: F.s, fontSize: 17 },
+  pcState: { color: C.muted, fontFamily: F.m, fontSize: 13.5, flexShrink: 1, maxWidth: '55%' },
   actions: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 10 },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 10 },
-  tile: { flexBasis: '47%', flexGrow: 1, backgroundColor: C.surface, borderRadius: 22, paddingVertical: 12, paddingHorizontal: 14, gap: 5 },
-  square: { width: 40, height: 40, borderRadius: 13, alignItems: 'center', justifyContent: 'center', backgroundColor: C.surface2 },
-  tileTitle: { color: C.text, fontFamily: F.b, fontSize: 14.5, marginTop: 2 },
-  tileSub: { color: C.muted, fontFamily: F.m, fontSize: 12 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 }
 }));
 
@@ -36,14 +33,17 @@ const ASKS = [
  * Computador: visão geral do PC pareado (ou da própria janela do PC), navegador ao vivo dos bots,
  * documentos/arquivos, trabalhos em segundo plano, senhas e pareamento.
  */
-export function ComputerScreen({ onMenu, onNotifications, bellCount = 0, call, reload, remote, pcLink, pcVia, setupBusy, setupError, pairPc, forgetPc, useComputerOnly, onAsk, onOpenBot, onFileAction, fileBusy, fileNote, allowShare = false }) {
+export function ComputerScreen({ onMenu, onNotifications, bellCount = 0, call, reload, remote, pcLink, pcVia, setupBusy, setupError, pairPc, forgetPc, useComputerOnly, onAsk, onOpenBot, onFileAction, fileBusy, fileNote, allowShare = false, onDetailChange }) {
   const data = useStore(selectHome);
   const [view, setView] = useState(null);
   const [openFile, setOpenFile] = useState(null);
+  const [fileFrom, setFileFrom] = useState(null);
+  useLayoutEffect(() => { onDetailChange?.(Boolean(view)); }, [onDetailChange, view]);
+  useLayoutEffect(() => () => onDetailChange?.(false), [onDetailChange]);
   const [summary, setSummary] = useState({ files: null, jobs: null });
 
   const back = () => {
-    if (openFile) { setOpenFile(null); return true; }
+    if (openFile) { setOpenFile(null); setView(fileFrom); return true; }
     if (view) { setView(null); return true; }
     return false;
   };
@@ -52,7 +52,7 @@ export function ComputerScreen({ onMenu, onNotifications, bellCount = 0, call, r
     if (!view && !openFile) return undefined;
     const sub = BackHandler.addEventListener('hardwareBackPress', back);
     return () => sub.remove();
-  }, [view, openFile]);
+  }, [view, openFile, fileFrom]);
 
   useEffect(() => {
     if (!data || view || typeof call !== 'function') return undefined;
@@ -96,28 +96,31 @@ export function ComputerScreen({ onMenu, onNotifications, bellCount = 0, call, r
   const browserTabs = Object.keys(data.browser?.pages || {}).length;
   const runningJobs = summary.jobs !== null ? summary.jobs : (data.tasks || []).filter(t => ['queued', 'running', 'waiting_approval'].includes(t.state)).length;
 
-  const openDocument = file => { setOpenFile(file); setView('file'); };
+  const openDocument = file => { setFileFrom(view); setOpenFile(file); setView('file'); };
+  const frame = detail => desktop ? detail : <ScreenFade screen={view || 'computer-home'} order={view ? view === 'file' ? 5 : 4 : 0} onBack={view ? back : undefined}>
+    {view ? <PhoneTab.Provider value={null}>{detail}</PhoneTab.Provider> : detail}
+  </ScreenFade>;
 
   if (view === 'file' && openFile) {
-    return <DocumentOpenView file={openFile} call={call} onBack={() => { setOpenFile(null); setView('files'); }} onAsk={onAsk}
-      onFileAction={onFileAction} fileBusy={fileBusy} fileNote={fileNote} allowShare={allowShare} />;
+    return frame(<DocumentOpenView file={openFile} call={call} onBack={back} onAsk={onAsk}
+      onFileAction={onFileAction} fileBusy={fileBusy} fileNote={fileNote} allowShare={allowShare} />);
   }
   if (view === 'files') {
-    return <FilesView computerName={computerName} chiefName={chiefName} call={call} onBack={() => setView(null)}
-      onOpenFile={openDocument} onAsk={onAsk} />;
+    return frame(<FilesView computerName={computerName} chiefName={chiefName} call={call} onBack={() => setView(null)}
+      onOpenFile={openDocument} onAsk={onAsk} />);
   }
   if (view === 'browser') {
-    return <BrowserView data={data} call={call} reload={reload} onBack={() => setView(null)} onAsk={onAsk} onOpenFile={openDocument} />;
+    return frame(<BrowserView data={data} call={call} reload={reload} onBack={() => setView(null)} onAsk={onAsk} onOpenFile={openDocument} />);
   }
   if (view === 'jobs') {
-    return <JobsView data={data} chiefName={chiefName} call={call} reload={reload} onBack={() => setView(null)} />;
+    return frame(<JobsView data={data} chiefName={chiefName} call={call} reload={reload} onBack={() => setView(null)} />);
   }
   if (view === 'passwords' && canVault) {
-    return <PasswordsView bots={(data.bots || []).filter(b => !b.deletedAt)} onBack={() => setView(null)} />;
+    return frame(<PasswordsView bots={(data.bots || []).filter(b => !b.deletedAt)} onBack={() => setView(null)} />);
   }
   if (view === 'pair') {
-    return <PairView computer={computer} sync={data.sync} remote={remote} pcLink={pcLink} call={call} reload={reload}
-      pairPc={pairPc} forgetPc={forgetPc} useComputerOnly={useComputerOnly} onBack={() => setView(null)} />;
+    return frame(<PairView computer={computer} sync={data.sync} remote={remote} pcLink={pcLink} call={call} reload={reload}
+      pairPc={pairPc} forgetPc={forgetPc} useComputerOnly={useComputerOnly} onBack={() => setView(null)} />);
   }
 
   const tiles = [
@@ -127,7 +130,7 @@ export function ComputerScreen({ onMenu, onNotifications, bellCount = 0, call, r
     ...(canVault ? [['passwords', 'key', 'Senhas', 'Protegidas']] : [])
   ];
 
-  return <View style={s.screen}>
+  return frame(<View style={s.screen}>
     <TopBar title="Computador"
       left={<RoundButton icon="menu" label="Abrir o menu" onPress={onMenu} />}
       right={<View style={{ flexDirection: 'row', gap: 8 }}>
@@ -137,7 +140,7 @@ export function ComputerScreen({ onMenu, onNotifications, bellCount = 0, call, r
     <Page>
       <View style={s.statusRow}>
         <View style={[s.dot, { backgroundColor: dotColor }]} />
-        <Text style={s.pcName} numberOfLines={1}>{computerName}</Text>
+        <Text style={s.pcName}>{computerName}</Text>
         <Text style={s.pcState}>{stateLabel}</Text>
       </View>
 
@@ -146,14 +149,9 @@ export function ComputerScreen({ onMenu, onNotifications, bellCount = 0, call, r
           : <Pill icon="globe" title="Ver navegador ao vivo" onPress={() => setView('browser')} style={{ flex: 1 }} />}
       </View>
 
-      <View style={s.grid}>
-        {tiles.map(([key, icon, title, sub]) => <Pressable key={key} accessibilityRole="button" accessibilityLabel={`${title}. ${sub}`}
-          onPress={() => setView(key)} style={({ pressed }) => [s.tile, pressed && { opacity: 0.72 }]}>
-          <View style={s.square}><Icon name={icon} size={21} color={C.text} /></View>
-          <Text style={s.tileTitle} numberOfLines={1}>{title}</Text>
-          <Text style={s.tileSub} numberOfLines={1}>{sub}</Text>
-        </Pressable>)}
-      </View>
+      <Group flat style={{ marginTop: 12 }} rows={tiles.map(([key, icon, title, sub]) => ({
+        key, icon, title, sub, onPress: () => setView(key)
+      }))} />
 
       {paired && online ? <>
         <Heading>Peça direto</Heading>
@@ -163,7 +161,7 @@ export function ComputerScreen({ onMenu, onNotifications, bellCount = 0, call, r
 
       {bots.length ? <>
         <Heading>Bots no computador</Heading>
-        <Group rows={bots.map(bot => ({
+        <Group flat rows={bots.map(bot => ({
           key: bot.id,
           title: bot.name,
           sub: offline(data, bot.id) ? 'esperando o computador' : data.active?.includes(bot.id) ? 'trabalhando' : 'pronto',
@@ -174,5 +172,5 @@ export function ComputerScreen({ onMenu, onNotifications, bellCount = 0, call, r
 
       {online && !onDesktop ? <PcUpdate call={call} /> : null}
     </Page>
-  </View>;
+  </View>);
 }

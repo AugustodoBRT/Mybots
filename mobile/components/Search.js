@@ -1,7 +1,7 @@
+import { BottomSheet } from './BottomSheet';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Modal, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { C, F, Icon, themed } from '../theme';
-import { TOP } from '../styles';
 import { column, desktop } from '../desktop';
 import { prefGet, prefSet } from '../native';
 import { Card, Heading, Note, RoundButton } from './kit';
@@ -19,7 +19,7 @@ const fold = text => String(text || '').normalize('NFD').replace(/[\u0300-\u036f
 const s = themed(() => ({
   screen: { flex: 1, backgroundColor: C.bg },
   inner: { flex: 1, ...(desktop ? { ...column, width: '100%' } : {}) },
-  top: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingTop: desktop ? 18 : TOP + 10, paddingBottom: 10, paddingHorizontal: 16 },
+  top: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingTop: desktop ? 18 : 4, paddingBottom: 10, paddingHorizontal: 16 },
   title: { flex: 1, color: C.text, fontFamily: F.b, fontSize: 18, textAlign: 'center' },
   pinBtn: { width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center', backgroundColor: C.surface },
   pinBtnOn: { backgroundColor: C.accent },
@@ -231,7 +231,7 @@ export function SearchSheet({ visible, initialQuery = '', call, bots = [], rooms
     </View>;
   };
 
-  return <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
+  return <BottomSheet visible={visible} onClose={onClose} fullScreen>
     <View style={s.screen}>
       <View style={s.inner}>
         <View style={s.top}>
@@ -402,5 +402,5 @@ export function SearchSheet({ visible, initialQuery = '', call, bots = [], rooms
         </View>
       </View>
     </View>
-  </Modal>;
+  </BottomSheet>;
 }

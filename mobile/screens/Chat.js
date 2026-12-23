@@ -13,7 +13,7 @@ import { useState, useEffect, useRef } from 'react';
 import { nativeAvailable, pickFile } from '../native';
 import { reportOpen } from '../components/Report';
 import { desktop, native, pwa, desktopBus, readingColumn } from '../desktop';
-import { FlatList, View, Pressable, Text, ScrollView } from 'react-native';
+import { Animated, FlatList, View, Pressable, Text, ScrollView } from 'react-native';
 import { styles, BOTTOM } from '../styles';
 import { C, F, Icon } from '../theme';
 import PhoneBrowserLive from '../components/PhoneBrowserLive';
@@ -21,10 +21,10 @@ import BotBrowserPanel, { BrowserHelpCard, BrowserTimeline, PhoneLiveCard, Retur
 import { Message, StreamingMessage } from '../components/Message';
 import { FileChip } from '../RichMessage';
 import { QueuePanel } from '../components/QueuePanel';
-import { ChatTop } from '../components/ChatTop';
+import { PhoneTop, TOP_SPACE, usePhoneScroll } from '../components/PhoneTop';
 import { WorkCard, ApprovalPrompt, AttachSheet, LimitCard, useStepTrail, limitReset, otherModel } from '../components/Conversation';
 import { Actionable, MessageActionSheet, quoteOf } from '../components/MessageActions';
-import { Appear, FadePresence, haptic, withDays, useNewWhileAway, useUnreadLine, useVisibleMessages } from '../components/Motion';
+import { Appear, FadePresence, haptic, withDays, useNewWhileAway, useFreshRows, useUnreadLine, useVisibleMessages } from '../components/Motion';
 // Files in one message (the supervisor's attachments LIMITS.files says the same).
 const MAX_FILES = 20;
 
@@ -63,20 +63,13 @@ export function ChatView({ tourTip, onNewRoutine, onDeliveryStep, memoryVersion,
   const shown = useUnreadLine(dated, bot.firstUnreadId);
   const visibility = useVisibleMessages(onVisibleMessages, bot.firstUnreadId);
   // What arrives while the screen is open slides in; what was already there just shows.
-  const played = useRef(null);
-  const fresh = useMemo(() => {
-    if (!played.current) {
-      if (!shown.length && bot.messageCount > 0) return new Set();
-      played.current = new Set(shown.map(messageKey));
-      return new Set();
-    }
-    const added = shown.filter(row => !played.current.has(messageKey(row)));
-    for (const row of added) played.current.add(messageKey(row));
-    return added.length <= 3 ? new Set(added.map(messageKey)) : new Set();
-  }, [shown, bot.messageCount]);
+  const fresh = useFreshRows(shown, bot.messageCount, messageKey);
   const loadingMessages = Boolean(bot.messageCount) && !bot.messages.length;
   const showHero = Boolean(bot.isChief) && !loadingMessages && !more && !messages.length && !liveId && !sending && !saving && !data.active?.includes(bot.id) && !(data.approvals || []).some(item => item.botId === bot.id);
   const { scroll, toEnd, away, props: scrollProps } = useStickyScroll();
+  const topScroll = usePhoneScroll(scrollProps.onScroll);
+  const [topInset, setTopInset] = useState(TOP_SPACE);
+  const MessageList = desktop ? FlatList : Animated.FlatList;
   const newBelow = useNewWhileAway(rows, away);
   useEffect(() => {
     if (!focusMessage?.id || lastFocus.current === focusMessage.seq) return undefined;
@@ -104,7 +97,7 @@ export function ChatView({ tourTip, onNewRoutine, onDeliveryStep, memoryVersion,
   const own = remote ? (presence?.online ? computer?.connections?.[selection?.provider || 'codex'] || { loggedIn: false, message: 'Esta IA não está conectada no computador.' } : null) : data.connections?.[selection?.provider || 'codex'];
   // The bot's IA is not on offer at all: said for as long as it lasts, not only in the moment a message fails.
   const absent = data.models?.length && selection?.provider && !data.models.some(item => (item.provider || 'codex') === selection.provider)
-    ? `O ${PROVIDER_NAMES[selection.provider] || selection.provider} não está conectado. ${desktop ? 'Toque em "Escolha o modelo"' : 'Toque em "IA", no topo,'} para usar outra IA, ou conecte-o.` : null;
+    ? `O ${PROVIDER_NAMES[selection.provider] || selection.provider} não está conectado. ${desktop ? 'Toque em "Escolha o modelo"' : 'Abra “Alterar modelo e raciocínio” no topo'} para usar outra IA, ou conecte-o.` : null;
   const status = error || absent || (own && !own.loggedIn ? own.message : !remote && !data.connection?.loggedIn ? data.connection?.message : data.modelsError);
   const phone = mode === 'phone' && nativeAvailable;
   // A bot answering from the computer browses in its own Chrome there, shown live here and in the computer's window.
@@ -210,13 +203,10 @@ export function ChatView({ tourTip, onNewRoutine, onDeliveryStep, memoryVersion,
   const panel = desktop ? null : phoneView ? <PhoneBrowserLive bot={bot} assumed={assumed} call={browserCall} onControl={onBrowserControl} onClose={() => setBrowserOpen(false)} />
     : showBrowser ? <BotBrowserPanel key={browserKey} bot={bot} browser={data.browser} pc={pcBrowser} call={browserCall} onControl={onBrowserControl} onClose={() => setBrowserOpen(false)} side={side} onFile={onFile} color={hue} /> : null;
   const toggleBrowser = () => assumed ? setBrowserKey(key => key + 1) : setBrowserOpen(value => !value);
+  const teamStatusBar = bot.isChief ? <ChiefStatus excludeBotId={bot.id} onTeam={onTeam} onApprovals={onApprovals} /> : null;
+  const connectionNotice = status ? <View style={desktop ? null : { paddingHorizontal: 12 }}><Notice text={status} loading={connectionBusy} onRetry={onConnection} onConnect={native?.ai && (!(data.models || []).length || /não está conectad|Entre n|Instale o|Nenhuma IA/.test(status)) ? () => desktopBus.emit('open-guide') : null} onLogs={error ? onLogs : null} /></View> : null;
   return <View style={styles.chatScreen} onLayout={event => setWidth(event.nativeEvent.layout.width)}>
-    {!desktop ? <ChatTop bot={bot} faceless={showHero || (!bot.isChief && !bot.messageCount && !rows.length)} onProfile={onProfile} onBack={onBack} nav={bot.isChief ? nav : null} bell={bot.isChief ? bell : null}
-      avatarState={mascotStatus.state}
-      state={mascotStatus.chatLabel || (limit ? 'pausado' : remote ? 'no computador' : '')} stateColor={mascotTone}
-      modelsOpen={showModels && !working} onModels={() => setShowModels(value => !value)}
-      browser={browsing ? { open: browserOpen || assumed, onPress: toggleBrowser } : null} />
-    : <View style={styles.chatHeader}>
+    {desktop ? <View style={styles.chatHeader}>
       {onBack ? <IconButton icon="back" label="Voltar ao início" onPress={onBack} size={40} /> : null}
       <Pressable accessibilityRole="button" accessibilityLabel={`Abrir perfil de ${bot.name}`} onPress={onProfile} style={{ minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' }}><Avatar bot={bot} size={desktop ? 32 : 44} state={mascotStatus.state} animated={false} /></Pressable>
       <View style={styles.chatTitleCopy}>
@@ -227,10 +217,9 @@ export function ChatView({ tourTip, onNewRoutine, onDeliveryStep, memoryVersion,
           : <Pressable accessibilityRole="button" accessibilityLabel="Alterar modelo e raciocínio" onPress={() => setShowModels(value => !value)} style={styles.modelToggle}>
             <Text style={styles.chatSubtitle} numberOfLines={1}>{asleep ? `Offline · ${seenText(data.presence[bot.id], true)}` : `${bot.home === 'any' && data.presence?.[bot.id]?.where === 'pc' ? 'No computador · ' : ''}${findModel(data.models || [], selection)?.displayName || 'Escolha o modelo'} · ${EFFORT_NAMES[selection?.reasoningEffort] || 'Padrão'}`}</Text><Icon name="down" size={13} color={C.muted} /></Pressable>}
       </View>
-    </View>}
-    {bot.isChief ? <ChiefStatus excludeBotId={bot.id} onTeam={onTeam} onApprovals={onApprovals} /> : null}
-    {tourTip}
-    {status ? <View style={desktop ? null : { paddingHorizontal: 12 }}><Notice text={status} loading={connectionBusy} onRetry={onConnection} onConnect={native?.ai && (!(data.models || []).length || /não está conectad|Entre n|Instale o|Nenhuma IA/.test(status)) ? () => desktopBus.emit('open-guide') : null} onLogs={error ? onLogs : null} /></View> : null}
+    </View> : null}
+    {!desktop && ((showModels && !working) || (!side && panel) || showHero) ? <View style={{ height: topInset }} /> : null}
+    {desktop || showHero ? <>{teamStatusBar}{tourTip}{connectionNotice}</> : null}
     {showModels && !working ? <View style={styles.modelPanel}><ModelSettings models={data.models || []} connections={remote && computer?.connections ? computer.connections : data.connections} selection={selection} disabled={busy} onChange={onSettings} aiAccounts={data.aiAccounts} home={bot.home || 'phone'} account={bot.aiAccount} /></View> : null}
     {/* While the person drives, the browser cannot be lost: the globe brings the full screen back. */}
     {side ? null : panel}
@@ -238,9 +227,9 @@ export function ChatView({ tourTip, onNewRoutine, onDeliveryStep, memoryVersion,
     <View style={side ? { width: Math.max(360, Math.round(width * 0.42)) } : { flex: 1 }}>
     <KeyboardArea>
     <View style={styles.messagesWrap}>
-    <FlatList key={listReset} showsVerticalScrollIndicator={!desktop} ref={scroll} style={[styles.messages, readingColumn]} contentContainerStyle={styles.messagesContent} keyboardShouldPersistTaps="handled"
+    <MessageList key={listReset} showsVerticalScrollIndicator={!desktop} ref={scroll} style={[styles.messages, readingColumn]} contentContainerStyle={[styles.messagesContent, !desktop && !showHero && !(showModels && !working) && (side || !panel) && { paddingBottom: topInset }]} keyboardShouldPersistTaps="handled"
       inverted data={shown} keyExtractor={messageKey} initialNumToRender={initialNum} windowSize={highlightedId ? 40 : 5} maxToRenderPerBatch={highlightedId ? 80 : 4}
-      {...scrollProps} {...visibility} removeClippedSubviews={false} maintainVisibleContentPosition={away ? { minIndexForVisible: 0 } : undefined}
+      {...scrollProps} onScroll={desktop ? scrollProps.onScroll : topScroll.onScroll} scrollEventThrottle={desktop ? scrollProps.scrollEventThrottle : 16} {...visibility} removeClippedSubviews={false} maintainVisibleContentPosition={away ? { minIndexForVisible: 0 } : undefined}
       onScrollToIndexFailed={({ index, averageItemLength }) => {
         scroll.current?.scrollToOffset?.({ offset: Math.max(0, index * (averageItemLength || 100)), animated: false });
         if (focusTries.current++ < 8) setTimeout(() => scroll.current?.scrollToIndex?.({ index, animated: false, viewPosition: 0.5 }), 120);
@@ -248,11 +237,12 @@ export function ChatView({ tourTip, onNewRoutine, onDeliveryStep, memoryVersion,
       onEndReached={more ? () => onEarlier().catch(() => {}) : undefined} onEndReachedThreshold={0.25}
       ListFooterComponent={more ? <EarlierButton onPress={onEarlier} /> : null}
       ListEmptyComponent={<View>
-      {!bot.messageCount && !bot.isChief && <View style={styles.chatEmpty}><Avatar bot={bot} size={96} state={mascotStatus.state} animated />
+      {!bot.messageCount && !bot.isChief && <View style={styles.chatEmpty}>
+        {desktop ? <><Avatar bot={bot} size={96} state={mascotStatus.state} animated />
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 4, borderRadius: 14, backgroundColor: C.surface }}>
           <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: mascotTone }} />
           <Text style={{ color: mascotStatus.state === 'idle' ? C.muted : mascotTone, fontFamily: F.s, fontSize: 12.5 }}>{mascotStatus.headline}</Text>
-        </View>
+        </View></> : null}
         <Text style={styles.chatEmptyTitle}>Diga oi para {bot.name}.</Text>
         <Text style={styles.chatEmptyText}>Conte o que você precisa. Em Perfil você vê e muda o que este bot pode fazer.</Text>
         {['Oi! Vamos nos conhecer?', 'O que você consegue fazer por mim?'].map(text => <Pressable key={text} accessibilityRole="button" accessibilityLabel={text} disabled={busy} onPress={() => onSend(text)} style={({ pressed }) => [styles.greetingButton, pressed && styles.pressed]}><Text style={styles.greetingText}>{text}</Text><Icon name="send" size={15} color={C.accent} /></Pressable>)}
@@ -269,6 +259,7 @@ export function ChatView({ tourTip, onNewRoutine, onDeliveryStep, memoryVersion,
         return <Appear skip={desktop || !fresh.has(messageKey(item))} inverted><Actionable message={message} onHold={hold}><Message message={message} bot={bot} models={data.models || []} busy={busy} onRetry={retryMessage} onFile={openFile} fileBusy={fileBusy} onHold={hold} focused={highlightedId === item.id} onNextStep={onDeliveryStep ? nextStep : undefined} hasChief={Boolean(onNewRoutine)} /></Actionable></Appear>;
       }}
       ListHeaderComponent={<View style={{ gap: 16 }}>
+      {!desktop && !showHero ? <>{teamStatusBar}{tourTip}{connectionNotice}</> : null}
       {bot.isChief && onTeamBot ? <DirectDelegationCards onBot={onTeamBot} /> : null}
       {bot.isChief && !showHero ? <DelegationCards onRoom={onTeamRoom} since={messages[0]?.createdAt || visitStart} /> : null}
       {phone && passwordAsk?.botId === bot.id ? <PasswordOfferCard offer={passwordAsk} bot={bot} onAnswer={onPasswordAnswer} /> : null}
@@ -299,7 +290,7 @@ export function ChatView({ tourTip, onNewRoutine, onDeliveryStep, memoryVersion,
       </View>}
       </View>} />
     {/* The start screen fades away under the first message instead of being cut. */}
-    {bot.isChief ? <FadePresence show={showHero} style={FILL}><ChiefHero bot={bot} state={mascotStatus.state} active={showHero} onPick={draft.trim() ? undefined : prompt => { setDraft(prompt); input.current?.focus?.(); }} /></FadePresence> : null}
+    {bot.isChief ? <FadePresence show={showHero} style={FILL}><ChiefHero hideIdentity={!desktop} bot={bot} state={mascotStatus.state} active={showHero} onPick={draft.trim() ? undefined : prompt => { setDraft(prompt); input.current?.focus?.(); }} /></FadePresence> : null}
     {desktop ? (away ? <ToEndButton onPress={toEnd} /> : null) : <FadePresence show={away} style={FILL}><ToEndButton onPress={toEnd} count={newBelow} /></FadePresence>}
     </View>
     {dragging ? <View pointerEvents="none" style={styles.dropOverlay}><View style={styles.dropBox}><Icon name="plus" size={28} color={C.accent} /><Text style={styles.dropText}>Solte para anexar à mensagem</Text></View></View> : null}
@@ -321,6 +312,14 @@ export function ChatView({ tourTip, onNewRoutine, onDeliveryStep, memoryVersion,
     </View>
     {side ? <View style={styles.chatSide}>{panel}</View> : null}
     </View>
+    {!desktop ? <PhoneTop bot={bot} scroll={topScroll} onInset={setTopInset} onProfile={onProfile} state={mascotStatus.state}
+      status={mascotStatus.chatLabel || (limit ? 'Pausado' : (pcBrowser || remote) ? 'No computador' : '')} statusColor={mascotTone}
+      left={onBack ? { icon: 'back', label: 'Voltar', onPress: onBack } : nav?.menu ? { icon: 'menu', label: 'Abrir o menu', onPress: nav.menu } : null}
+      actions={[
+        bell && { icon: 'bell', label: bell.count ? `Notificações (${bell.count})` : 'Notificações', ...bell },
+        { icon: 'spark', label: 'Alterar modelo e raciocínio', disabled: working, onPress: () => setShowModels(value => !value) },
+        browsing && { icon: 'globe', label: browserOpen || assumed ? 'Esconder navegador do bot' : 'Ver navegador do bot', onPress: toggleBrowser }
+      ].filter(Boolean)} /> : null}
   </View>;
 }
 
@@ -337,5 +336,6 @@ const FILL = { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 };
 function DayLine({ text, unread }) {
   return <View accessibilityRole="header" style={{ alignItems: 'center', paddingVertical: 6 }}>
     <Text style={{ color: unread ? C.accent : C.muted, fontFamily: F.s, fontSize: 12, paddingHorizontal: 12, paddingVertical: 4, borderRadius: 12, backgroundColor: C.surface, overflow: 'hidden' }}>{text}</Text>
+
   </View>;
 }

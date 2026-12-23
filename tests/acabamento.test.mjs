@@ -39,7 +39,8 @@ test('movimento reduzido e animações em loop respeitam acessibilidade', () => 
   assert.match(mascot, /isInteraction:\s*false/);
   assert.match(voice, /isInteraction:\s*false/);
   assert.match(voice, /useReducedMotion/);
-  assert.match(drawer, /prefers-reduced-motion|isReduceMotionEnabled/);
+  assert.match(drawer, /useReducedMotion\(\)/);
+  assert.match(drawer, /if \(!still\) progress\.setValue/);
   assert.match(motion, /isReduceMotionEnabled/);
   assert.match(desktop, /prefers-reduced-motion:\s*reduce/);
 });

@@ -1,5 +1,6 @@
+import { BottomSheet } from './BottomSheet';
 import { useEffect, useState } from 'react';
-import { Modal, Pressable, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import { styles } from '../styles';
 import { C, F, Icon, themed } from '../theme';
 import { copyText } from '../native';
@@ -70,10 +71,7 @@ export function MessageActionSheet({ message, onClose, onQuote, onReact, onPin, 
     message.model && (claudeName(message.modelId) || message.model), message.reasoningEffort && (EFFORT_NAMES[message.reasoningEffort] || message.reasoningEffort),
     message.usage && `${tokensLabel(message.usage.input + message.usage.output)} tokens`].filter(Boolean).join(' · ');
 
-  return <Modal transparent visible={Boolean(message)} animationType="fade" onRequestClose={onClose}>
-    <Pressable style={styles.sheetBackdrop} onPress={onClose}>
-      <Pressable style={[styles.sheet, s.sheet]} onPress={event => event.stopPropagation()}>
-        <View style={styles.sheetHandle} />
+  return <BottomSheet visible={Boolean(message)} onClose={onClose} dismissible={!busy} style={[styles.sheet, s.sheet]}>
         <View style={[s.preview, { alignSelf: mine ? 'flex-end' : 'flex-start' }]}>
           <Text style={s.previewText} numberOfLines={3}>{text || 'Mensagem'}</Text>
         </View>
@@ -110,9 +108,7 @@ export function MessageActionSheet({ message, onClose, onQuote, onReact, onPin, 
         </>}
         {notice ? <Text style={styles.composerError}>{notice}</Text> : null}
         {about ? <Text style={s.about}>{about}</Text> : null}
-      </Pressable>
-    </Pressable>
-  </Modal>;
+      </BottomSheet>;
 }
 
 /** The citation that starts an answer to a message. */

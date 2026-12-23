@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { Animated, Keyboard, Text, View } from 'react-native';
-import { PressScale, haptic, reducedMotion } from './Motion';
+import { PressScale, DURATION, EASE, haptic, useReducedMotion } from './Motion';
 import { C, Icon, F, themed } from '../theme';
 import { BOTTOM } from '../styles';
 
 const s = themed(() => ({
   bar: { flexDirection: 'row', marginHorizontal: 14, marginTop: 6, marginBottom: Math.max(12, BOTTOM), padding: 5, borderRadius: 34, backgroundColor: C.surface },
-  tab: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 2, paddingVertical: 7, borderRadius: 28 },
+  tab: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 2, minHeight: 56, paddingVertical: 7, borderRadius: 28 },
   on: { backgroundColor: C.surface2 },
   // The selected tab's pill slides from one tab to the next instead of jumping.
   pill: { position: 'absolute', top: 5, bottom: 5, left: 5, borderRadius: 28, backgroundColor: C.surface2 },
@@ -27,10 +27,13 @@ export function PhoneTabs({ current, onPick, dots = {} }) {
   const index = Math.max(0, PHONE_TABS.findIndex(([key]) => key === current));
   const [width, setWidth] = useState(0);
   const slide = useRef(new Animated.Value(index)).current;
+  const still = useReducedMotion();
   useEffect(() => {
-    if (reducedMotion()) { slide.setValue(index); return; }
-    Animated.spring(slide, { toValue: index, speed: 18, bounciness: 4, useNativeDriver: true }).start();
-  }, [index]);
+    if (still) { slide.setValue(index); return; }
+    const motion = Animated.timing(slide, { toValue: index, duration: DURATION.base, easing: EASE, useNativeDriver: true });
+    motion.start();
+    return () => motion.stop();
+  }, [index, still]);
   if (typing) return null;
   const tabWidth = width ? (width - 10) / PHONE_TABS.length : 0;
   const pick = key => { if (key !== current) haptic(); onPick(key); };

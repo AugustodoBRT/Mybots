@@ -1,3 +1,4 @@
+import { PhoneTop, TOP_SPACE, usePhoneScroll } from '../components/PhoneTop';
 import { ApprovalPrompt, AttachSheet } from '../components/Conversation';
 import { mergeNextStepDraft, nextStepDraft } from '../next-step';
 import { memoryMenu, useConversationMemory } from '../state/conversation-memory';
@@ -9,8 +10,8 @@ import { useLiveCallback, useStickyScroll, nativeMessage, IconButton, RoomFaces,
 import { useEffect, useRef, useState } from 'react';
 import { pickFile } from '../native';
 import { reportOpen } from '../components/Report';
-import { useUnreadLine, useVisibleMessages } from '../components/Motion';
-import { FlatList, View, Text, ScrollView, Pressable } from 'react-native';
+import { Appear, useFreshRows, useUnreadLine, useVisibleMessages } from '../components/Motion';
+import { Animated, FlatList, View, Text, ScrollView, Pressable } from 'react-native';
 import { styles, BOTTOM } from '../styles';
 import { C, F, Icon } from '../theme';
 import { Message, StreamingMessage } from '../components/Message';
@@ -34,8 +35,12 @@ function RoomView({ memoryVersion, savedDraft, savedFiles, draftKeys, onPin, onR
     ...[...room.messages].reverse()
   ], [room.messages, room.id, draftKeys, draftTime]);
   const messages = useUnreadLine(rows, room.firstUnreadId);
+  const fresh = useFreshRows(messages, room.messageCount, messageKey);
   const visibility = useVisibleMessages(onVisibleMessages, room.firstUnreadId);
   const { scroll, toEnd, away, props: scrollProps } = useStickyScroll(); const input = useRef(null);
+  const topScroll = usePhoneScroll(scrollProps.onScroll);
+  const [topInset, setTopInset] = useState(TOP_SPACE);
+  const MessageList = desktop ? FlatList : Animated.FlatList;
   useEffect(() => {
     if (!focusMessage?.id || lastFocus.current === focusMessage.seq) return undefined;
     const index = messages.findIndex(item => item.id === focusMessage.id);
@@ -119,7 +124,7 @@ function RoomView({ memoryVersion, savedDraft, savedFiles, draftKeys, onPin, onR
   const owner = members[0];
   const retry = useLiveCallback((text, message) => { const asked = shown.find(item => item.id === message.replyTo); const bot = byId[message.botId]; if (asked && bot) send(isSide ? (asked.text || '') : `@${bot.name} ${asked.text.replace(/@\S+\s?/g, '').trim() || asked.text}`); });
   return <View style={styles.chatScreen}>
-    <View style={styles.chatHeader}>
+    {desktop ? <View style={styles.chatHeader}>
       {onBack ? (isSide
         ? <Pressable accessibilityRole="button" accessibilityLabel={`Voltar à principal${owner ? ` (${owner.name})` : ''}`} onPress={onBack}
             style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 44, paddingHorizontal: 10, borderRadius: 22, backgroundColor: C.surface }, pressed && styles.pressed]}>
@@ -134,12 +139,12 @@ function RoomView({ memoryVersion, savedDraft, savedFiles, draftKeys, onPin, onR
           : <Text style={styles.chatSubtitle} numberOfLines={1}>{isSide ? `${owner?.name || 'Bot'} · assunto separado` : members.map(bot => bot.name).join(', ')}</Text>}
       </View>
       <IconButton icon="more" label={isSide ? 'Opções da conversa' : 'Editar sala'} onPress={onEdit} size={isSide ? 44 : 40} />
-    </View>
+    </View> : null}
     <KeyboardArea>
     <View style={styles.messagesWrap}>
-    <FlatList key={listReset} showsVerticalScrollIndicator={!desktop} ref={scroll} style={[styles.messages, readingColumn]} contentContainerStyle={styles.messagesContent} keyboardShouldPersistTaps="handled"
+    <MessageList key={listReset} showsVerticalScrollIndicator={!desktop} ref={scroll} style={[styles.messages, readingColumn]} contentContainerStyle={[styles.messagesContent, !desktop && { paddingBottom: topInset }]} keyboardShouldPersistTaps="handled"
       inverted data={messages} keyExtractor={messageKey} initialNumToRender={initialNum} windowSize={highlightedId ? 40 : 5} maxToRenderPerBatch={highlightedId ? 80 : 4}
-      {...scrollProps} {...visibility} removeClippedSubviews={false} maintainVisibleContentPosition={away ? { minIndexForVisible: 0 } : undefined}
+      {...scrollProps} onScroll={desktop ? scrollProps.onScroll : topScroll.onScroll} scrollEventThrottle={desktop ? scrollProps.scrollEventThrottle : 16} {...visibility} removeClippedSubviews={false} maintainVisibleContentPosition={away ? { minIndexForVisible: 0 } : undefined}
       onScrollToIndexFailed={({ index, averageItemLength }) => {
         scroll.current?.scrollToOffset?.({ offset: Math.max(0, index * (averageItemLength || 100)), animated: false });
         if (focusTries.current++ < 8) setTimeout(() => scroll.current?.scrollToIndex?.({ index, animated: false, viewPosition: 0.5 }), 120);
@@ -147,17 +152,17 @@ function RoomView({ memoryVersion, savedDraft, savedFiles, draftKeys, onPin, onR
       onEndReached={more ? () => onEarlier().catch(() => {}) : undefined} onEndReachedThreshold={0.25}
       ListFooterComponent={more ? <EarlierButton onPress={onEarlier} /> : null}
       ListEmptyComponent={room.messageCount ? null : <View>
-      {isSide ? <View style={styles.chatEmpty}>{owner ? <Avatar bot={owner} size={72} animated={false} /> : null}
+      {isSide ? <View style={styles.chatEmpty}>{desktop && owner ? <Avatar bot={owner} size={72} animated={false} /> : null}
         <Text style={styles.chatEmptyTitle}>{room.name}</Text>
         <Text style={styles.chatEmptyText}>Assunto separado com {owner?.name || 'o bot'}. O que você conversar aqui não mistura com a conversa principal.</Text></View>
-        : <View style={styles.chatEmpty}><RoomFaces bots={members} size={72} />
+        : <View style={styles.chatEmpty}>{desktop ? <RoomFaces bots={members} size={72} /> : null}
         <Text style={styles.chatEmptyTitle}>{room.name}</Text>
         <Text style={styles.chatEmptyText}>Escreva para todos ou chame alguém com @. Os bots também podem se chamar entre si.</Text></View>}
       </View>}
-      renderItem={({ item }) => item.streaming && byId[item.botId] ?
+      renderItem={({ item }) => <Appear skip={desktop || !fresh.has(messageKey(item))} inverted> item.streaming && byId[item.botId] ?
         <StreamingMessage stream={item.stream} group={!isSide} message={item} bot={byId[item.botId]} models={data.models || []} onFile={openFile} /> :
         item.optimistic ? <Message group={!isSide} message={item} bot={members[0]} models={data.models || []} /> :
-        item.role === 'day' ? <Text accessibilityRole="header" style={[styles.roomGone, { color: C.accent }]}>{item.text}</Text> : item.role === 'system' ? <Text style={[styles.roomGone, highlightedId === item.id && { color: C.accent }]}>{item.text}</Text> : item.role === 'user' || byId[item.botId] ? <Actionable message={item} onHold={hold}><Message group={!isSide} message={item} bot={byId[item.botId] || members[0]} models={data.models || []} busy={sending} onRetry={retry} onFile={openFile} fileBusy={fileBusy} onHold={hold} focused={highlightedId === item.id} onNextStep={onDeliveryStep ? nextStep : undefined} hasChief={hasChief} /></Actionable> : <Text style={styles.roomGone}>Um bot que saiu da sala respondeu aqui.</Text>}
+        item.role === 'day' ? <Text accessibilityRole="header" style={[styles.roomGone, { color: C.accent }]}>{item.text}</Text> : item.role === 'system' ? <Text style={[styles.roomGone, highlightedId === item.id && { color: C.accent }]}>{item.text}</Text> : item.role === 'user' || byId[item.botId] ? <Actionable message={item} onHold={hold}><Message group={!isSide} message={item} bot={byId[item.botId] || members[0]} models={data.models || []} busy={sending} onRetry={retry} onFile={openFile} fileBusy={fileBusy} onHold={hold} focused={highlightedId === item.id} onNextStep={onDeliveryStep ? nextStep : undefined} hasChief={hasChief} /></Actionable> : <Text style={styles.roomGone}>Um bot que saiu da sala respondeu aqui.</Text>}</Appear>}
       ListHeaderComponent={<View style={{ gap: 16 }}>
       {approvals.map(approval => <ApprovalPrompt key={approval.id} approval={approval} botName={byId[approval.botId]?.name} onRespond={onRespond}
         onEdit={(item, note) => onRespond(item, false, false, note)} busy={approvalBusy === approval.id} />)}
@@ -192,6 +197,10 @@ function RoomView({ memoryVersion, savedDraft, savedFiles, draftKeys, onPin, onR
     </KeyboardArea>
     {dragging ? <View pointerEvents="none" style={styles.dropOverlay}><View style={styles.dropBox}><Icon name="plus" size={28} color={C.accent} /><Text style={styles.dropText}>Solte para anexar à mensagem da sala</Text></View></View> : null}
     <MessageActionSheet message={held} onClose={() => setHeld(null)} onQuote={message => { setDraft(old => quoteOf(message) + old); setTimeout(() => input.current?.focus?.(), 60); }} onReact={onReact} onPin={onPin} onDelete={onDeleteMessage} onResend={message => send(message.text)} canResend={!sending} />
+    {!desktop ? <PhoneTop bot={owner} name={room.name} scroll={topScroll} onInset={setTopInset}
+      state={working.length ? 'working' : 'idle'} status={working.length ? 'Respondendo…' : ''}
+      left={onBack ? { icon: 'back', label: isSide ? `Voltar à principal${owner ? ` (${owner.name})` : ''}` : 'Voltar', onPress: onBack } : null}
+      actions={[{ icon: 'more', label: isSide ? 'Opções da conversa' : 'Editar sala', onPress: onEdit }]} /> : null}
   </View>;
 }
 

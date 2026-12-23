@@ -1,3 +1,6 @@
+import { ScreenFade } from '../components/ScreenFade';
+import { CompletionButton } from '../components/CompletionButton';
+import { haptic } from '../components/Motion';
 import { useEffect, useState } from 'react';
 import { BackHandler, Text, TextInput, View } from 'react-native';
 import { desktop } from '../desktop';
@@ -58,7 +61,8 @@ export function GoalsScreen({ goals = [], call, reload, onBack }) {
       await call(method, params);
       setForm(null); setDeleting(false);
       await reload();
-    } catch (failure) { setError(failure.message || 'Não consegui salvar a meta.'); }
+      return true;
+    } catch (failure) { setError(failure.message || 'Não consegui salvar a meta.'); return false; }
     finally { setBusy(false); }
   };
   const save = () => {
@@ -73,12 +77,13 @@ export function GoalsScreen({ goals = [], call, reload, onBack }) {
     <Pill key={area} title={label} icon={area === selected ? 'check' : undefined} ghost={area !== selected}
       onPress={() => form ? setForm({ ...form, area }) : open(null, area)} />)}</View>;
   const rows = done => goals.filter(goal => Boolean(goal.completedAt) === done).map(goal => ({
-    key: goal.id, icon: done ? 'check' : 'calendar', tint: C.accent, title: goal.title,
-    sub: `${areas[goal.area]} · ${situation(goal)}`, subLines: 1, onPress: () => open(goal)
+    key: goal.id, icon: done ? 'check' : undefined, tint: done ? C.good : undefined, title: goal.title,
+    sub: `${areas[goal.area]} · ${situation(goal)}`, subLines: 2, onPress: () => open(goal),
+    end: done ? undefined : <CompletionButton title={goal.title} disabled={busy} onComplete={() => change('goal.complete', { id: goal.id })} />
   }));
   const active = rows(false), completed = rows(true);
-  return <View style={s.screen}>
-    <TopBar title={form ? (form.id ? 'Editar meta' : 'Nova meta') : 'Metas'}
+  const page = <View style={s.screen}>
+    <TopBar prominent title={form ? (form.id ? 'Editar meta' : 'Nova meta') : 'Metas'}
       left={desktop && !onBack && !form && !deleting ? null : <RoundButton icon="back" label="Voltar" onPress={back} />}
       right={form ? null : <RoundButton on icon="plus" label="Nova meta" onPress={() => open()} />} />
     <Page tabs={false}>
@@ -97,22 +102,28 @@ export function GoalsScreen({ goals = [], call, reload, onBack }) {
             <Pill title="Cancelar" ghost disabled={busy} onPress={() => setDeleting(false)} />
           </> : <>
             <Pill title="Salvar meta" disabled={busy || !form.title.trim()} onPress={save} />
-            {form.id && !form.completedAt ? <Pill title="Concluir meta" ghost icon="check" disabled={busy} onPress={() => change('goal.complete', { id: form.id })} /> : null}
+            {form.id && !form.completedAt ? <Pill title="Concluir meta" ghost icon="check" disabled={busy} onPress={() => { haptic('confirm'); return change('goal.complete', { id: form.id }); }} /> : null}
             {form.id ? <Pill title="Apagar meta" ghost color={C.red} disabled={busy} onPress={() => setDeleting(true)} /> : null}
           </>}
         </View>
       </> : <>
         <Heading>Acompanhamento</Heading>
-        {active.length ? <Group rows={active} /> : <Card style={s.empty}>
+        <Group flat rows={active} />
+        {!active.length ? <Card style={s.empty}>
           <Text style={s.intro}>O que você quer alcançar?</Text>
           <Note style={{ textAlign: 'left', paddingHorizontal: 0, marginBottom: 10 }}>Registre uma meta e acompanhe por aqui os próximos passos que você e o Chefe anotarem.</Note>
           <Pill title="Criar uma meta" icon="plus" onPress={() => open()} />
-        </Card>}
-        {completed.length ? <><Heading>Concluídas</Heading><Group rows={completed} /></> : null}
+        </Card> : null}
+        {completed.length ? <Heading>Concluídas</Heading> : null}
+        <Group flat rows={completed} />
         <Heading>Criar uma meta por área</Heading>
-        {chooseArea(null)}
+        <Group flat rows={Object.entries(areas).map(([area, title]) => ({
+          key: area, title, icon: 'plus', onPress: () => open(null, area)
+        }))} />
       </>}
       {error ? <Note style={{ color: C.red }}>{error}</Note> : null}
     </Page>
   </View>;
+  return desktop ? page : <ScreenFade screen={deleting ? 'goal-delete' : form ? 'goal-edit' : 'goals-home'}
+    order={deleting ? 5 : form ? 4 : 0} onBack={form ? back : undefined}>{page}</ScreenFade>;
 }

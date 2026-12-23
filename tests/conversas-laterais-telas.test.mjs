@@ -146,6 +146,7 @@ test('RoomScreen renderiza conversa lateral com assunto no topo, Voltar à princ
     useWindowDimensions: () => ({ width: 390, height: 844 }),
     StyleSheet: { create: x => x }
   };
+  rn.Animated = { FlatList: rn.FlatList };
   const theme = { C, F: { r: 'r', m: 'm', s: 's', b: 'b', x: 'x' }, themed: fn => fn(), Icon: ({ name }) => React.createElement('i', { 'data-icon': name }) };
   const storeState = {
     data: {
@@ -182,7 +183,10 @@ test('RoomScreen renderiza conversa lateral com assunto no topo, Voltar à princ
         more: false
       })
     },
-    '../components/Motion': { useUnreadLine: rows => rows, useVisibleMessages: () => ({}) },
+    '../components/PhoneTop': { TOP_SPACE: 160, usePhoneScroll: () => ({}), PhoneTop: ({ name, left, actions }) =>
+      React.createElement('header', null, name, [left, ...actions].filter(Boolean).map(action =>
+        React.createElement(rn.Pressable, { key: action.label, accessibilityLabel: action.label, onPress: action.onPress }))) },
+    '../components/Motion': { Appear: ({ children }) => children, useFreshRows: () => new Set(), useUnreadLine: rows => rows, useVisibleMessages: () => ({}) },
     '../components/Conversation': { ApprovalPrompt: () => null, AttachSheet: () => null },
     '../components/Report': { reportOpen: () => false },
     '../components/Message': { Message: ({ message }) => React.createElement('div', null, message.text) },
@@ -222,9 +226,8 @@ test('RoomScreen renderiza conversa lateral com assunto no topo, Voltar à princ
   }));
 
   assert.match(html, /Viagem de julho/);
-  assert.match(html, /Pipo · assunto separado/);
+  assert.match(html, /Assunto separado com Pipo/);
   assert.match(html, /aria-label="Voltar à principal \(Pipo\)"/);
-  assert.match(html, /Principal/);
   assert.match(html, /aria-label="Opções da conversa"/);
   assert.match(html, /Escreva sobre este assunto…/);
   assert.doesNotMatch(html, /Sem @, todos os bots respondem/);

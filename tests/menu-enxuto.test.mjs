@@ -102,6 +102,10 @@ test('Hoje: Metas, Feed e Ideias somem quando vazios e mostram no máximo 3 iten
     '../state/store': { selectHome: x => x.data },
     '../state/ideas': { canDraftWithChief, canOfferWeekly, ideaCatalog, offersFor },
     '../state/dismissals': { WEEK_MS: 604800000, endOfLocalDay: () => Date.now() + 86400000, isDismissed: (m, k) => Boolean(m?.[k]), readDismissals: () => ({}), saveDismissal: () => ({}) },
+    './PhoneTop': { PhoneTab: React.createContext(null) },
+    './Motion': { PressScale: rn.Pressable },
+    './ScreenFade': { useEdgeBack() {} },
+    './MotionRows': { MotionRows: ({ rows, render }) => rows.map(render) },
     '../components/Message': { DecisionCard: () => null },
     '../components/shared': {
       Avatar: () => null, ApprovalCard: () => null, Notice: () => null, UpdateCard: () => null,
@@ -201,6 +205,8 @@ test('Sino único: renderiza Precisa de você primeiro, depois Avisos e O que fo
       ApprovalCard: ({ approval }) => React.createElement('div', null, `CARD:${approval.title}`)
     },
     '../components/Message': { DecisionCard: ({ decision }) => React.createElement('div', null, `DEC:${decision.question}`) },
+    '../components/Motion': { PressScale: rn.Pressable },
+    '../components/MotionRows': { MotionRows: ({ rows, render }) => rows.map(render) },
     '../components/Activity': {
       ActivityFeed: ({ heading }) => React.createElement('section', null, React.createElement('h2', null, heading), 'FEITO:Backup')
     },

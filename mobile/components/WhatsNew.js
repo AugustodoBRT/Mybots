@@ -1,5 +1,6 @@
+import { BottomSheet } from './BottomSheet';
 import { useEffect, useState } from 'react';
-import { Modal, View, Text, ScrollView, Platform } from 'react-native';
+import { View, Text, ScrollView, Platform } from 'react-native';
 import { styles } from '../styles';
 import { C, F } from '../theme';
 import { prefGet, prefSet } from '../native';
@@ -23,11 +24,8 @@ export function WhatsNew({ ready }) {
     return () => clearTimeout(timer);
   }, [ready]);
   const close = () => { saveSeen(CHANGELOG[0].version); setVersions([]); };
-  if (!versions.length) return null;
-  return <Modal transparent visible animationType="fade" onRequestClose={close}>
-    <View style={[styles.sheetBackdrop, { justifyContent: 'center', padding: 16 }]}>
-      <View style={[styles.sheet, { maxWidth: 520, width: '100%', alignSelf: 'center', borderRadius: 24, maxHeight: '86%' }]}>
-        <SheetHeader icon="spark" title={`Novidades do MyBots ${versions[0].version}`} subtitle={versions.length > 1 ? 'O que mudou desde a última vez que você abriu o app.' : 'O que mudou nesta versão.'} />
+  return <BottomSheet visible={Boolean(versions.length)} onClose={close} style={{ maxWidth: 520, width: '100%', maxHeight: '86%' }}>
+        <SheetHeader icon="spark" title={`Novidades do MyBots ${versions[0]?.version}`} subtitle={versions.length > 1 ? 'O que mudou desde a última vez que você abriu o app.' : 'O que mudou nesta versão.'} />
         <ScrollView style={{ flexGrow: 0 }} contentContainerStyle={{ paddingBottom: 6 }}>
           {versions.map((entry, position) => <View key={entry.version} style={position > 0 && { marginTop: 14, paddingTop: 14, borderTopWidth: 1, borderTopColor: C.line }}>
             {versions.length > 1 ? <Text style={[styles.optionLabel, { marginBottom: 6 }]}>{entry.version} · {date(entry.date)}</Text> : null}
@@ -39,7 +37,5 @@ export function WhatsNew({ ready }) {
           </View>)}
         </ScrollView>
         <PrimaryButton icon="check" title="Entendi" onPress={close} style={{ marginTop: 14 }} />
-      </View>
-    </View>
-  </Modal>;
+  </BottomSheet>;
 }

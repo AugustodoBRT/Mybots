@@ -1,6 +1,7 @@
+import { BottomSheet } from './BottomSheet';
 import { ApprovalDetails, ApprovalRefusal } from './shared';
 import { useRef, useState } from 'react';
-import { View, Text, Pressable, TextInput, Modal, ActivityIndicator } from 'react-native';
+import { View, Text, Pressable, TextInput, ActivityIndicator } from 'react-native';
 import { C, F, Icon, themed } from '../theme';
 
 // 05/12/2026 (redesign, stage 4): the phone's conversation while the bot works, asks, delivers or runs out of its IA.
@@ -25,9 +26,7 @@ const s = themed(() => ({
   input: { minHeight: 48, maxHeight: 120, borderRadius: 18, borderWidth: 1.5, borderColor: C.line2, paddingHorizontal: 14, paddingVertical: 10, color: C.text, fontFamily: F.m, fontSize: 15 },
   always: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, minHeight: 36 },
   alwaysText: { color: C.amber, fontFamily: F.s, fontSize: 13.5 },
-  backdrop: { flex: 1, backgroundColor: '#000000A8', justifyContent: 'flex-end' },
   sheet: { backgroundColor: C.bg, borderTopLeftRadius: 28, borderTopRightRadius: 28, paddingHorizontal: 16, paddingTop: 10, paddingBottom: 28, gap: 14 },
-  grab: { alignSelf: 'center', width: 40, height: 5, borderRadius: 3, backgroundColor: C.line2 },
   sheetTitle: { color: C.text, fontFamily: F.x, fontSize: 19, paddingHorizontal: 4 },
   grid: { flexDirection: 'row', gap: 10 },
   tile: { flex: 1, minHeight: 84, borderRadius: 20, backgroundColor: C.surface, alignItems: 'center', justifyContent: 'center', gap: 8 },
@@ -115,11 +114,7 @@ export function ApprovalPrompt({ approval, botName, onRespond, onEdit, busy }) {
 /** "Adicionar", from the + of the composer: a grid of where a file comes from, then shortcuts that start a request. */
 export function AttachSheet({ visible, onClose, grid = [], list = [] }) {
   const pick = item => { onClose(); item.onPress(); };
-  return <Modal transparent visible={visible} animationType="slide" onRequestClose={onClose}>
-    <View style={s.backdrop}>
-      <Pressable accessibilityRole="button" accessibilityLabel="Fechar" onPress={onClose} style={{ flex: 1 }} />
-      <View style={s.sheet} accessibilityViewIsModal>
-        <View style={s.grab} />
+  return <BottomSheet visible={visible} onClose={onClose} style={s.sheet}>
         <Text style={s.sheetTitle}>Adicionar</Text>
         {grid.length ? <View style={s.grid}>{grid.map(item => <Pressable key={item.key} accessibilityRole="button" accessibilityLabel={item.label} disabled={item.disabled} onPress={() => pick(item)}
           style={({ pressed }) => [s.tile, (pressed || item.disabled) && s.pressed]}><Icon name={item.icon} size={24} color={C.text} /><Text style={s.tileText}>{item.label}</Text></Pressable>)}</View> : null}
@@ -129,9 +124,7 @@ export function AttachSheet({ visible, onClose, grid = [], list = [] }) {
           <View style={{ flex: 1 }}><Text style={s.itemText}>{item.label}</Text>{item.sub ? <Text style={s.itemSub}>{item.sub}</Text> : null}</View>
           <Icon name="right" size={16} color={C.faint} />
         </Pressable>)}</View> : null}
-      </View>
-    </View>
-  </Modal>;
+      </BottomSheet>;
 }
 
 /** When the IA's plan comes back: the exhausted window's reset (the latest of them if more than one ran out), or the soonest one. */

@@ -175,6 +175,9 @@ function createHarness({ themeName = 'dark', desktopMode = false, nativeVault = 
   };
 
   const cache = new Map();
+  const phoneTab = { PhoneTab: React.createContext(null), PageTitle: ({ children }) => React.createElement('h1', null, children) };
+  const motionKit = { './PhoneTop': phoneTab, './Motion': { PressScale: rn.Pressable },
+    './ScreenFade': { useEdgeBack() {} }, './MotionRows': { MotionRows: ({ rows, render }) => rows.map(render) } };
   const load = (file, extra = {}) => {
     if (cache.has(file)) return cache.get(file);
     const exp = {};
@@ -183,6 +186,10 @@ function createHarness({ themeName = 'dark', desktopMode = false, nativeVault = 
       'react/jsx-runtime': require('react/jsx-runtime'),
       'react-native': rn,
       '../theme': themeMod,
+      '../components/ScreenFade': { ScreenFade: ({ children }) => children },
+      '../components/PhoneTop': phoneTab,
+      './BottomSheet': { BottomSheet: rn.Modal },
+      './UsageMeter': { UsageMeter: ({ used }) => React.createElement('span', null, `${used}% usado`) },
       '../desktop': desktopMod,
       '../native': { nativeAvailable: nativeVault },
       '../state/useStore': { useStore: sel => sel({ data }) },
@@ -201,7 +208,7 @@ function createHarness({ themeName = 'dark', desktopMode = false, nativeVault = 
     };
     const kitExp = cache.get('components/kit.js') || (() => {
       const k = {};
-      runInNewContext(compile('components/kit.js'), { exports: k, require: name => ({ react: hookReact, 'react/jsx-runtime': require('react/jsx-runtime'), 'react-native': rn, '../theme': themeMod, '../styles': { TOP: 0 }, '../desktop': desktopMod }[name]), setTimeout, clearTimeout, globalThis: {} });
+      runInNewContext(compile('components/kit.js'), { exports: k, require: name => ({ react: hookReact, 'react/jsx-runtime': require('react/jsx-runtime'), 'react-native': rn, '../theme': themeMod, '../styles': { TOP: 0 }, '../desktop': desktopMod, ...motionKit }[name]), setTimeout, clearTimeout, globalThis: {} });
       cache.set('components/kit.js', k);
       return k;
     })();

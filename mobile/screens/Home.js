@@ -207,20 +207,20 @@ export function TeamScreen({ onBack, onOpen, onProfile, onCreate, onRoom, onNewR
   const word = bot => { const state = stateOf(bot, data); return state === 'waiting' ? 'espera você' : state === 'sleeping' ? (data.active?.includes(bot.id) ? 'esperando o computador' : 'dormindo') : state === 'working' ? 'trabalhando' : ''; };
   const line = bot => { const latest = latestOf(bot); return [word(bot), latest?.origin === 'routine' ? `Rotina · ${latest.routineTitle}` : plain(latest?.text)].filter(Boolean).join(' · ') || 'Pronto para começar'; };
   return <View style={{ flex: 1, backgroundColor: C.bg }}>
-    <TopBar title="Seus bots" left={onBack ? <RoundButton icon="back" label="Voltar" onPress={onBack} /> : undefined}
-      right={<View style={{ flexDirection: 'row', gap: 8 }}>{onSearch ? <RoundButton icon="search" label="Buscar" onPress={onSearch} /> : null}<RoundButton icon="plus" label="Novo bot" onPress={onCreate} /></View>} />
+    <TopBar prominent title="Seus bots" left={onBack ? <RoundButton icon="back" label="Voltar" onPress={onBack} /> : undefined}
+      right={<RoundButton icon="plus" label="Novo bot" onPress={onCreate} />} />
     <Page tabs={false}>
-      {chief ? <Group rows={[{ key: chief.id, title: `${chief.name} · Chefe`, sub: 'organiza os outros e te avisa', picture: <Avatar bot={chief} size={56} state={stateOf(chief, data)} animated={false} />, onPress: () => onOpen(chief.id) }]} />
+      {onSearch ? <Group flat rows={[{ title: 'Buscar', icon: 'search', onPress: onSearch }]} /> : null}
+      {chief ? <Group flat rows={[{ key: chief.id, title: `${chief.name} · Chefe`, sub: word(chief), picture: <Avatar bot={chief} size={56} state={stateOf(chief, data)} animated={false} />, onPress: () => onOpen(chief.id) }]} />
         : onCreateChief ? <Pill icon="plus" title="Crie o seu Chefe" onPress={onCreateChief} disabled={!data.models?.length} /> : null}
       {bots.length ? <Heading>Especialistas</Heading> : null}
-      <Group rows={bots.map(bot => ({ key: bot.id, title: bot.name, sub: [createdByLine(bot, all), line(bot)].filter(Boolean).join(' · '), label: `Conversar com ${bot.name}`, picture: <Avatar bot={bot} size={46} state={stateOf(bot, data)} animated={false} />, onPress: () => onOpen(bot.id),
-        end: <Pressable accessibilityRole="button" accessibilityLabel={`Perfil de ${bot.name}`} hitSlop={8} onPress={() => onProfile(bot)} style={s.more}>{bot.unread ? <Text style={s.unread}>{bot.unread > 99 ? '99+' : bot.unread}</Text> : <Icon name="more" size={20} color={C.muted} />}</Pressable> }))} />
+      <Group flat rows={bots.map(bot => ({ key: bot.id, title: bot.name, sub: [createdByLine(bot, all), line(bot)].filter(Boolean).join(' · '), label: `Conversar com ${bot.name}`, picture: <Avatar bot={bot} size={46} state={stateOf(bot, data)} animated={false} />, onPress: () => onOpen(bot.id),
+        end: <Pressable accessibilityRole="button" accessibilityLabel={`Perfil de ${bot.name}`} hitSlop={8} onPress={() => onProfile(bot)} style={[s.more, { minWidth: 56, minHeight: 56 }]}>{bot.unread ? <Text style={s.unread}>{bot.unread > 99 ? '99+' : bot.unread}</Text> : <Icon name="more" size={20} color={C.muted} />}</Pressable> }))} />
       {bots.length >= 2 || (data.rooms || []).some(room => !room.deletedAt && !room.side) ? <Heading>Salas</Heading> : null}
-      <Group rows={[...(data.rooms || []).filter(room => !room.deletedAt && !room.side).map(room => { const members = room.botIds.map(id => all.find(bot => bot.id === id)).filter(Boolean); const latest = latestInRoom(room);
+      <Group flat rows={[...(data.rooms || []).filter(room => !room.deletedAt && !room.side).map(room => { const members = room.botIds.map(id => all.find(bot => bot.id === id)).filter(Boolean); const latest = latestInRoom(room);
         return { key: room.id, title: room.name, sub: latest ? plain(latest.text) : members.map(bot => bot.name).join(', '), picture: <RoomFaces bots={members} size={34} />, onPress: () => onRoom(room.id) }; }),
-        bots.length >= 2 ? { key: 'new-room', icon: 'users', title: 'Nova sala', sub: 'Vários bots na mesma conversa', onPress: onNewRoom } : null]} />
+        bots.length >= 2 ? { key: 'new-room', icon: 'users', title: 'Nova sala', onPress: onNewRoom } : null]} />
       {!bots.length ? <>
-        <Note style={{ marginTop: 16 }}>Crie especialistas para cada parte da sua vida: faculdade, e-mails, contas. O Chefe organiza todos.</Note>
         <Pill ghost icon="plus" title="Criar bot" onPress={onCreate} disabled={!data.models?.length} style={{ marginTop: 16 }} />
       </> : null}
     </Page>

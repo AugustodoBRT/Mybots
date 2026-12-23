@@ -19,7 +19,7 @@ function watchReduce() {
 export function reducedMotion() { watchReduce(); return reduce.value; }
 export function useReducedMotion() {
   const [value, setValue] = useState(reducedMotion);
-  useEffect(() => { reduce.listeners.add(setValue); return () => { reduce.listeners.delete(setValue); }; }, []);
+  useEffect(() => { reduce.listeners.add(setValue); setValue(reduce.value); return () => { reduce.listeners.delete(setValue); }; }, []);
   return value;
 }
 
@@ -65,31 +65,17 @@ export function FadePresence({ show, children, style, duration = DURATION.base }
   return <Animated.View pointerEvents={show ? 'box-none' : 'none'} style={[style, { opacity: progress }]}>{children}</Animated.View>;
 }
 
-/** A piece whose height opens and closes (the bot's face in the top bar once the conversation starts). */
-export function Collapse({ open, size, children }) {
-  const progress = useRef(new Animated.Value(open ? 1 : 0)).current;
-  const [shown, setShown] = useState(open);
-  useEffect(() => {
-    if (open) setShown(true);
-    if (reducedMotion()) { progress.setValue(open ? 1 : 0); if (!open) setShown(false); return undefined; }
-    // Height cannot run on the native thread; it is one small view, and the face inside scales on the native side anyway.
-    const motion = Animated.timing(progress, { toValue: open ? 1 : 0, duration: DURATION.slow, easing: EASE, useNativeDriver: false });
-    motion.start(({ finished }) => { if (finished && !open) setShown(false); });
-    return () => motion.stop();
-  }, [open]);
-  if (!shown) return null;
-  return <Animated.View style={{ height: progress.interpolate({ inputRange: [0, 1], outputRange: [0, size] }), opacity: progress, alignItems: 'center', overflow: 'hidden' }}>
-    <Animated.View style={{ transform: [{ scale: progress.interpolate({ inputRange: [0, 1], outputRange: [0.6, 1] }) }] }}>{children}</Animated.View>
-  </Animated.View>;
-}
-
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
 /** A Pressable that sinks a little under the finger and springs back, instead of only fading. Same props as Pressable. */
 export function PressScale({ children, style, onPressIn, onPressOut, scaleTo = 0.95, ...props }) {
   const scale = useRef(new Animated.Value(1)).current;
   const [pressed, setPressed] = useState(false);
-  const to = value => { if (reducedMotion()) return; Animated.spring(scale, { toValue: value, speed: 40, bounciness: value === 1 ? 6 : 0, useNativeDriver: true }).start(); };
+  const still = useReducedMotion();
+  useEffect(() => { if (still) { scale.stopAnimation(); scale.setValue(1); } }, [still, scale]);
+  const to = value => {
+    if (!still) Animated.timing(scale, { toValue: value, duration: DURATION.quick, easing: EASE, useNativeDriver: true, isInteraction: false }).start();
+  };
   const state = { pressed };
   return <AnimatedPressable {...props} onPressIn={event => { setPressed(true); to(scaleTo); onPressIn?.(event); }} onPressOut={event => { setPressed(false); to(1); onPressOut?.(event); }}
     style={[typeof style === 'function' ? style(state) : style, { transform: [{ scale }] }]}>
@@ -137,6 +123,19 @@ export function withDays(rows, now = Date.now()) {
     out.push(row);
   }
   return hasOtherDay ? out.reverse() : rows;
+}
+
+export function useFreshRows(rows, messageCount, keyOf) {
+  const played = useRef(null);
+  return useMemo(() => {
+    if (!played.current) {
+      if (rows.length || !messageCount) played.current = new Set(rows.map(keyOf));
+      return new Set();
+    }
+    const added = rows.filter(row => !played.current.has(keyOf(row)));
+    for (const row of added) played.current.add(keyOf(row));
+    return added.length <= 3 ? new Set(added.map(keyOf)) : new Set();
+  }, [rows, messageCount, keyOf]);
 }
 
 /** Counts the bot's messages that arrived while the person was reading further up; zero again once they come back down. */

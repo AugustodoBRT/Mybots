@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { runInNewContext } from 'node:vm';
 import { PHONE_PALETTES } from '../mobile/palettes.js';
+import * as chiefHome from '../mobile/state/chief-home.js';
 
 const require = createRequire(new URL('../mobile/package.json', import.meta.url));
 const React = require('react');
@@ -130,6 +131,7 @@ function loadWithTheme(themeName = 'dark', data = {}) {
       '../state/useStore': { useStore: sel => sel(data) },
       '../state/store': { selectHome: x => x },
       '../state/bell': { countBell },
+      '../state/chief-home': chiefHome,
       '../local': { browserMode: () => 'shared', ownAccountBrowser: () => false },
       '../BotBrowserPanel': { __esModule: true, default: () => null, ReturnCard: () => null },
       './Message': { DecisionCard: ({ decision }) => React.createElement('div', { 'data-decision': decision.id }, decision.question) },

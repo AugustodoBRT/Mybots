@@ -68,12 +68,15 @@ test('chat.page walks a whole conversation by cursor without repeating or skippi
   assert.equal(seen.length, 1234); assert.equal(new Set(seen.map(message => message.id)).size, 1234);
   assert.deepEqual(seen.map(message => message.id), all.map(message => message.id));
   assert.equal(page.messages[0].text, body(0));
-  // The latest page marked it as seen; a new reply counts again.
+  // Loading pages is not reading: only what was on the screen counts, and then a new reply counts again.
+  assert.equal((await f.app.rpc('state.get')).bots.find(item => item.id === bot.id).unread, 100);
+  const unreadIds = async () => { let left; do { const { firstUnreadId } = (await f.app.rpc('state.get')).bots.find(item => item.id === bot.id); const all = f.app.db.messages(bot.id).map(message => message.id); left = firstUnreadId; if (left) await f.app.rpc('chat.read', { botId: bot.id, messageIds: all.slice(all.indexOf(left), all.indexOf(left) + 500) }); } while (left); };
+  await unreadIds();
   assert.equal((await f.app.rpc('state.get')).bots.find(item => item.id === bot.id).unread, 0);
   f.app.db.appendMessage(bot.id, { id: randomUUID(), role: 'assistant', text: 'Nova', status: 'complete', createdAt: stamp(9999) });
   const shown = (await f.app.rpc('state.get')).bots.find(item => item.id === bot.id);
   assert.equal(shown.unread, 1); assert.equal(shown.lastMessage.text, 'Nova'); assert.equal(shown.messageCount, 1235);
-  await f.app.rpc('chat.read', { botId: bot.id }); assert.equal((await f.app.rpc('state.get')).bots.find(item => item.id === bot.id).unread, 0);
+  await unreadIds(); assert.equal((await f.app.rpc('state.get')).bots.find(item => item.id === bot.id).unread, 0);
   // Pages of one bot never bring another's messages, and bad cursors are refused.
   assert.equal((await f.app.rpc('chat.page', { botId: other.id, limit: 200 })).messages.length, 30);
   await assert.rejects(f.app.rpc('chat.page', { botId: bot.id, before: -3 }), /Página inválida/);
@@ -95,7 +98,7 @@ test('migration 9 moves room messages out of the room body, keeps their order an
   assert.equal(db.get('PRAGMA user_version').user_version, SCHEMA);
   assert.equal(db.room(roomId).messages, undefined); assert.equal(db.room(roomId).name, 'Antiga');
   assert.deepEqual(db.roomMessages(roomId).map(message => message.text), messages.map(message => message.text));
-  assert.deepEqual(db.chatSummary('room', roomId), { lastMessage: { id: messages[999].id, role: 'assistant', status: 'complete', text: 'Mensagem 999', createdAt: stamp(999), botId: b.id }, messageCount: 1000, unread: 0 });
+  assert.deepEqual(db.chatSummary('room', roomId), { lastMessage: { id: messages[999].id, role: 'assistant', status: 'complete', text: 'Mensagem 999', createdAt: stamp(999), botId: b.id }, messageCount: 1000, unread: 0, firstUnreadId: null });
   assert.equal(db.chatSummary('bot', a.id).unread, 0);
   // No cap anymore: the room grows past 1000.
   db.appendRoomMessage(roomId, { id: randomUUID(), role: 'user', text: 'Mensagem 1000', status: 'complete', createdAt: stamp(1000) });

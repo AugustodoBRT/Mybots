@@ -117,7 +117,7 @@ export class Attachments {
   }
   /** The bot's files, newest first: what the person sent, what it downloaded and what it made. */
   list(botId, limit = 50) {
-    return { files: this.db.all('SELECT id,name,mime,size,created_at FROM attachments WHERE bot_id=? ORDER BY created_at DESC LIMIT ?', botId, limit).map(row => ({ id: row.id, name: row.name, mime: row.mime, size: row.size, createdAt: row.created_at })) };
+    return { files: this.db.all('SELECT id,name,mime,size,created_at FROM attachments WHERE bot_id=? AND mime<>\'application/x-mybots-character\' ORDER BY created_at DESC LIMIT ?', botId, limit).map(row => ({ id: row.id, name: row.name, mime: row.mime, size: row.size, createdAt: row.created_at })) };
   }
   // The person's library across the bots. A cursor follows the same order even when new files arrive.
   library({ kind = 'all', cursor = null, limit = 30 }) {
@@ -130,7 +130,7 @@ export class Attachments {
     const filter = kind === 'all' ? '' : kind === 'images' ? `AND ${image}` : `AND NOT ${image}`;
     const rows = this.db.all(`SELECT a.id,a.name,a.mime,a.size,a.created_at AS createdAt,json_extract(b.body,'$.name') AS botName
       FROM attachments a JOIN bots b ON b.id=a.bot_id
-      WHERE json_extract(b.body,'$.deletedAt') IS NULL ${filter} ${cursor ? 'AND (a.created_at, a.id) < (?, ?)' : ''}
+      WHERE json_extract(b.body,'$.deletedAt') IS NULL AND a.mime<>'application/x-mybots-character' ${filter} ${cursor ? 'AND (a.created_at, a.id) < (?, ?)' : ''}
       ORDER BY a.created_at DESC, a.id DESC LIMIT ?`, ...(cursor || []), limit + 1);
     const files = rows.slice(0, limit).map(row => ({ ...row, available: this.has(row.id) }));
     const last = files.at(-1);

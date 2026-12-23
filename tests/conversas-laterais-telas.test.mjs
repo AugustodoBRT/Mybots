@@ -185,7 +185,7 @@ test('RoomScreen renderiza conversa lateral com assunto no topo, Voltar à princ
     '../components/Motion': { useUnreadLine: rows => rows, useVisibleMessages: () => ({}) },
     '../components/Conversation': { ApprovalPrompt: () => null, AttachSheet: () => null },
     '../components/Report': { reportOpen: () => false },
-    '../components/Message': { Message: ({ message }) => React.createElement('div', null, message.text) },
+    '../components/Message': { LiveMessage: ({ message }) => React.createElement('div', null, message.text) },
     '../RichMessage': { FileChip: () => null },
     '../components/MessageActions': { Actionable: ({ children }) => children, MessageActionSheet: () => null, quoteOf: () => '' },
     '../components/shared': {

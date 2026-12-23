@@ -5,7 +5,7 @@ import { createServer as createHttps } from 'node:https';
 import { createServer as createHttp } from 'node:http';
 import { createServer as createSocket } from 'node:net';
 import { randomBytes, randomUUID, X509Certificate, timingSafeEqual } from 'node:crypto';
-import { mkdirSync, readFileSync, writeFileSync, existsSync, chmodSync, unlinkSync, renameSync, statSync, readdirSync, realpathSync, openSync, readSync, closeSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync, existsSync, chmodSync, unlinkSync, renameSync, statSync, readdirSync, realpathSync, openSync, readSync, closeSync, copyFileSync, rmSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { join, resolve, sep, relative, isAbsolute, basename } from 'node:path';
 import { homedir, hostname, networkInterfaces } from 'node:os';
@@ -552,7 +552,10 @@ export async function createNode({ directory = dataDirectory(), port = DEFAULT_P
         log(`Respondendo como ${bot.name}.`);
         const computer = message.tools ? computerFor(message.tools.computer, workspace, undefined, enabledSkills) : undefined; run.computer = computer || null;
         if (computer && wrap) computer.github = Boolean(message.tools.github);
+        // Drawing a character: the mold goes in as the picture, copied to the bot's folder, which the isolation can read.
+        const mold = message.mold === true ? join(workspace, '.mybots-molde.png') : null; if (mold) copyFileSync(new URL('../supervisor/character-mold.png', import.meta.url), mold);
         const reply = await execute(bot, message.prompt, {
+          ...(mold ? { images: [mold] } : {}),
           signal: controller.signal, workspace,
           wrap,
           tools: message.tools ? { ...message.tools, desktop: Boolean(message.tools.desktop) && hasDesktopControl(), isolated: hasIsolation(), chrome: browserMode(bot) === 'claude' && Boolean(message.tools.browser), browserMode: browserMode(bot), device: me.name, computer, skills: enabledSkills, gpu: bot.gpu === true, endpoint, entry: fileURLToPath(new URL('../supervisor/mcp/index.mjs', import.meta.url)) } : undefined,
@@ -561,12 +564,14 @@ export async function createNode({ directory = dataDirectory(), port = DEFAULT_P
           onDelta: draft => send({ type: 'progress', id: message.id, draft })
         });
         if (controller.signal.aborted) throw new Error(controller.signal.reason === 'panic' ? 'Resposta interrompida pela tecla de pânico no computador.' : 'Resposta interrompida.');
-        send({ type: 'done', id: message.id, reply });
+        // Pictures the model drew travel as text (a Buffer inside JSON arrives as something else).
+        send({ type: 'done', id: message.id, reply: reply?.images?.length ? { ...reply, images: reply.images.map(({ bytes, ...image }) => ({ ...image, data: Buffer.from(bytes).toString('base64') })) } : reply });
         // Antigravity brings no usage with its replies: the status (which reads it at most every 10 minutes) goes again after one.
         if (bot.provider === 'agy') refresh().catch(() => {});
       } catch (error) {
         send({ type: 'failed', id: message.id, error: controller.signal.reason === 'panic' ? 'Resposta interrompida pela tecla de pânico no computador.' : error.message, ...(error.output ? { output: String(error.output).slice(-20000) } : {}), ...(error.codexSessionId ? { codexSessionId: error.codexSessionId } : {}) });
       } finally {
+        if (message.mold === true && run.workspace) rmSync(join(run.workspace, '.mybots-molde.png'), { force: true });
         runs.delete(message.id); controls.delete(run); if (owner === run) owner = null;
         // A login or payment still pending ends with the turn, and a card left in a checkout's fields is cleared.
         if (!controller.signal.aborted && (browser.running ? browser.running(run.bot.id) : browser.workers?.has(run.bot.id))) {

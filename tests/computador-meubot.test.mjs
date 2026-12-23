@@ -193,6 +193,7 @@ function createHarness({ themeName = 'dark', desktopMode = false, nativeVault = 
       '../BotBrowserPanel': { __esModule: true, default: ({ bot }) => React.createElement('div', { 'data-browser-live': bot.name }, `Navegador ao vivo de ${bot.name}`) },
       './Setup': { QrScanner: ({ visible }) => visible ? React.createElement('div', null, 'Scanner') : null },
       './shared': sharedMod,
+      './Character': { CharacterTab: ({ bot }) => React.createElement('div', null, `Personagem de ${bot.name}`) },
       './FilePreview': { FilePreview: ({ file: f }) => React.createElement('div', { 'data-file-preview': f.name }, `Prévia de ${f.name}`) },
       './Passwords': { PasswordsScreen: ({ bots }) => React.createElement('div', { 'data-passwords': bots.length }, 'Lista de senhas') },
       './PcUpdate': { PcUpdate: () => React.createElement('div', null, 'Atualização do PC') },
@@ -431,6 +432,9 @@ test('Meu bot renderiza estado vazio, bichinho animado com botStateInfo e todas 
   // Navigate to Visual -> test colors/name (sem Poses nem promessas futuras) -> back
   h.presses['Visual. Cor Água · nome e função']();
   html = h.render(MyBot, props);
+  assert.match(html, /Personagem de Pipo/);
+  h.presses['Cores']();
+  html = h.render(MyBot, props);
   assert.match(html, /Cores/);
   assert.doesNotMatch(html, /Poses/);
   assert.doesNotMatch(html, /Roupas e acessórios/);
@@ -597,6 +601,7 @@ test('Chromium: navega por todas as abas e sub-telas de Computador e Meu bot nos
 
   // Visual -> trocar cor e salvar
   await page.getByRole('button', { name: /Visual/ }).click();
+  await page.getByRole('tab', { name: 'Cores' }).click();
   await page.getByRole('radio', { name: 'Cor Violeta' }).click();
   await page.getByRole('button', { name: 'Salvar' }).click();
   await page.getByText(/Cor Violeta/).first().waitFor({ timeout: 10000 });

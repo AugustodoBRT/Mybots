@@ -244,6 +244,22 @@ class MyBotsNativeModule : Module() {
       val context = appContext.currentActivity ?: appContext.reactContext ?: throw IllegalStateException("O MyBots não está pronto.")
       DeviceFiles.act(context, id, name, mime, action)
     }
+    // Custom characters, one file each, so they are there before the connection. The 40 most recent stay.
+    AsyncFunction("characterRead") { id: String ->
+      val context = appContext.reactContext ?: throw IllegalStateException("O MyBots não está pronto.")
+      val file = File(File(context.filesDir, "characters"), java.util.UUID.fromString(id).toString())
+      if (file.exists()) file.readText() else null
+    }
+    AsyncFunction("characterWrite") { id: String, text: String ->
+      val context = appContext.reactContext ?: throw IllegalStateException("O MyBots não está pronto.")
+      if (text.length > 8_000_000) throw IllegalArgumentException("Personagem grande demais.")
+      val folder = File(context.filesDir, "characters"); folder.mkdirs()
+      val name = java.util.UUID.fromString(id).toString()
+      val part = File(folder, "$name.tmp"); part.writeText(text)
+      if (!part.renameTo(File(folder, name))) throw IllegalStateException("Não consegui guardar o personagem.")
+      folder.listFiles()?.sortedByDescending { it.lastModified() }?.drop(40)?.forEach { it.delete() }
+      Unit
+    }
     AsyncFunction("resetBotCache") { generation: String, backend: String ->
       val context = appContext.reactContext ?: throw IllegalStateException("O MyBots não está pronto.")
       val resets = context.getSharedPreferences("mybots-resets", Context.MODE_PRIVATE)

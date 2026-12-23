@@ -135,7 +135,7 @@ function loadChatHarness({ desktopMode = false, homeData = { bots: [{ id: 'chief
     '../theme': themeMod,
     '../components/PhoneBrowserLive': { __esModule: true, default: () => null },
     '../BotBrowserPanel': { __esModule: true, default: () => null, BrowserHelpCard: () => null, BrowserTimeline: () => null, PhoneLiveCard: () => null, ReturnCard: () => null },
-    '../components/Message': { Message: ({ message }) => React.createElement('article', { 'data-msg-id': message.id }, message.text) },
+    '../components/Message': { LiveMessage: ({ message }) => React.createElement('article', { 'data-msg-id': message.id }, message.text) },
     '../RichMessage': { FileChip: () => null },
     '../components/QueuePanel': { QueuePanel: () => null },
     '../components/ChatTop': { ChatTop: props => { rendered.chatTops.push(props); return React.createElement('header', { 'data-faceless': String(Boolean(props.faceless)) }, props.bot?.name); } },

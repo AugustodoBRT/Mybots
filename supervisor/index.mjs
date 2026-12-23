@@ -17,6 +17,7 @@ import { Queue } from './queue.mjs';
 import { Tools, notifyUser } from './tools.mjs';
 import { processIdentity } from './process.mjs';
 import { Codex } from '../lib/codex.mjs';
+import { Characters } from './character.mjs';
 import { Claude } from '../lib/claude.mjs';
 import { Agy } from '../lib/agy.mjs';
 import { Opencode } from '../lib/opencode.mjs';
@@ -334,6 +335,16 @@ export async function createSupervisor({ directory = join(homedir(), '.mybots'),
       try { return { selection: selectionFor(catalog(), bot) }; } catch (error) { return { error: error.message }; }
     };
     const attachments = new Attachments(db); tools.attachments = attachments; rooms.attachments = attachments;
+    // Custom characters are drawn with the person's own ChatGPT, by the Codex of this device or of the connected computer.
+    const drawingLane = () => connections.codex?.loggedIn ? 'phone' : nodes.computer()?.connections?.codex?.loggedIn ? 'pc' : null;
+    const characters = new Characters(db, { attachments, changed: event => broadcast(event),
+      execute: (...args) => { const run = drawingLane() === 'pc' ? nodes.executor('pc') : queue.execute; if (!run) throw new Error('O computador desconectou.'); return run(...args); },
+      selection: () => {
+        if (!drawingLane()) return null;
+        const own = catalog().filter(item => (item.provider || 'codex') === 'codex'), model = own.find(item => item.isDefault) || own[0]; if (!model) return null;
+        return { ...selectionFor(catalog(), { provider: 'codex', model: model.model }), provider: 'codex', ...((model.efforts || []).includes('low') ? { reasoningEffort: 'low' } : {}) };
+      } });
+    tools.team.characters = characters;
     const browserDownloads = async botId => {
       const phone = db.all("SELECT * FROM browser_downloads WHERE bot_id=? AND place='phone' ORDER BY created_at DESC LIMIT 100", botId)
         .filter(row => db.get('SELECT 1 FROM attachments WHERE id=?', row.attachment_id)).map(row => ({ id: row.id, name: row.name, size: row.size, mime: row.mime, at: row.created_at, where: 'phone' }));
@@ -692,7 +703,7 @@ export async function createSupervisor({ directory = join(homedir(), '.mybots'),
       const activeTasks = db.activeTasks();
       return { schema: 1, mode: 'phone', supervisorMigrated: true, seq, reset: db.resetGeneration(), usage: startup ? { limits: db.limits() } : db.usage(), person: db.person(),
         rooms: rooms.list().map(roomSummary),
-        googleAccounts: db.googleAccounts(), presence: Object.fromEntries(live.map(bot => [bot.id, nodes.presence(bot)])), nodes: nodes.status(), aiAccounts: aiAccountsView(),
+        drawing: characters.state(), googleAccounts: db.googleAccounts(), presence: Object.fromEntries(live.map(bot => [bot.id, nodes.presence(bot)])), nodes: nodes.status(), aiAccounts: aiAccountsView(),
         accountServers: knownServers() || [], bots: live.map(botSummary), deletedBots: all.filter(bot => bot.deletedAt),
         active: [...new Set(activeTasks.map(task => task.bot_id))], pausedQueues: live.filter(bot => queue.paused(bot.id)).map(bot => bot.id),
         connection: summary(), connections, models: catalog().map(item => {
@@ -1297,6 +1308,8 @@ export async function createSupervisor({ directory = join(homedir(), '.mybots'),
           broadcast('activity.new'); return { control: params.who, continued: Boolean(help) };
         }
         // The app fetches a bot's file in parts (3 MB, whole base64 groups) to open, share or save it.
+        case 'character.draw': { const { work, ...answer } = characters.draw(params.botId, params.text); return answer; }
+        case 'character.clear': return characters.clear(params.botId);
         case 'library.files': return attachments.library(params);
         case 'file.resolve': {
           db.requireBot(params.botId);

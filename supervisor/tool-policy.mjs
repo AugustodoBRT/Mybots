@@ -123,7 +123,7 @@ export function validFreeAsk(list) {
   return Array.isArray(list) && list.length <= FREE_ASK_OPTIONS.length && list.every(key => FREE_ASK_OPTIONS.some(item => item[0] === key));
 }
 export const BROWSER_TOOLS = ['browser.act', 'browser.tabs', 'browser.find', 'browser.open', 'browser.read', 'browser.click', 'browser.type', 'browser.upload', 'browser.login', 'browser.pay', 'browser.wait', 'browser.screenshot', 'browser.ask_user', 'browser.viewport'];
-export const TEAM_TOOLS = ['team.bots', 'team.rooms', 'team.choose_models', 'team.models', 'team.create_bot', 'team.create_room', 'team.add_to_room', 'team.remove_from_room', 'team.leave_room', 'team.close_room', 'team.post', 'team.read_room', 'team.ask', 'team.answer'];
+export const TEAM_TOOLS = ['team.bots', 'team.rooms', 'team.choose_models', 'team.models', 'team.create_bot', 'team.create_room', 'team.add_to_room', 'team.remove_from_room', 'team.leave_room', 'team.close_room', 'team.post', 'team.read_room', 'team.ask', 'team.answer', 'team.look'];
 export const DESKTOP_TOOLS = ['desktop.screenshot', 'desktop.windows', 'desktop.focus', 'desktop.launch', 'desktop.click', 'desktop.type', 'desktop.key'];
 export const PHONE_TOOLS = ['phone.screen', 'phone.tap', 'phone.type', 'phone.scroll', 'phone.open_app', 'phone.back', 'phone.fill_code', 'phone.ask_user'];
 /** The permission a tool is decided by: every browser tool shares the "browser" switch. */
@@ -202,7 +202,7 @@ export function toolArguments(tool, args) {
     'job.start': ['command','label','minutes'], 'job.list': [], 'job.log': ['id','bytes'], 'job.stop': ['id'],
     'user.decide': ['question','options','deadline_hours','on_timeout','replaces','new_topic'], 'user.decisions': ['state','limit','bot'],
     'team.status': [], 'team.bots': ['bot'], 'team.rooms': [], 'team.choose_models': ['bots','recommended','alternatives'], 'team.models': [], 'team.create_bot': ['name','instructions','color','avatar','access','home','provider','model','effort','power','task'], 'team.create_room': ['name','bots','message'], 'team.add_to_room': ['room','bot'],
-    'team.remove_from_room': ['room','bot'], 'team.leave_room': ['room'], 'team.close_room': ['room'], 'team.post': ['room','text'], 'team.read_room': ['room','limit'], 'team.ask': ['bot','text'], 'team.answer': ['task'], 'team.checklist': ['items'], 'initiative.watch': ['what','from','words','mode'], 'style.write': ['lines'], 'message.react': ['emoji'], 'initiative.unwatch': ['id'], 'initiative.get': [], 'initiative.set': ['morningOn','morning','roundsOn','rounds','quietOn','quiet'], 'team.check': ['item','done','note'],
+    'team.remove_from_room': ['room','bot'], 'team.leave_room': ['room'], 'team.close_room': ['room'], 'team.post': ['room','text'], 'team.read_room': ['room','limit'], 'team.ask': ['bot','text'], 'team.answer': ['task'], 'team.look': ['description','bot','standard'], 'team.checklist': ['items'], 'initiative.watch': ['what','from','words','mode'], 'style.write': ['lines'], 'message.react': ['emoji'], 'initiative.unwatch': ['id'], 'initiative.get': [], 'initiative.set': ['morningOn','morning','roundsOn','rounds','quietOn','quiet'], 'team.check': ['item','done','note'],
     'team.skills': ['query'], 'team.enable_skill': ['bot','skill','on'], 'team.install_skill': ['url','path','reason'],
     'message.next_steps': ['actions'],
     'phone.screen': ['image'], 'phone.tap': ['id','x','y','long'], 'phone.type': ['id','text','submit'], 'phone.scroll': ['direction','id'], 'phone.open_app': ['app'], 'phone.back': ['home'], 'phone.fill_code': ['from','id','where'], 'phone.ask_user': ['reason'],
@@ -336,6 +336,11 @@ export function toolArguments(tool, args) {
   }
   if (tool === 'team.bots' || tool === 'team.models') return {};
   if (tool === 'team.status' || tool === 'team.rooms') return {};
+  if (tool === 'team.look') {
+    if (args.standard !== undefined && typeof args.standard !== 'boolean') throw new Error('Use standard true para voltar ao bichinho padrão.');
+    const bot = text('bot', 60, true), description = text('description', 400, Boolean(args.standard));
+    return { ...(description ? { description } : {}), ...(bot ? { bot } : {}), ...(args.standard ? { standard: true } : {}) };
+  }
   if (tool === 'team.create_bot') {
     const color = text('color', 10, true); const avatar = text('avatar', 10, true); const access = text('access', 10, true); const home = text('home', 10, true);
     if (color && !['green','blue','purple','orange'].includes(color)) throw new Error('Use color green, blue, purple ou orange.');

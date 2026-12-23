@@ -78,7 +78,7 @@ test('a matching notification queues one run with the notification as untrusted 
   assert.doesNotMatch(f.prompts[0], /antigo|Compra/);
   const message = f.app.db.messages(f.bot.id)[0];
   assert.equal(message.origin, 'routine'); assert.equal(message.routineId, routine.id);
-  assert.deepEqual(f.notices[0], { title: 'Faculdade · SIGAA', body: 'Resumo: 2 e-mails do SIGAA.', id: 'mybots-routine-' + routine.id, botId: f.bot.id });
+  assert.deepEqual(f.notices[0], { title: 'Faculdade · SIGAA', body: 'Resumo: 2 e-mails do SIGAA.', id: 'mybots-routine-' + routine.id, botId: f.bot.id, messageId: f.app.db.messages(f.bot.id).at(-1).id });
   assert.equal(f.app.routines.get(routine.id).lastResult, 'Resumo: 2 e-mails do SIGAA.');
   // Within the cooldown a new match waits; repeated events never queue twice.
   await f.post({ events: [notification('c', 'Gmail', 'SIGAA: mais uma', 'x')] });

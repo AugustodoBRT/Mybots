@@ -144,8 +144,8 @@ export function Drawer({ visible, onOpen, onClose, canDrag = true, items, head, 
         {onCompose ? <PressScale accessibilityRole="button" accessibilityLabel="Novo bot" onPress={go(onCompose)} style={s.tool}><Icon name="plus" size={23} color={C.text} /></PressScale> : null}
       </View>
     </Animated.View> : null}
-    <Animated.View style={[s.page, out && s.pageOut, { transform: [{ translateX: between(0, reach) }] }]} importantForAccessibility={visible ? 'no-hide-descendants' : 'auto'}>
-      {children}
+    <Animated.View style={[s.page, out && s.pageOut, { transform: [{ translateX: between(0, reach) }] }]}>
+      <View style={{ flex: 1 }} importantForAccessibility={visible ? 'no-hide-descendants' : 'auto'} aria-hidden={visible}>{children}</View>
       {out ? <Animated.View pointerEvents="none" style={[s.veil, { opacity: between(0, 0.45) }]} /> : null}
       {visible ? <Pressable accessibilityRole="button" accessibilityLabel="Fechar o menu" onPress={onClose} style={s.cover} /> : null}
     </Animated.View>

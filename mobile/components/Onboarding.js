@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Animated, AppState, Modal, Pressable, ScrollView, Switch, Text, TextInput, View } from 'react-native';
+import { Animated, AppState, Keyboard, Modal, Pressable, ScrollView, Switch, Text, TextInput, View } from 'react-native';
 import { C, F, Icon, themed } from '../theme';
 import { BOTTOM, TOP, styles } from '../styles';
 import { desktop, native, pwa } from '../desktop';
@@ -11,6 +11,7 @@ import { Avatar, DesktopPair, PROVIDER_NAMES } from './shared';
 import { Card, Group, Note, Pill, RoundButton } from './kit';
 import { DURATION, EASE, PressScale, haptic, useReducedMotion } from './Motion';
 import { EmbeddedConnect } from './EmbeddedConnect';
+import { LookField, Speech } from './Character';
 import { ComputerAis } from './Guide';
 import { saveSeen } from './WhatsNew';
 
@@ -29,12 +30,12 @@ const s = themed(() => ({
   topSub: { textAlign: 'center', color: C.muted, fontFamily: F.m, fontSize: 12, marginTop: 1 },
   skipBtn: { minWidth: 46, height: 40, paddingHorizontal: 10, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: C.surface },
   skipText: { color: C.muted, fontFamily: F.s, fontSize: 13.5 },
-  welcomeBody: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 28, paddingVertical: 16, gap: 14 },
   welcomeTitle: { color: C.text, fontFamily: F.x, fontSize: 28, letterSpacing: -0.7, textAlign: 'center', marginTop: 4 },
-  welcomeSub: { color: C.muted, fontFamily: F.m, fontSize: 15.5, lineHeight: 22, textAlign: 'center', maxWidth: 340 },
   body: { paddingHorizontal: 16, paddingTop: 4, paddingBottom: 14, gap: 12 },
+  host: { alignItems: 'center', gap: 8, paddingHorizontal: 24, paddingBottom: 14 },
+  hostBig: { flexGrow: 1, justifyContent: 'center', gap: 14 },
+  welcomeSpeech: { color: C.muted, fontFamily: F.m, fontSize: 17, lineHeight: 25, maxWidth: 340 },
   bodyCenter: { alignItems: 'center', paddingVertical: 6 },
-  subtitle: { color: C.muted, fontFamily: F.m, fontSize: 14.5, lineHeight: 21, textAlign: 'center', paddingHorizontal: 8 },
   swatches: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 10, marginTop: 6 },
   swatchRing: { padding: 3, borderRadius: 999, borderWidth: 2.5, borderColor: 'transparent' },
   fieldWrap: { gap: 5 },
@@ -58,6 +59,7 @@ const s = themed(() => ({
 }));
 
 function StepFrame({ step, direction, firstFrame, children }) {
+  const fill = step === 0 ? { flexShrink: 0 } : { flex: 1 };
   const reduced = useReducedMotion();
   const progress = useRef(new Animated.Value(firstFrame || reduced ? 1 : 0)).current;
   useEffect(() => {
@@ -67,9 +69,9 @@ function StepFrame({ step, direction, firstFrame, children }) {
     motion.start();
     return () => motion.stop();
   }, [step, firstFrame, reduced]);
-  if (firstFrame || reduced) return <View style={{ flex: 1 }}>{children}</View>;
+  if (firstFrame || reduced) return <View style={fill}>{children}</View>;
   const shift = direction < 0 ? -18 : 18;
-  return <Animated.View style={{ flex: 1, opacity: progress, transform: [{ translateX: progress.interpolate({ inputRange: [0, 1], outputRange: [shift, 0] }) }] }}>{children}</Animated.View>;
+  return <Animated.View style={{ ...fill, opacity: progress, transform: [{ translateX: progress.interpolate({ inputRange: [0, 1], outputRange: [shift, 0] }) }] }}>{children}</Animated.View>;
 }
 
 const formatBackup = name => `${name.slice(13, 15)}/${name.slice(11, 13)}/${name.slice(7, 11)} · ${name.slice(16, 18)}:${name.slice(18, 20)}`;
@@ -81,6 +83,10 @@ export function Onboarding({ data, remote = false, call, reload, onCheckConnecti
   const [personName, setPersonName] = useState(() => data?.person?.name || '');
   const [botName, setBotName] = useState('Pipo');
   const [botColorHex, setBotColorHex] = useState('#34C9A8');
+  const [look, setLook] = useState(''); const [talking, setTalking] = useState(false);
+  // With the keyboard open the bot steps back, so the field and what is being typed stay in sight.
+  const [typing, setTyping] = useState(false);
+  useEffect(() => { const show = Keyboard?.addListener?.('keyboardDidShow', () => setTyping(true)), hide = Keyboard?.addListener?.('keyboardDidHide', () => setTyping(false)); return () => { show?.remove?.(); hide?.remove?.(); }; }, []);
 
   const init = data?.initiative || DEFAULT_INITIATIVE;
   const [morningOn, setMorningOn] = useState(Boolean(init.morningOn));
@@ -192,6 +198,8 @@ export function Onboarding({ data, remote = false, call, reload, onCheckConnecti
         home: 'any',
         face: { seed: cleanBot, color: botColorHex }
       });
+      // It gets dressed while the conversation opens; without a drawing AI it simply stays the standard mascot.
+      if (look.trim().length > 2) await call('character.draw', { botId: chief.id, text: look.trim() }).catch(() => {});
       saveSeen(CHANGELOG[0].version);
       haptic('confirm');
       await reload();
@@ -253,6 +261,15 @@ export function Onboarding({ data, remote = false, call, reload, onCheckConnecti
     opencode: ['Outros modelos', 'opencode, no computador', '#C9B3FF', 'o']
   };
 
+  const firstName = personName.trim().split(/\s+/)[0];
+  const speech = [
+    'Eu converso, pesquiso, mexo no seu celular e no computador, e chamo outros bots quando o trabalho é grande.',
+    look.trim().length > 2 ? 'Boa! Eu me arrumo assim que a gente terminar aqui.' : 'Como você se chama? E como eu vou ser? Pode me descrever do jeito que quiser.',
+    anyAiConnected ? `${firstName ? firstName + ', já' : 'Já'} tenho com o que pensar. Pode continuar ou somar outra conta.` : `${firstName ? `Prazer, ${firstName}! ` : ''}Agora preciso de um cérebro: escolha a IA que pensa por mim. Dá para trocar depois.`,
+    'Posso falar primeiro quando algo precisar de você. Quer que eu faça isso?',
+    'Última coisa: o que eu posso usar? Tudo é opcional e dá para desligar depois.'
+  ][step];
+
   const skipAction = step === 1 ? () => { if (!botName.trim()) setBotName('Pipo'); go(2); }
     : step === 2 ? () => go(3)
     : step === 3 ? () => { setInitiativeMode('default'); go(4); }
@@ -278,13 +295,14 @@ export function Onboarding({ data, remote = false, call, reload, onCheckConnecti
           : <View style={{ width: 46 }} />}
       </View> : null}
 
+      {/* The bot itself leads the way: the same character stays on screen, talks and reacts to the answers. */}
+      <View style={[s.host, step === 0 && s.hostBig]}>
+        <Avatar bot={previewBot} size={step === 0 ? (desktop ? 210 : 240) : typing ? 84 : 148} state={step === 4 ? 'done' : 'idle'} mood={talking ? 'falando' : step === 0 ? 'acenando' : step === 2 && !anyAiConnected ? 'pensando' : undefined} animated />
+        {step === 0 ? <Text style={s.welcomeTitle}>Oi! Eu sou o seu bot.</Text> : null}
+        {typing ? null : <Speech text={speech} onTalking={setTalking} style={step === 0 ? s.welcomeSpeech : null} />}
+      </View>
       <StepFrame step={step} direction={direction} firstFrame={!stepped.current}>
-        {step === 0 ? <View style={{ flex: 1 }}>
-          <ScrollView style={{ flex: 1 }} contentContainerStyle={s.welcomeBody} showsVerticalScrollIndicator={false}>
-            <Avatar bot={previewBot} size={desktop ? 210 : 240} mood="acenando" animated={false} />
-            <Text style={s.welcomeTitle}>Oi! Eu sou o seu bot.</Text>
-            <Text style={s.welcomeSub}>Eu converso, resolvo coisas no seu celular e no seu computador, e uso a IA que você quiser.</Text>
-          </ScrollView>
+        {step === 0 ? <View>
           <View style={s.footer}>
             <Pill title="Começar" onPress={() => go(1)} />
             {!desktop && !remote ? <Pill ghost title="Já tenho um: restaurar" onPress={openRestore} />
@@ -295,7 +313,6 @@ export function Onboarding({ data, remote = false, call, reload, onCheckConnecti
         {step === 1 ? <View style={{ flex: 1 }}>
           <ScrollView style={{ flex: 1 }} contentContainerStyle={s.body} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
             <View style={s.bodyCenter}>
-              <Avatar bot={previewBot} size={desktop ? 176 : 200} animated={false} />
               <View style={s.swatches}>
                 {FACE_COLORS.map(([hex, label]) => {
                   const on = botColorHex.toLowerCase() === hex.toLowerCase();
@@ -316,7 +333,11 @@ export function Onboarding({ data, remote = false, call, reload, onCheckConnecti
               <TextInput accessibilityLabel="Nome do seu Chefe" value={botName} onChangeText={setBotName} maxLength={40}
                 placeholder="Pipo" placeholderTextColor={C.faint} selectionColor={C.accent} style={s.input} />
             </View>
-            <Note>Você pode trocar o nome e a cor depois no perfil.</Note>
+            <View style={s.fieldWrap}>
+              <Text style={s.fieldLabel}>Meu personagem, se quiser</Text>
+              <LookField value={look} onChange={setLook} />
+            </View>
+            <Note>O desenho usa o ChatGPT conectado e leva cerca de 1 minuto. Nome, cor e personagem mudam quando você quiser.</Note>
           </ScrollView>
           <View style={s.footer}>
             <Pill title="Continuar" disabled={!botName.trim()} onPress={() => go(2)} />
@@ -325,14 +346,6 @@ export function Onboarding({ data, remote = false, call, reload, onCheckConnecti
 
         {step === 2 ? <View style={{ flex: 1 }}>
           <ScrollView style={{ flex: 1 }} contentContainerStyle={s.body} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-            <View style={s.bodyCenter}>
-              <Avatar bot={previewBot} size={96} head mood="pensando" animated={false} />
-            </View>
-            <Text style={s.subtitle}>
-              {anyAiConnected
-                ? 'Tudo pronto por aqui. Você já pode continuar ou adicionar outra conta.'
-                : 'O bichinho é o mesmo. A IA é quem pensa por ele, e você pode trocar quando quiser.'}
-            </Text>
             {anyAiConnected ? <View style={s.readyCard}>
               <Icon name="check" size={20} color={C.accent} stroke={2.4} />
               <Text style={s.readyText}>Pronto: {connectedProviders.map(key => PROVIDER_NAMES[key] || key).join(', ')} conectado.</Text>
@@ -370,10 +383,6 @@ export function Onboarding({ data, remote = false, call, reload, onCheckConnecti
 
         {step === 3 ? <View style={{ flex: 1 }}>
           <ScrollView style={{ flex: 1 }} contentContainerStyle={s.body} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-            <View style={s.bodyCenter}>
-              <Avatar bot={previewBot} size={96} head mood="acenando" animated={false} />
-            </View>
-            <Text style={s.subtitle}>Sem isso ele só responde. Com isso ele te avisa quando algo precisa de você.</Text>
             <Group rows={[
               { key: 'morning', icon: 'sun', title: 'Resumo da manhã', sub: `Todo dia às ${init.morning || '08:00'}`,
                 end: <Switch accessibilityLabel="Resumo da manhã" value={morningOn} onValueChange={setMorningOn} trackColor={{ false: C.line2, true: C.accent + '88' }} thumbColor={morningOn ? C.accent : C.muted} /> },
@@ -408,7 +417,6 @@ export function Onboarding({ data, remote = false, call, reload, onCheckConnecti
 
         {step === 4 ? <View style={{ flex: 1 }}>
           <ScrollView style={{ flex: 1 }} contentContainerStyle={s.body} showsVerticalScrollIndicator={false}>
-            <Text style={[s.subtitle, { textAlign: 'left', paddingHorizontal: 4 }]}>Cada acesso é opcional e pode ser desligado depois.</Text>
             {showMobileFullPerms ? <Group rows={[
               { key: 'notices', icon: 'bell', title: 'Notificações', sub: 'Para ele te chamar',
                 end: permDone(noticesOk, 'Notificações', askNotifications) },

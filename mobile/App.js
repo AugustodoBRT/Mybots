@@ -51,6 +51,7 @@ import { Drawer, botStatus } from './components/Drawer';
 import { RoutinesScreen, RoutinesSheet, NEW_ROUTINE, editRoutine } from './screens/Routines';
 import { PhoneTabs, PHONE_TABS } from './components/PhoneTabs';
 import { ScreenFade } from './components/ScreenFade';
+import { connectCharacters, syncDrawing } from './characters';
 import BotProfile from './BotProfile';
 import { FilePreview } from './components/FilePreview';
 import { WhatsNew } from './components/WhatsNew';
@@ -356,6 +357,8 @@ function AppMain() {
     })().finally(() => { resyncing.current = null; });
     return resyncing.current;
   }, []);
+  useEffect(() => { if (data?.supervisorConnected) connectCharacters((method, params) => supervisor.current.call(method, params)); }, [data?.supervisorConnected]);
+  useEffect(() => { syncDrawing(data?.drawing); }, [data?.drawing]);
   if (!supervisor.current) supervisor.current = Object.assign(new SupervisorClient({
     // Using the computer's MyBots the socket goes to the computer (pc-backend.js); otherwise, to the supervisor on this phone.
     WebSocketClass: function BackendSocket(url) { return backendRef.current === 'pc' ? new RemoteSocket(url) : new globalThis.WebSocket(url); },
@@ -1186,8 +1189,11 @@ function AppMain() {
   const notificationsView = deskPage === 'notifications' && data && <NotificationsScreen data={data} call={callNotes} version={noticesVersion}
     onBack={desktop && !deskReturn ? null : closeDeskPage} onRespond={respondApproval} approvalBusy={approvalBusy} onOrigin={openActivityOrigin}
     onOpenNotice={openNotice} />;
-  const showOnboarding = Boolean(data?.supervisorConnected) && !(data?.bots || []).some(item => !item.deletedAt);
-  useFirstUse(!initialLoading && Boolean(data) && !showOnboarding, () => setDeskPage('guide'));
+  // Once it started it stays through a dropped connection: what was typed is not lost and nothing else opens on top.
+  const anyBot = (data?.bots || []).some(item => !item.deletedAt), onboarding = useRef(false);
+  const showOnboarding = Boolean(data) && !anyBot && (Boolean(data.supervisorConnected) || onboarding.current);
+  onboarding.current = showOnboarding;
+  useFirstUse(!initialLoading && Boolean(data?.supervisorConnected) && anyBot, () => setDeskPage('guide'));
   useEffect(() => desktopBus.on('open-guide', () => { setMaintenanceVisible(false); setDeskReturn(null); setDeskPage('guide'); }), []);
   // The phone's own AIs (inside the app) connect right in the guide.
   const guidePage = deskPage === 'guide' && <Guide onClose={closeDeskPage} onChanged={checkConnection}

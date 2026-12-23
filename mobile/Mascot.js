@@ -4,12 +4,13 @@ import { botColor, moodFor } from '../lib/mimo.mjs';
 import { useBotMood } from './mood-director';
 import { MASCOT, HEAD } from './assets/mascot';
 import { MascotRig } from './MascotRig';
+import { useCharacter, useDrawing } from './characters';
 import { POSE, poseOf } from './mascot-state';
 import { C, F } from './theme';
 
 export { POSE, poseOf };
 
-const NAMES = { trabalhando: 'trabalhando', acenando: 'esperando você', dormindo: 'dormindo', pensando: 'pensando', comemorando: 'feliz' };
+const NAMES = { trabalhando: 'trabalhando', acenando: 'esperando você', dormindo: 'dormindo', vestindo: 'trocando de visual', pensando: 'pensando', comemorando: 'feliz' };
 const SAD = new Set(['erro', 'domal']);
 const CROSSFADE_MS = 220;
 const BIG_MIN = 64;
@@ -97,7 +98,16 @@ function Mascot({ bot, size = 54, state = 'idle', mood: forced, animated = false
   const appActive = useAppActive();
   const live = useBotMood(animated && big ? bot?.id : null);
   const effectiveMood = forced || (state === 'idle' && live && live !== 'domal' && live !== 'normal' && live !== 'falando' ? live : moodFor(state));
-  const pose = poseOf(state, effectiveMood);
+  // Its own look, when the person asked for one: it twirls while being drawn and celebrates once it is on.
+  const look = useCharacter(bot), dressing = useDrawing(animated && big ? bot?.id : null);
+  const [proud, setProud] = useState(false); const worn = useRef(bot?.character?.id);
+  useEffect(() => {
+    if (worn.current === bot?.character?.id || !bot?.character?.id || !look) { if (!bot?.character?.id) worn.current = undefined; return undefined; }
+    worn.current = bot.character.id; setProud(true);
+    const timer = setTimeout(() => setProud(false), 4200);
+    return () => clearTimeout(timer);
+  }, [bot?.character?.id, look]);
+  const pose = proud ? 'comemorando' : dressing && !dressing.error && (state === 'idle' || state === 'sleeping' || effectiveMood === 'dormindo') ? 'vestindo' : poseOf(state, effectiveMood);
   const key = mascotKey(bot);
 
   const hostRef = useRef(null);
@@ -208,7 +218,7 @@ function Mascot({ bot, size = 54, state = 'idle', mood: forced, animated = false
     </View>
   ) : null;
 
-  const layers = rigged ? <MascotRig color={key} pose={pose} size={size} round={round} running={canAnimate} sad={SAD.has(effectiveMood) || state === 'error'} talking={live === 'falando' && pose === 'parado'} /> : <>
+  const layers = look === undefined ? null : rigged || look ? <MascotRig key={bot?.character?.id || 'padrao'} color={key} look={look} small={Boolean(look) && size < BIG_MIN} pose={pose} size={size} round={round} running={canAnimate} sad={SAD.has(effectiveMood) || state === 'error'} talking={(live === 'falando' || forced === 'falando') && pose === 'parado'} /> : <>
     {prevPose ? renderPoseLayer(prevPose, prevKey, fade.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }), `prev:${prevKey}:${prevPose}`) : null}
     {renderPoseLayer(shownPose, shownKey, prevPose ? fade : 1, `curr:${shownKey}:${shownPose}`)}
   </>;
@@ -224,6 +234,8 @@ function Mascot({ bot, size = 54, state = 'idle', mood: forced, animated = false
 
   return <View ref={hostRef} accessible accessibilityLabel={label} dataSet={dataSet} style={{ width: size, height: size }}>
     <View style={{ width: size, height: size, borderRadius: size / 2, overflow: 'hidden', backgroundColor: C.surface2 }}>
+      {/* A look of its own may be as dark as the tile: the bot's color behind it keeps the outline. */}
+      {look ? <View style={{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, backgroundColor: botColor(bot), opacity: 0.32 }} /> : null}
       <View style={{ width: size, height: size }}>
         {layers}
       </View>

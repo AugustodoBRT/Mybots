@@ -1,3 +1,4 @@
+import { CharacterTab } from './Character';
 import { useEffect, useMemo, useState } from 'react';
 import { View, Text, Pressable, TextInput, ActivityIndicator, ScrollView } from 'react-native';
 import { TopBar, RoundButton, Heading, Card, Group, LoadingCard, Pill, Chip, Note, Page, Toggle } from './kit';
@@ -60,7 +61,7 @@ const AI_CARDS = [
 
 /** Maquete 38: Visual (cores e nome do bot). */
 export function VisualView({ chief, active, call, reload, onBack }) {
-  const [tab, setTab] = useState('colors');
+  const [tab, setTab] = useState('look');
   const [name, setName] = useState(chief.name || '');
   const [instructions, setInstructions] = useState(chief.instructions || '');
   const [colorHex, setColorHex] = useState(botColor(chief));
@@ -95,7 +96,7 @@ export function VisualView({ chief, active, call, reload, onBack }) {
       </View>
 
       <View style={s.tabs} accessibilityRole="tablist">
-        {[['colors', 'Cores'], ['name', 'Nome']].map(([key, label]) => {
+        {[['look', 'Personagem'], ['colors', 'Cores'], ['name', 'Nome']].map(([key, label]) => {
           const on = tab === key;
           return <Pressable key={key} accessibilityRole="tab" accessibilityLabel={label} accessibilityState={{ selected: on }} onPress={() => setTab(key)}
             style={[s.tab, on && s.tabOn]}>
@@ -103,6 +104,8 @@ export function VisualView({ chief, active, call, reload, onBack }) {
           </Pressable>;
         })}
       </View>
+
+      {tab === 'look' ? <CharacterTab bot={chief} call={call} reload={reload} /> : null}
 
       {tab === 'colors' ? <View style={s.swatchGrid}>
         {FACE_COLORS.map(([hex, label]) => {

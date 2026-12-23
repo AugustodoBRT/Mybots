@@ -131,6 +131,7 @@ function loadOnboardingHarness({ desktopMode = false, remote = false, reduceMoti
   };
   const motionMod = load('components/Motion.js', { react: React, 'react/jsx-runtime': require('react/jsx-runtime'), 'react-native': rn, '../desktop': desktopMod });
   const kitMod = load('components/kit.js', { react: React, 'react/jsx-runtime': require('react/jsx-runtime'), 'react-native': rn, '../theme': themeMod, '../styles': { TOP: 0 }, '../desktop': desktopMod });
+  const characterMod = load('components/Character.js', { react: React, 'react/jsx-runtime': require('react/jsx-runtime'), 'react-native': rn, '../theme': themeMod, '../characters': { useDrawing: () => null }, './Motion': motionMod, './kit': kitMod });
   const onboardingMod = load('components/Onboarding.js', {
     react: hookReact,
     'react/jsx-runtime': require('react/jsx-runtime'),
@@ -145,6 +146,7 @@ function loadOnboardingHarness({ desktopMode = false, remote = false, reduceMoti
     './shared': { Avatar: ({ bot, mood, size }) => React.createElement('span', { 'data-avatar': bot?.name, 'data-color': bot?.face?.color, 'data-mood': mood, 'data-size': size }), DesktopPair: () => React.createElement('div', null, 'QR'), PROVIDER_NAMES: { codex: 'ChatGPT', claude: 'Claude', agy: 'Gemini', opencode: 'opencode' } },
     './kit': kitMod,
     './Motion': motionMod,
+    './Character': characterMod,
     './EmbeddedConnect': { EmbeddedConnect: () => React.createElement('div', null, 'EmbeddedConnect') },
     './Guide': { ComputerAis: () => React.createElement('div', null, 'ComputerAis') },
     './WhatsNew': { saveSeen: v => seenSaved.push(v) }
@@ -185,7 +187,9 @@ test('fluxo completo de primeiro acesso: avança, volta, Pular e cria o Chefe co
   inputs['Seu nome']('Maria');
   inputs['Nome do seu Chefe']('Bento');
   presses['Cor Violeta']();
+  inputs['Como é o seu personagem']('de gorro cinza');
   html = render(props);
+  assert.match(html, /Eu me arrumo assim que a gente terminar/, 'ele responde ao que a pessoa descreveu');
   assert.doesNotMatch(html, /Pose Trabalhando/);
   assert.match(html, /data-avatar="Bento"/);
   assert.match(html, /data-color="#B58CFF"/);
@@ -235,6 +239,7 @@ test('fluxo completo de primeiro acesso: avança, volta, Pular e cria o Chefe co
   assert.equal(calls[2][1].name, 'Bento');
   assert.equal(calls[2][1].isChief, true);
   assert.deepEqual(plain(calls[2][1].face), { seed: 'Bento', color: '#B58CFF' });
+  assert.deepEqual(plain(calls[3]), ['character.draw', { botId: 'chief-new', text: 'de gorro cinza' }]);
   assert.equal(reloaded, 1);
   assert.equal(finishedChief.id, 'chief-new');
   assert.deepEqual(seenSaved, [APP_VERSION]);
@@ -275,6 +280,7 @@ test('passo 3 diz que está pronto quando já há uma IA conectada e permite vol
   const created = calls.find(([m]) => m === 'bot.create')[1];
   assert.equal(created.name, 'Pipo');
   assert.equal(created.isChief, true);
+  assert.ok(!calls.some(([m]) => m === 'character.draw'), 'sem descrição, fica o bichinho padrão');
 });
 
 test('supervisor permite criar o Chefe mesmo antes de conectar uma IA', async t => {

@@ -21,7 +21,12 @@ export const randomBytesNative = count => {
   throw new Error('Este aparelho não tem fonte de números aleatórios seguros.');
 };
 export const readLocalStore = async (key = 'mybots.store') => { if (native) return JSON.parse(await native.readStore()); const raw = webRead(key); try { return raw ? JSON.parse(raw) : null; } catch { return null; } };
-export const writeLocalStore = (value, key = 'mybots.store') => native ? native.writeStore(JSON.stringify(value)) : webWrite(key, JSON.stringify(value));
+export const writeLocalStore = async (value, key = 'mybots.store') => native ? native.writeStore(JSON.stringify(value)) : webWrite(key, JSON.stringify(value));
+// Custom characters: one file each. In the browser they live in the page's database, which has room for them.
+const characterBase = () => new Promise((resolve, reject) => { const open = globalThis.indexedDB?.open('mybots-characters', 1); if (!open) return reject(new Error('Sem banco local.')); open.onupgradeneeded = () => open.result.createObjectStore('looks'); open.onsuccess = () => resolve(open.result); open.onerror = () => reject(open.error); });
+const characterStore = async (mode, act) => { const base = await characterBase(); try { return await new Promise((resolve, reject) => { const request = act(base.transaction('looks', mode).objectStore('looks')); request.onsuccess = () => resolve(request.result ?? null); request.onerror = () => reject(request.error); }); } finally { base.close(); } };
+export const readCharacter = async id => native ? (native.characterRead ? native.characterRead(id) : null) : characterStore('readonly', store => store.get(id));
+export const saveCharacter = async (id, text) => native ? native.characterWrite?.(id, text) : characterStore('readwrite', store => store.put(text, id));
 export const readPairing = () => native.readPairing();
 export const savePairing = value => native.savePairing(value);
 export const readDeviceInfo = () => native.deviceInfo();

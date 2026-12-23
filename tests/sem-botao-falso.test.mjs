@@ -112,9 +112,11 @@ function createHarness({ storageMap = new Map(), platform = 'web', nativeAvailab
       View: ({ children }) => el('div', {}, children),
       timing: () => ({ start: cb => cb?.({ finished: true }) }),
       loop: () => ({ start() {}, stop() {} }),
-      sequence: () => ({ start() {} })
+      sequence: () => ({ start() {} }),
+      spring: () => ({ start: cb => cb?.({ finished: true }), stop() {} }),
+      createAnimatedComponent: component => component
     },
-    Easing: { linear: x => x, inOut: x => x, ease: x => x },
+    Easing: { linear: x => x, inOut: x => x, ease: x => x, bezier: () => x => x },
     Image: stub('img'),
     useWindowDimensions: () => ({ width: 390, height: 844 }),
     StyleSheet: { create: obj => obj, hairlineWidth: 1 },

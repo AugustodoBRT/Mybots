@@ -210,7 +210,8 @@ export function MessageView({ message, bot, models, onRetry, busy, onFile, fileB
 
 export const Message = memo(MessageView, sameMessage);
 
-export function StreamingMessage({ stream, message, ...props }) {
+/** One row of the conversation from the first word to the saved message: while `stream` is set the text comes as it is written. */
+export function LiveMessage({ stream, message, ...props }) {
   const text = useDraftText(stream);
-  return <Message {...props} message={{ ...message, text }} />;
+  return <Message {...props} message={stream ? { ...message, text } : message} />;
 }

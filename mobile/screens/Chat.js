@@ -18,7 +18,7 @@ import { styles, BOTTOM } from '../styles';
 import { C, F, Icon } from '../theme';
 import PhoneBrowserLive from '../components/PhoneBrowserLive';
 import BotBrowserPanel, { BrowserHelpCard, BrowserTimeline, PhoneLiveCard, ReturnCard } from '../BotBrowserPanel';
-import { Message, StreamingMessage } from '../components/Message';
+import { LiveMessage } from '../components/Message';
 import { FileChip } from '../RichMessage';
 import { QueuePanel } from '../components/QueuePanel';
 import { ChatTop } from '../components/ChatTop';
@@ -261,12 +261,9 @@ export function ChatView({ tourTip, onNewRoutine, onDeliveryStep, memoryVersion,
       renderItem={({ item }) => {
         if (item.role === 'day') return <DayLine text={item.text} unread={item.id.startsWith('unread:')} />;
         if (item.role === 'system') return <Text style={[styles.roomGone, highlightedId === item.id && { color: C.accent }]}>{item.text}</Text>;
-        if (item.streaming && !liveText) return <Appear skip={desktop || !fresh.has(messageKey(item))} inverted>
-          <StreamingMessage stream={bot.id} message={item} bot={bot} models={data.models || []} onFile={openFile} />
-        </Appear>;
-        const message = item.streaming ? { ...item, text: liveText } : item;
-        if (item.optimistic) return <Message message={message} bot={bot} models={data.models || []} />;
-        return <Appear skip={desktop || !fresh.has(messageKey(item))} inverted><Actionable message={message} onHold={hold}><Message message={message} bot={bot} models={data.models || []} busy={busy} onRetry={retryMessage} onFile={openFile} fileBusy={fileBusy} onHold={hold} focused={highlightedId === item.id} onNextStep={onDeliveryStep ? nextStep : undefined} hasChief={Boolean(onNewRoutine)} /></Actionable></Appear>;
+        // Being written, just sent or saved: always the same elements, or the row would be rebuilt (and blink) when it settles.
+        const settling = item.streaming || item.optimistic, message = item.streaming && liveText ? { ...item, text: liveText } : item;
+        return <Appear skip={desktop || !fresh.has(messageKey(item))} inverted><Actionable message={message} onHold={settling ? nothing : hold}><LiveMessage stream={item.streaming && !liveText ? bot.id : undefined} message={message} bot={bot} models={data.models || []} busy={busy} onRetry={retryMessage} onFile={openFile} fileBusy={fileBusy} onHold={settling ? undefined : hold} focused={highlightedId === item.id} onNextStep={!settling && onDeliveryStep ? nextStep : undefined} hasChief={Boolean(onNewRoutine)} /></Actionable></Appear>;
       }}
       ListHeaderComponent={<View style={{ gap: 16 }}>
       {bot.isChief && onTeamBot ? <DirectDelegationCards onBot={onTeamBot} /> : null}
@@ -330,6 +327,7 @@ export function ChatScreen(props) {
   return slice?.bot ? <ChatView key={props.bot.id} {...props} {...slice} /> : null;
 }
 
+const nothing = () => {};
 const messageKey = message => message.renderKey || message.id;
 const FILL = { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 };
 

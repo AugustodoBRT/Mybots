@@ -13,7 +13,7 @@ import { useUnreadLine, useVisibleMessages } from '../components/Motion';
 import { FlatList, View, Text, ScrollView, Pressable } from 'react-native';
 import { styles, BOTTOM } from '../styles';
 import { C, F, Icon } from '../theme';
-import { Message, StreamingMessage } from '../components/Message';
+import { LiveMessage } from '../components/Message';
 import { FileChip } from '../RichMessage';
 import { Actionable, MessageActionSheet, quoteOf } from '../components/MessageActions';
 import { desktop, pwa, readingColumn } from '../desktop';
@@ -154,10 +154,9 @@ function RoomView({ memoryVersion, savedDraft, savedFiles, draftKeys, onPin, onR
         <Text style={styles.chatEmptyTitle}>{room.name}</Text>
         <Text style={styles.chatEmptyText}>Escreva para todos ou chame alguém com @. Os bots também podem se chamar entre si.</Text></View>}
       </View>}
-      renderItem={({ item }) => item.streaming && byId[item.botId] ?
-        <StreamingMessage stream={item.stream} group={!isSide} message={item} bot={byId[item.botId]} models={data.models || []} onFile={openFile} /> :
-        item.optimistic ? <Message group={!isSide} message={item} bot={members[0]} models={data.models || []} /> :
-        item.role === 'day' ? <Text accessibilityRole="header" style={[styles.roomGone, { color: C.accent }]}>{item.text}</Text> : item.role === 'system' ? <Text style={[styles.roomGone, highlightedId === item.id && { color: C.accent }]}>{item.text}</Text> : item.role === 'user' || byId[item.botId] ? <Actionable message={item} onHold={hold}><Message group={!isSide} message={item} bot={byId[item.botId] || members[0]} models={data.models || []} busy={sending} onRetry={retry} onFile={openFile} fileBusy={fileBusy} onHold={hold} focused={highlightedId === item.id} onNextStep={onDeliveryStep ? nextStep : undefined} hasChief={hasChief} /></Actionable> : <Text style={styles.roomGone}>Um bot que saiu da sala respondeu aqui.</Text>}
+      renderItem={({ item }) => item.role === 'day' ? <Text accessibilityRole="header" style={[styles.roomGone, { color: C.accent }]}>{item.text}</Text> : item.role === 'system' ? <Text style={[styles.roomGone, highlightedId === item.id && { color: C.accent }]}>{item.text}</Text> : item.role === 'user' || byId[item.botId] ?
+        // The same elements from the first word to the saved message, so the row never blinks (see Chat.js).
+        <Actionable message={item} onHold={item.streaming || item.optimistic ? nothing : hold}><LiveMessage stream={item.streaming ? item.stream : undefined} group={!isSide} message={item} bot={byId[item.botId] || members[0]} models={data.models || []} busy={sending} onRetry={retry} onFile={openFile} fileBusy={fileBusy} onHold={item.streaming || item.optimistic ? undefined : hold} focused={highlightedId === item.id} onNextStep={onDeliveryStep && !item.streaming && !item.optimistic ? nextStep : undefined} hasChief={hasChief} /></Actionable> : <Text style={styles.roomGone}>Um bot que saiu da sala respondeu aqui.</Text>}
       ListHeaderComponent={<View style={{ gap: 16 }}>
       {approvals.map(approval => <ApprovalPrompt key={approval.id} approval={approval} botName={byId[approval.botId]?.name} onRespond={onRespond}
         onEdit={(item, note) => onRespond(item, false, false, note)} busy={approvalBusy === approval.id} />)}
@@ -201,4 +200,5 @@ export function RoomScreen(props) {
   return slice?.room ? <RoomView key={props.room.id} {...props} {...slice} /> : null;
 }
 
+const nothing = () => {};
 const messageKey = message => message.renderKey || message.id;

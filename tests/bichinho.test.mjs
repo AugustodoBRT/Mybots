@@ -116,6 +116,9 @@ function createMascotHarness({ reduceMotion = false, appState = 'active', visibi
     '../lib/mimo.mjs': { botColor: bot => bot?.face?.color || '#34c9a8', moodFor: s => ({ idle: 'normal', working: 'trabalhando', thinking: 'pensando', waiting: 'esperando', sleeping: 'dormindo', sleep: 'dormindo', error: 'erro', done: 'concluido' }[s] || 'normal'), FACE_COLORS: [['#34c9a8', 'Água']] },
     './mood-director': { useBotMood: () => liveMood },
     './assets/mascot': { MASCOT: mascotAssets, HEAD },
+    // The mascot in pieces has its own checks (the browser one below); here it only says what it was asked to show.
+    './MascotRig': { MascotRig: ({ pose, running, look }) => React.createElement('i', { 'data-rig': pose, 'data-running': String(running), 'data-look': String(Boolean(look)) }) },
+    './characters': { useCharacter: () => null, useDrawing: () => null },
     './mascot-state': stateMod,
     './theme': themeMod
   };
@@ -159,7 +162,7 @@ test('arquivos do bichinho não têm referências soltas nem dependências pesad
   const parser = require('@babel/parser');
   const traverse = require('@babel/traverse').default;
   const globals = new Set(['undefined', 'require', 'console', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'globalThis', 'Intl', 'Set', 'Map', 'Promise', 'Date', 'Math', 'Number', 'Boolean', 'String', 'Array', 'Object', 'IntersectionObserver']);
-  const files = ['mascot-state.js', 'Mascot.js', 'BotAvatar.js', 'mood-director.js', 'components/ChiefHero.js', 'components/ChatTop.js', 'components/DesktopBotPanel.js', 'components/DesktopShell.js', 'screens/Chat.js', 'screens/MyBot.js'];
+  const files = ['mascot-state.js', 'Mascot.js', 'MascotRig.js', 'characters.js', 'components/Character.js', 'BotAvatar.js', 'mood-director.js', 'components/ChiefHero.js', 'components/ChatTop.js', 'components/DesktopBotPanel.js', 'components/DesktopShell.js', 'screens/Chat.js', 'screens/MyBot.js'];
   for (const file of files) {
     const ast = parser.parse(readFileSync(new URL('../mobile/' + file, import.meta.url), 'utf8'), { sourceType: 'module', plugins: ['jsx'] });
     const missing = new Set();
@@ -369,28 +372,28 @@ test('Chromium: bichinho grande anima, cruza pose sem corte, aceno roda e para, 
   assert.equal(await page.locator('[data-mascot-animated="false"]').count() >= 1, true, 'bichinhos pequenos na barra ficam parados');
 
   const sampleTransforms = async locator => page.evaluate(async el => {
-    const target = el.firstElementChild || el;
     const vals = [];
-    for (let i = 0; i < 6; i++) {
-      vals.push(getComputedStyle(target).transform);
+    for (let i = 0; i < 8; i++) {
+      vals.push([...el.querySelectorAll('div')].map(node => getComputedStyle(node).transform).join('|'));
       await new Promise(r => setTimeout(r, 80));
     }
     return vals;
   }, await heroMascot.elementHandle());
 
   const idleSamples = await sampleTransforms(heroMascot);
-  assert.ok(new Set(idleSamples).size > 1, `animação parado deve mover transform (amostras: ${idleSamples.join(', ')})`);
+  assert.ok(new Set(idleSamples).size > 1, 'parado, ele respira e olha em volta');
 
-  // 2. Trigger waiting approval -> smooth crossfade from parado -> acenando, written "Esperando você", animation runs and stops!
+  // 2. Trigger waiting approval: the same body raises its arm (no picture is swapped), waves, and lowers it again.
   await page.evaluate(() => {
-    window.__crossfadeSeen = false;
-    window.__crossfadeObs = [];
+    window.__swapped = false;
+    window.__swapObs = [];
     for (const el of document.querySelectorAll('[data-mascot-pose="parado"][data-mascot-animated="true"]')) {
       const obs = new MutationObserver(() => {
-        if (el.querySelectorAll('img').length >= 2) window.__crossfadeSeen = true;
+        if (el.__pieces.some(img => !img.isConnected)) window.__swapped = window.__swapped || el.getAttribute('data-mascot-pose') + ' ' + el.offsetWidth;
       });
+      el.__pieces = [...el.querySelectorAll('img')];
       obs.observe(el, { childList: true, subtree: true });
-      window.__crossfadeObs.push(obs);
+      window.__swapObs.push(obs);
     }
   });
 
@@ -404,36 +407,13 @@ test('Chromium: bichinho grande anima, cruza pose sem corte, aceno roda e para, 
   await page.getByText('Esperando você', { exact: true }).first().waitFor({ timeout: 45000 });
   const wavingMascot = page.locator('[data-mascot-pose="acenando"][data-mascot-animated="true"]').first();
   await wavingMascot.waitFor();
-  assert.equal(await page.evaluate(() => { for (const o of window.__crossfadeObs || []) o.disconnect(); return window.__crossfadeSeen; }), true, 'troca de pose cruza as imagens sem corte');
+  assert.equal(await page.evaluate(() => { for (const o of window.__swapObs || []) o.disconnect(); return window.__swapped; }), false, 'troca de pose move as mesmas peças, sem trocar de figura');
 
-  // Immediately after entering waiting, animation is running and transform changes
-  const waveHandle = await wavingMascot.elementHandle();
-  const waveRunningSamples = await page.evaluate(async el => {
-    const target = el.firstElementChild || el;
-    const vals = [];
-    for (let i = 0; i < 6; i++) {
-      vals.push(getComputedStyle(target).transform);
-      await new Promise(r => setTimeout(r, 75));
-    }
-    return vals;
-  }, waveHandle);
-  assert.ok(new Set(waveRunningSamples).size > 1, `aceno deve rodar (amostras: ${waveRunningSamples.join(', ')})`);
-
-  // Wait for finite wave cycles (~2s) to finish -> animating becomes false and transform stops changing
-  await page.waitForFunction(() => {
-    const el = document.querySelector('[data-mascot-pose="acenando"]');
-    return el && el.getAttribute('data-mascot-animating') === 'false';
-  }, { timeout: 6000 });
-  const waveStoppedSamples = await page.evaluate(async el => {
-    const target = el.firstElementChild || el;
-    const vals = [];
-    for (let i = 0; i < 5; i++) {
-      vals.push(getComputedStyle(target).transform);
-      await new Promise(r => setTimeout(r, 80));
-    }
-    return vals;
-  }, await page.locator('[data-mascot-pose="acenando"]').first().elementHandle());
-  assert.equal(new Set(waveStoppedSamples).size, 1, `aceno deve parar depois dos ciclos (amostras: ${waveStoppedSamples.join(', ')})`);
+  // How far the most turned piece is from rest, in degrees: the arm goes up to about 140 and comes back.
+  const armAngle = () => wavingMascot.evaluate(el => Math.max(...[...el.querySelectorAll('div')].map(node => { const m = getComputedStyle(node).transform.match(/matrix\(([^)]+)\)/); if (!m) return 0; const [a, b] = m[1].split(',').map(Number); return Math.abs(Math.atan2(b, a) * 180 / Math.PI); })));
+  const armReaches = async (check, label) => { const end = Date.now() + 9000; let angle; while (Date.now() < end) { angle = await armAngle(); if (check(angle)) return; await page.waitForTimeout(50); } assert.fail(`${label} (ângulo ${angle})`); };
+  await armReaches(angle => angle > 90, 'o braço sobe para acenar');
+  await armReaches(angle => angle < 15, 'o braço desce depois do aceno');
 
   // 3. Resolve approval -> quiet hours sleeping ('dormindo até ...' + 'z') -> visibility hidden stops -> reduced motion stops
   app.db.run("UPDATE approvals SET state='approved' WHERE id=?", approvalId);

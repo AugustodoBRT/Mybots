@@ -200,6 +200,15 @@ export class Team {
     }
     return { created: true, ...this.describeBot(bot), message: 'Bot criado. Para falar com ele, ponha-o numa sala (team_create_room ou team_add_to_room) e chame com @Nome.' };
   }
+  /** How a bot looks: its own, or a helper's when the Chefe dresses it. */
+  look(args, caller) {
+    if (!this.characters) throw new Error('Este aparelho ainda não desenha personagens.');
+    const bot = args.bot ? this.bot(args.bot) : caller;
+    if (bot.id !== caller.id && !caller.isChief) throw new Error('Só o Chefe muda o visual de outro bot.');
+    if (args.standard) { this.characters.clear(bot.id); return { standard: true, message: 'Voltou ao bichinho padrão.' }; }
+    const { work, ...answer } = this.characters.draw(bot.id, args.description, { say: bot.id === caller.id });
+    return { ...answer, ...(bot.character?.text ? { before: bot.character.text } : {}), message: 'O desenho começou e leva cerca de 1 minuto. O app troca o personagem sozinho e avisa a pessoa: não espere nem consulte.' };
+  }
   createRoom(run, args, caller) {
     if (this.rooms.groups().length >= LIMITS.rooms) throw new Error(`Já existem ${LIMITS.rooms} salas. Use uma existente ou encerre uma (team_close_room).`);
     if ((this.made.get('room:' + run.taskId) || 0) >= LIMITS.roomsPerTurn) throw new Error(`Em uma vez você cria até ${LIMITS.roomsPerTurn} salas.`);
@@ -389,6 +398,7 @@ export class Team {
       case 'team.read_room': return this.read(run, args, caller);
       case 'team.ask': return this.ask(run, args, caller);
       case 'team.answer': return this.answer(run, args, caller);
+      case 'team.look': return this.look(args, caller);
       default: throw new Error('Ferramenta de equipe desconhecida.');
     }
   }

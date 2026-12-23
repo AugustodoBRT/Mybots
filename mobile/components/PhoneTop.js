@@ -90,4 +90,3 @@ export function PhoneTop({ bot, name = bot?.name || 'MyBots', state, status, sta
 export function PageTitle({ children }) {
   return <Text accessibilityRole="header" style={{ fontFamily: F.r, fontSize: 29, color: C.text, marginBottom: 14 }}>{children}</Text>;
 }
-

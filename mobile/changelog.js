@@ -2,6 +2,17 @@
 // ainda não viu. A primeira entrada precisa ser a versão do app (versionName): um teste confere a cada entrega.
 // kind: 'novo' (algo que não existia), 'melhoria' (algo que ficou melhor) ou 'correcao' (algo que estava errado).
 export const CHANGELOG = [
+  { version: '0.94.52', date: '2026-12-23', items: [
+    ['novo', 'O personagem é seu: descreva como ele deve ser (roupa, cabelo, cor, acessório) em Meu bot, Visual, ou peça na conversa, e ele é desenhado e passa a se mexer com esse visual. O desenho usa o ChatGPT conectado e leva cerca de 1 minuto.'],
+    ['novo', 'O Chefe comanda a equipe: em trabalhos grandes ele cria sozinho os bots de que precisa, escolhe para cada um o modelo mais barato que dá conta, acompanha, confere e entrega o resultado. Pedidos simples ele mesmo responde.'],
+    ['melhoria', 'O bichinho foi refeito e agora tem corpo de verdade: respira, pisca, olha em volta, acena, digita no notebook, comemora e cochila, sem trocar de figura.'],
+    ['melhoria', 'No primeiro acesso é o próprio bot que conversa com você, conta o que faz e pergunta como você quer que ele seja.'],
+    ['melhoria', 'O menu acompanha o dedo ao ser puxado, as telas entram empurrando a anterior, as folhas fecham arrastando e dá para voltar puxando pela borda.'],
+    ['melhoria', 'Telas do celular mais limpas: o bot no topo de Conversa, Hoje e Computador, listas abertas e o sino junto das outras opções no botão "…", que mostra o contador.'],
+    ['melhoria', 'O app abre já com a conversa na tela, marca onde começam as mensagens novas, e a sua mensagem aparece na hora em que você envia.'],
+    ['correcao', 'A resposta não pisca mais quando termina de ser escrita.'],
+    ['correcao', 'Imagens criadas por um bot que responde pelo computador agora chegam à conversa.']
+  ] },
   { version: '0.94.51', date: '2026-12-12', items: [
     ['novo', 'Conversas separadas por assunto: toque no + ao lado de um bot, no menu do celular ou na coluna Conversas do computador, e fale de um tema sem misturar com a conversa principal. Dá para renomear e apagar.'],
     ['correcao', 'A conversa aparece inteira ao abrir o app. Para quem já tinha resetado o MyBots, ela sumia da tela a cada abertura e parecia uma conversa nova; as mensagens continuavam guardadas.'],

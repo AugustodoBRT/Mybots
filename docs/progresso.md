@@ -2653,3 +2653,15 @@ Plano em `docs/planos/paridade-muse-duet.md`. Rodada 1 com os dois agentes no PC
 - A tela Computador perdeu o "Assumir controle" e a tela desenhada.
 - Uma 0.94.50 ou anterior mostra a lateral como sala e lê o histórico, mas não envia por ela.
 - Falta: Android real (abrir com a conversa inteira, criar e apagar lateral, Canvas antigo, lembrete com a tela apagada) e o controle da tela inteira.
+
+## 23/12/2026 — 0.94.52 (244): o Chefe comanda, bichinho articulado, personagem a pedido e telas novas (rodadas 12 a 14)
+
+- Delegação: `CHIEF_TEXT` manda dividir o trabalho; `team.mjs` cria o bot com o modelo mais barato que serve. Ensaio com IA real: pedidos simples respondidos direto, pesquisas grandes criaram ajudante em claude/haiku.
+- `mobile/MascotRig.js` anima o bichinho em peças (`scripts/build-mascot-rig.py`). As imagens paradas seguem para listas, widget e movimento reduzido.
+- Personagem: `supervisor/character.mjs` pede ao Codex para redesenhar `character-mold.png` com a descrição, recorta nas mesmas peças e guarda como anexo do bot (`bot.character`). No computador, o nó leva o próprio molde (`mold: true` na mensagem `run`). O app guarda o arquivo no aparelho (`characterRead`/`characterWrite` no Android, IndexedDB na web). Dois desenhos reais conferidos (58 s e 74 s).
+- As imagens de respostas dadas pelo computador se perdiam no caminho (Buffer dentro de JSON); agora viajam em base64.
+- `chat.page` não marca mais como lido: só `chat.read` com as mensagens que ficaram na tela.
+- `LiveMessage` usa os mesmos elementos do primeiro texto à mensagem salva, para a linha não ser recriada.
+- Telas: `PhoneTop`, `BottomSheet`, `MotionRows`, `UsageMeter`, `CompletionButton`; `ChatTop` saiu.
+- O pacote do supervisor está com 583 KB de um limite de 600 KB: a próxima peça grande precisa sair dele.
+- Falta conferir em Android real: menu e voltar pela borda junto ao gesto do sistema, folha com teclado aberto, guarda do personagem no aparelho, e desempenho do bichinho em celular simples. Próxima etapa: os bots usarem o celular numa tela só deles.

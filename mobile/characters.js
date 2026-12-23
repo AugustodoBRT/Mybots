@@ -38,7 +38,7 @@ export function syncDrawing(next) { const value = next || {}; if (JSON.stringify
 /** A bot's look: null for the standard mascot, undefined while it loads. */
 export function useCharacter(bot) {
   const id = bot?.character?.id || null;
-  if (id && !looks.has(id)) load(id);
+  if (id && !looks.get(id)) load(id); // a look that failed is asked again, at most every 15 s (load)
   return useSyncExternalStore(subscribe, () => id ? looks.get(id) : null, () => null);
 }
 /** { text, startedAt, error } while the bot is being drawn, or after it failed. */

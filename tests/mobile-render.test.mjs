@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { messageTree, cases } from './helpers/message-render.mjs';
+import { createdByLine } from "../mobile/state/chief-home.js";
 const require = createRequire(new URL('../mobile/package.json', import.meta.url));
 
 test('Message keeps the native rendering snapshot from before memoization', () => {
@@ -185,7 +186,7 @@ test('phone Home: the Chefe pinned at the top of the list, no Equipe title, no M
   const shared = new Proxy({}, { get: (_, key) => key === 'IconButton' ? ({ label }) => React.createElement('button', { 'aria-label': label }) : key === 'greeting' ? () => 'Boa noite' : key === 'offline' ? () => false
     : ['plain', 'seenText', 'shortTime'].includes(key) ? text => text || '' : ['latestOf', 'latestInRoom'].includes(key) ? () => null : stub(String(key)) });
   const { exports, presses, render } = await loadMobile('screens/Home.js', { ...THEMED,
-    '../state/useStore': { useStore: () => data }, '../state/store': { selectHome: x => x }, '../components/shared': shared,
+    '../state/useStore': { useStore: () => data }, '../state/store': { selectHome: x => x }, '../state/chief-home': { createdByLine }, '../components/shared': shared,
     '../components/Message': { DecisionCard: stub('decision') }, '../components/Drawer': { Drawer: stub('drawer') }, '../components/CommandBar': { CommandBar: stub('command') },
     '../components/Lists': { RoutinesSheet: stub('r'), NegotiationsSheet: stub('n') }, '../desktop': { desktop: null }
   });

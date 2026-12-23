@@ -67,3 +67,42 @@ export function delegationCards({ data, chats, roomEvents = [] }) {
   }
   return cards.sort((a, b) => b.at.localeCompare(a.at)).slice(0, 3);
 }
+
+const delegationSteps = {
+  queued: 'Na fila',
+  running: 'Pensando…',
+  waiting_approval: 'Aguardando sua aprovação',
+  done: 'Terminou',
+  failed: 'Não conseguiu',
+  cancelled: 'Não conseguiu',
+};
+
+export function directDelegations({ data }) {
+  const grouped = new Map();
+  for (const task of data?.delegations || []) {
+    const bot = data.bots?.find(bot => bot.id === task.botId);
+    if (!bot) continue;
+    const group = grouped.get(task.turnId) || { id: task.turnId, tasks: [] };
+    group.tasks.push({
+      ...task, bot: { id: bot.id, name: bot.name, face: bot.face, avatar: bot.avatar, color: bot.color },
+      status: (task.state === 'running' ? task.step : null) || delegationSteps[task.state] || 'Na fila',
+    });
+    grouped.set(task.turnId, group);
+  }
+  return [...grouped.values()].map(group => {
+    group.tasks.reverse();
+    const finished = group.tasks.every(task => ['done', 'failed', 'cancelled'].includes(task.state));
+    const names = [...new Set(group.tasks.map(task => task.bot.name))];
+    const subject = names.length > 1 ? names.slice(0, -1).join(', ') + ' e ' + names.at(-1) : names[0];
+    const success = group.tasks.every(task => task.state === 'done');
+    const result = success ? (names.length > 1 ? 'terminaram' : 'terminou')
+      : group.tasks.some(task => task.state === 'done') ? 'terminaram com pendências'
+      : names.length > 1 ? 'não conseguiram' : 'não conseguiu';
+    return { ...group, finished, summary: subject + ' ' + result };
+  });
+}
+
+export function createdByLine(bot, bots) {
+  const creator = bot.createdBy && bots?.find(item => item.id === bot.createdBy);
+  return creator ? 'criado por ' + creator.name : '';
+}

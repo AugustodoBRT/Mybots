@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, Pressable, TextInput, ScrollView, PanResponder, useWindowDimensions, Modal } from 'react-native';
 import { useStore } from '../state/useStore';
 import { countBell } from '../state/bell';
+import { createdByLine } from '../state/chief-home';
 import { selectHome } from '../state/store';
 import { C, Icon, F, themed } from '../theme';
 import { desktopBus, native } from '../desktop';
@@ -448,11 +449,12 @@ export function DesktopShell({ team, onTeam, onCreateChief, data: fallback, erro
             {compact ? null : <View style={s.section}><Text style={s.sectionText}>Bots</Text></View>}
             {bots.filter(item => !item.isChief).map(item => {
               const line = botLine(item, data);
+              const creator = createdByLine(item, bots);
               const itemSides = sidesOf(item.id);
               if (compact) {
                 return <Row key={item.id} compact selected={item.id === selected} label={`Conversar com ${item.name}`} onPress={() => onOpen(item.id)}
                   onMenu={event => setMenu({ x: event.clientX || 0, y: event.clientY || 0, bot: item })} face={<Avatar bot={item} size={32} state={line.state} animated={false} />}
-                  title={item.name} time={latestOf(item) ? shortTime(item.updatedAt) : ''} line={line.text} tone={line.tone} unread={item.unread > 0} />;
+                  title={item.name} time={latestOf(item) ? shortTime(item.updatedAt) : ''} line={creator || line.text} tone={line.tone} unread={item.unread > 0} />;
               }
               return <View key={item.id}>
                 <View style={[s.botWrap, item.id === selected && s.rowOn]}>
@@ -465,6 +467,7 @@ export function DesktopShell({ team, onTeam, onCreateChief, data: fallback, erro
                         <Text style={[s.name, item.unread > 0 && { fontFamily: F.b }]} numberOfLines={1}>{item.name}</Text>
                         <Text style={[s.time, item.unread > 0 && { color: C.accent }]}>{latestOf(item) ? shortTime(item.updatedAt) : ''}</Text>
                       </View>
+                      {creator ? <Text style={s.line} numberOfLines={1}>{creator}</Text> : null}
                       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                         <Text style={[s.line, { flex: 1 }, item.unread > 0 && { color: C.text2 }, line.tone && { color: line.tone }]} numberOfLines={1}>{line.text}</Text>
                         {item.unread > 0 ? <View accessibilityLabel="Mensagem nova" style={s.unread} /> : null}

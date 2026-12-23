@@ -24,7 +24,7 @@ export const DESKTOP_METHODS = [...noteMethods, ...memoryMethods, ...goalMethods
 // What only the computer's own node may ask (the sync between the two supervisors); never the window.
 export const SYNC_METHODS = ['sync.status', 'sync.changes', 'sync.apply', 'sync.mark', 'sync.have', 'sync.file', 'sync.fileWrite', 'passwords.sync', 'passwords.export', 'passwords.merge'];
 // Events the window needs to refresh; the phone's notice delivery (bot.notify) stays on the phone.
-const DESKTOP_EVENTS = ['app.reset', 'approval.request', 'notices.changed', 'feed.changed', 'tour.changed', 'goal.changed', 'routine.changed', 'memory.changed', 'notes.changed', 'task.progress', 'task.settled', 'passwords.changed', 'message.draft', 'task.done', 'activity.new', 'connection.changed', 'browser.changed', 'message.added', 'message.updated', 'message.deleted', 'bot.updated', 'chat.reset', 'room.deleted', 'browser.step', 'browser.download', 'phone.changed'];
+const DESKTOP_EVENTS = ['app.reset', 'approval.request', 'notices.changed', 'feed.changed', 'tour.changed', 'goal.changed', 'routine.changed', 'memory.changed', 'notes.changed', 'task.progress', 'task.settled', 'chat.read', 'passwords.changed', 'message.draft', 'task.done', 'activity.new', 'connection.changed', 'browser.changed', 'message.added', 'message.updated', 'message.deleted', 'bot.updated', 'chat.reset', 'room.deleted', 'browser.step', 'browser.download', 'phone.changed'];
 
 /** What the phone proves at each connection: it holds the secret the computer gave it at pairing. */
 export const proof = (secret, nonce) => createHmac('sha256', secret).update('mybots-link:' + nonce).digest('base64url');

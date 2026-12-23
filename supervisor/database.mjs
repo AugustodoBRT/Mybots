@@ -23,6 +23,8 @@ const parse = row => JSON.parse(row.body);
 const validSide = (room, id) => room?.side === true && room.id === id && uuid(id) &&
   Array.isArray(room.botIds) && room.botIds.length === 1 && uuid(room.botIds[0]);
 // What a conversation list needs of the latest message, without its whole text or files.
+const visibleChatMessage = `NOT (coalesce(json_extract(body,'$.role'),'')='user' AND
+  (coalesce(json_extract(body,'$.origin'),'')='team' OR coalesce(json_extract(body,'$.text'),'') LIKE '[Retorno automático da equipe]%'))`;
 const preview = message => message && { id: message.id, role: message.role, status: message.status, text: String(message.text || '').slice(0, 280), createdAt: message.createdAt,
   ...Object.fromEntries(['botId', 'origin', 'routineTitle', 'initiative', 'progress', 'error'].filter(key => message[key] !== undefined).map(key => [key, key === 'error' ? String(message.error).slice(0, 200) : message[key]])),
   ...(message.attachments?.length ? { attachments: message.attachments.slice(0, 1).map(item => ({ name: item.name })) } : {}) };
@@ -829,7 +831,7 @@ export class Database {
     for (const [kind, [table, column]] of Object.entries(CHATS)) {
       if (kind === 'bot' ? roomId !== undefined : botId !== undefined) continue;
       const owner = kind === 'bot' ? botId : roomId;
-      const where = [owner !== undefined ? `m.${column}=@owner` : '', pinned ? "json_extract(m.body,'$.pinned')=1" : '', match ? `${table}_fts MATCH @match` : ''].filter(Boolean);
+      const where = [owner !== undefined ? `m.${column}=@owner` : '', pinned ? "json_extract(m.body,'$.pinned')=1" : '', match ? `${table}_fts MATCH @match` : '', visibleChatMessage].filter(Boolean);
       if (!match && !pinned) return { results: [] };
       const sql = match
         ? `SELECT m.${column} AS owner, m.body, bm25(${table}_fts) AS rank, snippet(${table}_fts,0,'','','…',24) AS snippet FROM ${table}_fts JOIN ${table} m ON m.rowid=${table}_fts.rowid WHERE ${where.join(' AND ')} ORDER BY rank LIMIT @size`
@@ -927,7 +929,7 @@ export class Database {
   /** What the conversation lists show: the latest message (shortened), how many there are and how many came unseen. */
   chatSummary(kind, id) {
     const [table, column] = CHATS[kind];
-    const latest = this.get(`SELECT body FROM ${table} WHERE ${column}=?${kind === 'room' ? " AND json_extract(body,'$.role')<>'system'" : ''} ORDER BY rowid DESC LIMIT 1`, id);
+    const latest = this.get(`SELECT body FROM ${table} WHERE ${column}=?${kind === 'room' ? " AND json_extract(body,'$.role')<>'system'" : ` AND ${visibleChatMessage}`} ORDER BY rowid DESC LIMIT 1`, id);
     const unread = this.unreadMessages(table, column, id, this.readPosition(table, column, id), 100);
     return { lastMessage: latest ? preview(parse(latest)) : null, messageCount: this.get(`SELECT count(*) AS count FROM ${table} WHERE ${column}=?`, id).count,
       unread: unread.length, firstUnreadId: unread[0]?.id || null };

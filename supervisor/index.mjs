@@ -59,6 +59,7 @@ import { fold } from './validation.mjs';
 
 // Events the app applies by themselves, without asking for the state: each one gets the next number, so a client
 // that misses one (reconnection, a connection too far behind) sees the gap and reloads the state and open chats.
+const internalTeamPrompt = message => message?.role === 'user' && (message.origin === 'team' || message.text?.startsWith('[Retorno automático da equipe]'));
 const SEQUENCED = new Set(['message.added', 'message.updated', 'message.deleted', 'task.progress', 'task.settled', 'bot.updated', 'chat.read', 'chat.reset', 'room.deleted']);
 const snippetAround = (text, words) => {
   const source = String(text || '').replace(/\s+/g, ' ').trim();
@@ -152,8 +153,9 @@ export async function createSupervisor({ directory = join(homedir(), '.mybots'),
     // A waiting turn shows what it will say (shortened), so the person can pick which to cancel.
     const publicTasks = (rows = db.tasks(200)) => rows.map(({ payload, worker_pid, worker_start, ...task }) => {
       const { room: roomId, side, text, steer } = JSON.parse(payload);
+      const preview = text?.startsWith('[Retorno automático da equipe]') ? 'Reunindo as respostas da equipe' : String(text || '').slice(0, 500);
       return { ...task, ...(roomId ? { roomId } : {}), ...(side ? { side: true } : {}), ...(['queued', 'running', 'waiting_approval'].includes(task.state)
-        ? { preview: String(text || '').slice(0, 500), ...(steer ? { steer: true } : {}) } : {}),
+        ? { preview, ...(steer ? { steer: true } : {}) } : {}),
         ...(queue.steps.has(task.id) ? { step: queue.steps.get(task.id) } : {}) };
     });
     // Home-screen widget pollers: woken on any change, they answer only when the widget's summary changed.
@@ -238,6 +240,35 @@ export async function createSupervisor({ directory = join(homedir(), '.mybots'),
     rooms = new Rooms(db, { changed: broadcast, schedule: () => queue.schedule() }); queue.rooms = rooms;
     tools.team = new Team(db, { rooms, changed: broadcast, schedule: () => queue.schedule(), selectionFor: bot => selectionFor(catalog(), bot), catalog: () => catalog(), decisions: () => decisions,
       createBot: (data, selection) => { const bot = db.create(data, selection); tools.setAccountApps(bot.id, []); return bot; } });
+    // The team's watch already knows the originating turn. Keep that link with the delegated message for reopening.
+    const trackedDelegations = new WeakMap();
+    const publishTeamChange = event => {
+      if (event === 'task.progress') {
+        for (const [id, batch] of tools.team.byTask || []) {
+          const count = trackedDelegations.get(batch) || 0;
+          if (batch.entries.length === count) continue;
+          for (const entry of batch.entries.slice(count)) {
+            if (entry.kind !== 'ask') continue;
+            const task = db.task(entry.task);
+            const source = task && db.message(task.message_id);
+            if (source?.via === 'chief') db.updateMessage(source.id, { chiefTurnId: batch.key, delegatedBy: batch.chiefId });
+          }
+          trackedDelegations.set(batch, batch.entries.length);
+        }
+      }
+      broadcast(event);
+    };
+    tools.team.changed = publishTeamChange;
+    const delegationsOf = (active, chief) => {
+      if (!chief) return [];
+      const rows = new Map([...db.tasks(80), ...active].map(task => [task.id, task]));
+      return [...rows.values()].flatMap(task => {
+        const message = db.message(task.message_id);
+        if (message?.via !== 'chief' || (message.delegatedBy && message.delegatedBy !== chief.id)) return [];
+        return [{ id: task.id, turnId: message.chiefTurnId || task.id, botId: task.bot_id, state: task.state,
+          text: message.text.replace(/\s+/g, ' ').slice(0, 160), at: task.created_at, step: queue.steps.get(task.id) }];
+      });
+    };
     // The computer: turns of its bots wait while it is off and start as soon as it connects.
     nodes = new Nodes(db, { changed: (event, data) => { if (data?.node && !nodes.computer()) queue.lost('pc'); else queue.schedule(); broadcast(event, data); broadcast('activity.new'); } }); queue.nodes = nodes;
     // The models to pick from: the phone's, plus those of an IA that is logged in only on the computer.
@@ -666,7 +697,7 @@ export async function createSupervisor({ directory = join(homedir(), '.mybots'),
         decisions: decisions ? decisions.open().map(({ id, botId, bot, question, options, deadline }) => ({ id, botId, bot, question, options, deadline })) : [],
         approvals: [...tools.approvalCards('pending'), ...negotiations.cards()],
         // Only the tasks still going (the app shows them and their step); the history comes by tasks.list.
-        tasks: publicTasks(activeTasks),
+        tasks: publicTasks(activeTasks), delegations: delegationsOf(activeTasks, chief),
         activity: startup && !activeTasks.length ? db.all('SELECT id FROM activity ORDER BY id DESC LIMIT 1') : db.all('SELECT * FROM activity ORDER BY id DESC LIMIT 50'),
         nextRoutineAt: nextWake(),
         ...(startup ? {} : {
@@ -695,7 +726,7 @@ export async function createSupervisor({ directory = join(homedir(), '.mybots'),
       if (event === 'bot.updated') {
         const bot = db.bot(data.botId);
         broadcast(event, { botId: data.botId, bot: bot && botSummary(bot) });
-      } else broadcast(event, data);
+      } else if (!internalTeamPrompt(data?.message)) broadcast(event, data);
     });
     link.rpc = (method, params) => rpc(method, params);
     // "Assumir" / "Devolver ao bot" on the phone, from the app or the overlay. Handing back after a request for help
@@ -857,7 +888,7 @@ export async function createSupervisor({ directory = join(homedir(), '.mybots'),
           if (params.botId !== undefined) db.requireBot(params.botId); else db.requireRoom(params.roomId);
           const target = params.botId !== undefined ? { botId: params.botId } : { roomId: params.roomId };
           const page = db.page({ ...target, before: params.before ?? undefined, limit: params.limit });
-          return page;
+          return { ...page, messages: page.messages.filter(message => !internalTeamPrompt(message)) };
         }
         case 'chat.read': {
           if ((params.botId === undefined) === (params.roomId === undefined)) throw new Error('Informe o bot ou a sala.');

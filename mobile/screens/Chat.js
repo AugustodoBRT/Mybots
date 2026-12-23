@@ -1,5 +1,5 @@
 import { memoryMenu, useConversationMemory } from '../state/conversation-memory';
-import { ChiefStatus, DelegationCards } from '../components/ChiefTeam';
+import { ChiefStatus, DelegationCards, DirectDelegationCards } from '../components/ChiefTeam';
 import { ChiefHero } from '../components/ChiefHero';
 import { botStateInfo } from '../mascot-state';
 import { inTime, openedLine } from '../state/sessions';
@@ -34,7 +34,7 @@ const readWebFile = file => ({ id: `${Date.now()}-${Math.random().toString(36).s
 
 // When this visit began: the team's replies from before it are not news on the empty start.
 const visitStart = new Date().toISOString();
-export function ChatView({ tourTip, onNewRoutine, onDeliveryStep, memoryVersion, nav, bell, onApprovals, connectionBusy, onMemory, onTeam, onTeamRoom, interactive = true, savedFiles, drafts, draftKeys, onQueuePause, onSteer, onCancelTask, onPin, onReact, onDeleteMessage, focusMessage, onVisibleMessages, voiceTrigger = 0, bot, data, error, onLogs, draft, setDraft, sending, saving, mode, onBack, onSend, onRetry, onSettings, onConnection, onDelete, onCancel, onProfile, onRespond, approvalBusy, onActivity, onReserve, onBrowserControl, browserCall, onPhoneStop, onPhoneControl, onFile, fileBusy, incoming, onIncoming, passwordAsk, onPasswordAnswer, more, onEarlier }) {
+export function ChatView({ tourTip, onNewRoutine, onDeliveryStep, memoryVersion, nav, bell, onApprovals, connectionBusy, onMemory, onTeam, onTeamRoom, onTeamBot, interactive = true, savedFiles, drafts, draftKeys, onQueuePause, onSteer, onCancelTask, onPin, onReact, onDeleteMessage, focusMessage, onVisibleMessages, voiceTrigger = 0, bot, data, error, onLogs, draft, setDraft, sending, saving, mode, onBack, onSend, onRetry, onSettings, onConnection, onDelete, onCancel, onProfile, onRespond, approvalBusy, onActivity, onReserve, onBrowserControl, browserCall, onPhoneStop, onPhoneControl, onFile, fileBusy, incoming, onIncoming, passwordAsk, onPasswordAnswer, more, onEarlier }) {
   const retryMessage = useLiveCallback(onRetry);
   const [draftTime] = useState(() => new Date().toISOString());
   const [held, setHeld] = useState(null);
@@ -55,7 +55,7 @@ export function ChatView({ tourTip, onNewRoutine, onDeliveryStep, memoryVersion,
     return onDeliveryStep(step, message);
   });
   // Continuous conversation: all messages stay in chronological order (newest at the bottom), hiding legacy session-open markers.
-  const messages = useMemo(() => inTime(bot.messages.filter(item => !item.feedOnly && !openedLine(item))).reverse(), [bot.messages]);
+  const messages = useMemo(() => inTime(bot.messages.filter(item => !item.feedOnly && !openedLine(item) && !(item.role === 'user' && (item.origin === 'team' || item.text?.startsWith('[Retorno automático da equipe]'))))).reverse(), [bot.messages]);
   const liveText = drafts?.[bot.id];
   const liveId = liveText ? draftKeys?.[bot.id] || 'draft:' + bot.id : null;
   const rows = useMemo(() => liveId ? [{ id: liveId, role: 'assistant', status: 'complete', streaming: true, createdAt: draftTime }, ...messages] : messages, [messages, liveId, draftTime]);
@@ -264,6 +264,7 @@ export function ChatView({ tourTip, onNewRoutine, onDeliveryStep, memoryVersion,
         return <Appear skip={desktop || !fresh.has(messageKey(item))} inverted><Actionable message={message} onHold={hold}><Message message={message} bot={bot} models={data.models || []} busy={busy} onRetry={retryMessage} onFile={openFile} fileBusy={fileBusy} onHold={hold} focused={highlightedId === item.id} onNextStep={onDeliveryStep ? nextStep : undefined} hasChief={Boolean(onNewRoutine)} /></Actionable></Appear>;
       }}
       ListHeaderComponent={<View style={{ gap: 16 }}>
+      {bot.isChief && onTeamBot ? <DirectDelegationCards onBot={onTeamBot} /> : null}
       {bot.isChief && !showHero ? <DelegationCards onRoom={onTeamRoom} since={messages[0]?.createdAt || visitStart} /> : null}
       {phone && passwordAsk?.botId === bot.id ? <PasswordOfferCard offer={passwordAsk} bot={bot} onAnswer={onPasswordAnswer} /> : null}
       {desktop && assumed ? <ReturnCard bot={bot} onReturn={() => onBrowserControl('bot')} /> : null}

@@ -1021,11 +1021,12 @@ function AppMain() {
     ...(data.bots || []).filter(item => !item.deletedAt && !item.isChief).sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt))).slice(0, 8)
   ] : [];
   const menuRooms = data ? regularRooms(data.rooms || []).slice(0, 4) : [];
+  // The four tabs: where the bar shows and the menu opens with a drag.
+  const menuPlace = !deskPage && !roomId && Boolean(pageTab || route.kind === 'home');
   const menuItems = data ? [
     { key: 'team', label: 'Seus bots', sub: 'Conversas e salas', icon: 'users', onPress: openTeam },
     { key: 'library', label: 'Biblioteca', icon: 'folder', onPress: () => setDeskPage('library') },
     { key: 'routines', label: 'Rotinas', icon: 'bolt', onPress: () => openRoutines() },
-    { key: 'settings', label: 'Ajustes', icon: 'settings', onPress: () => setMaintenanceVisible(true) },
     ...(menuBots.length || menuRooms.length ? [{ key: 'bots', section: 'Conversas e salas' }] : []),
     ...menuBots.flatMap(item => {
       const list = sideChatsOf(data.rooms || [], item.id);
@@ -1060,7 +1061,6 @@ function AppMain() {
       ];
     }),
     ...menuRooms.map(item => ({ key: item.id, label: item.name, icon: 'users', count: item.unread || null, onPress: () => openDesktopRoom(item.id) })),
-    { key: 'new', label: 'Novo bot', icon: 'plus', onPress: () => setCreateVisible(true) }
   ] : [];
   // On the computer these are whole pages beside the icon bar instead of sheets.
   const openActivityOrigin = ({ roomId: originRoom, botId: originBot }) => {
@@ -1169,11 +1169,10 @@ function AppMain() {
           onOpen={openDesktopBot} onRoom={openDesktopRoom} team={team} onTeam={openTeam} onCreateChief={canCreateChief ? startChief : null} onHome={goHome} onSearch={openSearch} onCreate={() => setCreateVisible(true)} onNewRoom={() => setRoomSheet({})} onNewSideChat={target => setSideCreateBot(target)} onSideMenu={target => setSideMenuRoom(target)}
           onProfile={(target, tab) => { setProfileTab(tab || null); setProfileId(target.id); }} onMaintenance={() => setMaintenanceVisible(true)} onWallet={nativeAvailable && !desktop && backend !== 'pc' ? () => setWalletVisible(true) : undefined} onRespond={respondApproval} approvalBusy={approvalBusy} onComplete={completeItem} call={callNotes}>
           {roomView || chatView || teamView}</DesktopShell>
-      : <View style={{ flex: 1, backgroundColor: C.bg }}><ScreenFade screen={deskPage || roomId || selected || pageTab || 'team'} order={!deskPage && !roomId && (pageTab || route.kind === 'home') ? PHONE_TABS.findIndex(([key]) => key === (pageTab || 'chat')) : 9}>{guidePage || notificationsView || libraryView || feedView || ideasView || goalsView || memoryView || tabPage || roomView || chatView || phoneTeam}</ScreenFade>
-        {!deskPage && !roomId && (pageTab || route.kind === 'home') ? <PhoneTabs current={pageTab || 'chat'} dots={{}}
-          onPick={key => key === 'chat' ? goHome() : goTab(key)} /> : null}
-        <Drawer visible={menuOpen} onClose={() => setMenuOpen(false)} items={menuItems} onSearch={openSearch} head={chiefBot ? { bot: chiefBot, sub: data?.connection?.loggedIn ? 'conectado' : 'verificando a IA…' } : null}
-          footer={mode === 'phone' && backend !== 'pc' ? 'Bots, conversas e arquivos ficam neste celular.' : 'Bots e conversas ficam no computador.'} />
+      : <View style={{ flex: 1, backgroundColor: C.bg }}><Drawer visible={menuOpen} onOpen={() => setMenuOpen(true)} onClose={() => setMenuOpen(false)} canDrag={menuPlace} items={menuItems} onSearch={openSearch}
+          onSettings={() => setMaintenanceVisible(true)} onCompose={() => setCreateVisible(true)} head={{ bot: chiefBot || { name: 'mybots' }, sub: chiefBot && !data?.connection?.loggedIn ? 'verificando a IA…' : null }}><ScreenFade screen={deskPage || roomId || selected || pageTab || 'team'} order={menuPlace ? PHONE_TABS.findIndex(([key]) => key === (pageTab || 'chat')) : 9}>{guidePage || notificationsView || libraryView || feedView || ideasView || goalsView || memoryView || tabPage || roomView || chatView || phoneTeam}</ScreenFade>
+        {menuPlace ? <PhoneTabs current={pageTab || 'chat'} dots={{}}
+          onPick={key => key === 'chat' ? goHome() : goTab(key)} /> : null}</Drawer>
         <RoutinesSheet {...routineProps} visible={routinesOpen} onClose={closeRoutines} /></View>}
     {confirm ? <Modal transparent visible animationType="fade" onRequestClose={() => { setConfirm(null); confirm.buttons.find(item => item.style === 'cancel')?.onPress?.(); }}>
       <View style={styles.sheetBackdrop}><View style={[styles.sheet, { maxWidth: 440 }]}>

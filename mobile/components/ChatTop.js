@@ -1,10 +1,7 @@
-import { useState } from 'react';
 import { View, Text, Pressable } from 'react-native';
 import { Avatar, IconButton } from './shared';
 import { RoundButton } from './kit';
-import { Drawer } from './Drawer';
 import { Collapse } from './Motion';
-import { useStore } from '../state/useStore';
 import { C, F, themed } from '../theme';
 import { TOP } from '../styles';
 
@@ -28,21 +25,9 @@ const s = themed(() => ({
  * With the Chefe, the left button is the menu (Início, Memória, Ajustes and the bots); with any other bot it is back.
  */
 export function ChatTop({ bot, avatarState, state, stateColor, onProfile, onBack, nav, bell, modelsOpen, onModels, browser, faceless }) {
-  const [menu, setMenu] = useState(false);
-  const bots = useStore(({ data }) => data?.bots);
-  const waiting = useStore(({ data }) => Boolean(data?.approvals?.length || data?.decisions?.length));
-  // The app's own menu (redesign): one for every tab, opened by App; the old list stays for anything that passes the pages instead.
-  const items = !nav || nav.menu ? [] : [
-    { key: 'home', label: 'Início', icon: 'home', onPress: nav.home, dot: waiting },
-    ...(nav.memory ? [{ key: 'memory', label: 'Memória', icon: 'memory', onPress: nav.memory }] : []),
-    { key: 'settings', label: 'Ajustes', icon: 'settings', onPress: nav.settings },
-    { key: 'rule', rule: true },
-    ...(bots || []).filter(item => !item.deletedAt && item.id !== bot.id).sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)))
-      .map(item => ({ key: item.id, label: item.name, bot: item, count: item.unread || null, onPress: () => nav.bot(item.id) }))
-  ];
   return <View style={s.top}>
     <View style={s.side}>
-      {nav ? <IconButton icon="menu" label="Abrir o menu" onPress={() => nav.menu ? nav.menu() : setMenu(true)} size={46} tint={C.text} />
+      {nav ? <IconButton icon="menu" label="Abrir o menu" onPress={nav.menu} size={46} tint={C.text} />
         : onBack ? <IconButton icon="back" label="Voltar" onPress={onBack} size={46} tint={C.text} /> : null}
       {bell ? <RoundButton icon="bell" label={bell.count ? `Notificações, ${bell.count} ${bell.count === 1 ? 'pendência ou aviso' : 'pendências ou avisos'}` : 'Notificações'} count={bell.count} onPress={bell.onPress} /> : null}
     </View>
@@ -60,6 +45,5 @@ export function ChatTop({ bot, avatarState, state, stateColor, onProfile, onBack
         <Text style={[s.aiText, modelsOpen && s.aiTextOn]}>IA</Text>
       </Pressable>
     </View>
-    {nav && !nav.menu ? <Drawer visible={menu} onClose={() => setMenu(false)} items={items} /> : null}
   </View>;
 }

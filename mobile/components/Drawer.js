@@ -1,20 +1,26 @@
-import { useEffect, useRef } from 'react';
-import { AccessibilityInfo, Modal, View, Text, Pressable, Animated, Easing, useWindowDimensions, ScrollView } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Animated, BackHandler, Keyboard, PanResponder, Platform, Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import { C, Icon, F, themed } from '../theme';
-import { TOP } from '../styles';
-import { desktop } from '../desktop';
+import { BOTTOM, TOP } from '../styles';
+import { PressScale, haptic, useReducedMotion } from './Motion';
 import { Avatar } from './shared';
 
 const s = themed(() => ({
-  backdrop: { flex: 1, backgroundColor: '#000000A8', flexDirection: 'row' },
-  panel: { backgroundColor: C.bg, borderRightWidth: desktop ? 1 : 0, borderRightColor: C.line, paddingTop: TOP + 16, paddingBottom: 18, paddingHorizontal: 14, borderTopRightRadius: desktop ? 0 : 28, borderBottomRightRadius: desktop ? 0 : 28 },
-  brand: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, marginBottom: 18 },
-  brandText: { color: C.text, fontFamily: F.x, fontSize: 22, letterSpacing: -0.8 },
-  head: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 4, marginBottom: 14 },
-  headName: { color: C.text, fontFamily: F.b, fontSize: 17 },
-  headSub: { color: C.muted, fontFamily: F.m, fontSize: 12.5 },
-  searchBtn: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: C.surface },
-  item: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 48, paddingHorizontal: 10, borderRadius: 16 },
+  root: { flex: 1, backgroundColor: C.bg, overflow: 'hidden', ...(Platform.OS === 'web' ? { touchAction: 'pan-y' } : {}) },
+  panel: { position: 'absolute', left: 0, top: 0, bottom: 0, paddingTop: TOP + 14, paddingBottom: Math.max(14, BOTTOM + 6), paddingHorizontal: 12 },
+  // The app itself, sliding to the right over the menu. Rounded and a little lighter while it is out of its place.
+  page: { flex: 1, backgroundColor: C.bg },
+  pageOut: { borderRadius: 38, overflow: 'hidden', borderWidth: 1, borderColor: C.line },
+  veil: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: C.surface2 },
+  cover: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 },
+  title: { color: C.text, fontFamily: F.x, fontSize: 26, letterSpacing: -0.6 },
+  head: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 10, marginBottom: 16, minHeight: 44 },
+  headSub: { color: C.muted, fontFamily: F.m, fontSize: 13 },
+  tools: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 4, paddingTop: 12 },
+  tool: { width: 52, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center', backgroundColor: C.surface },
+  find: { flex: 1, height: 52, borderRadius: 26, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 18, backgroundColor: C.surface },
+  findText: { color: C.muted, fontFamily: F.m, fontSize: 16 },
+  item: { flexDirection: 'row', alignItems: 'center', gap: 16, minHeight: 54, paddingHorizontal: 12, borderRadius: 18 },
   itemRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   itemEnd: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   sideItem: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44, paddingLeft: 24, paddingRight: 10, borderRadius: 14 },
@@ -23,14 +29,13 @@ const s = themed(() => ({
   sideAllText: { color: C.accent, fontFamily: F.s, fontSize: 13 },
   itemOn: { backgroundColor: C.surface },
   itemIcon: { width: 24, height: 24, alignItems: 'center', justifyContent: 'center' },
-  itemText: { color: C.text, fontFamily: F.s, fontSize: 15.5, lineHeight: 20 },
+  itemText: { color: C.text, fontFamily: F.s, fontSize: 17, lineHeight: 22 },
   itemTextOn: { color: C.text },
   sub: { color: C.muted, fontFamily: F.m, fontSize: 12.5 },
   count: { color: C.muted, fontFamily: F.m, fontSize: 13.5 },
   dot: { width: 9, height: 9, borderRadius: 5, backgroundColor: C.accent },
   rule: { height: 1, backgroundColor: C.line, marginVertical: 10, marginHorizontal: 10 },
-  section: { color: C.muted, fontFamily: F.s, fontSize: 13, marginTop: 14, marginBottom: 4, marginHorizontal: 10 },
-  foot: { color: C.faint, fontFamily: F.m, fontSize: 12.5, lineHeight: 18, paddingHorizontal: 12, paddingTop: 10, marginTop: 6, borderTopWidth: 1, borderTopColor: C.line }
+  section: { color: C.muted, fontFamily: F.s, fontSize: 13, marginTop: 14, marginBottom: 4, marginHorizontal: 10 }
 }));
 
 /** A bot's line under its name in "Seus bots": waiting for the person, working, stopped by an error, or done with something new. */
@@ -43,31 +48,66 @@ export function botStatus(bot, data) {
   return {};
 }
 
+const SPRING = { stiffness: 320, damping: 34, mass: 0.9, overshootClamping: true, restDisplacementThreshold: 0.002, restSpeedThreshold: 0.01, useNativeDriver: true };
+
 /**
- * The side menu: where the app goes and the other bots. A dot or a count says something waits; the decision itself stays where it
- * happens. `items` is [{ key, label, icon, count, dot, onPress, on, sub, bot, rule, section }]; `head` (optional) is the bot at the top.
+ * The side menu, under the app: opening it slides the whole screen to the right with the finger, like a sheet of paper over the menu,
+ * and letting go finishes the movement at the speed of the hand. `children` is the app. A drag to the right anywhere opens it when
+ * `canDrag` (a list that scrolls sideways keeps its own gesture). `items` is [{ key, label, icon, count, dot, onPress, on, sub, bot,
+ * rule, section, end }]; `head` is the bot of the title. While closed the menu is not drawn at all.
  */
-export function Drawer({ visible, onClose, items, footer, head, onSearch }) {
-  const { width } = useWindowDimensions(); const panelWidth = Math.min(320, Math.round(width * 0.84));
-  const slide = useRef(new Animated.Value(-panelWidth)).current;
-  const reduceRef = useRef(Boolean(globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches));
-  useEffect(() => { AccessibilityInfo?.isReduceMotionEnabled?.().then(v => { reduceRef.current = Boolean(v); }).catch(() => {}); }, []);
+export function Drawer({ visible, onOpen, onClose, canDrag = true, items, head, onSearch, onSettings, onCompose, children }) {
+  const { width } = useWindowDimensions(); const reach = Math.min(340, Math.round(width * 0.82));
+  const reduced = useReducedMotion();
+  const progress = useRef(new Animated.Value(0)).current;
+  const [out, setOut] = useState(visible);
+  const now = useRef({}); now.current = { visible, reach, canDrag, reduced, onOpen, onClose };
+  const settle = (open, velocity = 0) => {
+    if (now.current.reduced) { progress.setValue(open ? 1 : 0); setOut(open); return; }
+    Animated.spring(progress, { ...SPRING, toValue: open ? 1 : 0, velocity }).start(({ finished }) => { if (finished && !open) setOut(false); });
+  };
+  const dragging = useRef(false);
   useEffect(() => {
-    if (!visible) return;
-    const reduced = reduceRef.current || Boolean(globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
-    if (reduced) { slide.setValue(0); return; }
-    slide.setValue(-panelWidth);
-    Animated.timing(slide, { toValue: 0, duration: 220, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
-  }, [visible, panelWidth]);
-  const searchButton = onSearch ? <Pressable accessibilityRole="button" accessibilityLabel="Buscar" onPress={() => { onClose(); onSearch(); }}
-    style={({ pressed }) => [s.searchBtn, pressed && { opacity: 0.7 }]}><Icon name="search" size={20} color={C.text} /></Pressable> : null;
-  return <Modal transparent visible={visible} animationType={reduceRef.current ? 'none' : 'fade'} onRequestClose={onClose}>
-    <View style={s.backdrop}>
-      <Animated.View style={[s.panel, { width: panelWidth, transform: [{ translateX: slide }] }]} accessibilityViewIsModal>
-        {head ? <View style={s.head}><Avatar bot={head.bot} size={46} animated={false} /><View style={{ flex: 1, minWidth: 0 }}><Text style={s.headName} numberOfLines={1}>{head.bot.name}</Text><Text style={s.headSub} numberOfLines={1}>{head.sub}</Text></View>{searchButton}</View>
-          : <View style={s.brand}><Text style={s.brandText}>mybots</Text><View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: C.accent, marginTop: 8 }} /><View style={{ flex: 1 }} />{searchButton}</View>}
-        <ScrollView>
-          {items.map(item => {
+    if (visible) { Keyboard.dismiss?.(); setOut(true); }
+    if (!dragging.current) settle(visible);
+    dragging.current = false;
+  }, [visible]);
+  useEffect(() => {
+    if (!visible) return undefined;
+    const back = BackHandler?.addEventListener?.('hardwareBackPress', () => { now.current.onClose(); return true; });
+    return () => back?.remove?.();
+  }, [visible]);
+  // In the browser a drag to the right would also go back a page.
+  useEffect(() => { const page = Platform.OS === 'web' && globalThis.document?.documentElement; if (page) page.style.overscrollBehaviorX = 'none'; }, []);
+  const hand = useRef(null);
+  if (!hand.current) {
+    const wants = ({ dx, dy, numberActiveTouches }) => {
+      const { visible: open, canDrag: can } = now.current;
+      if (numberActiveTouches > 1 || Math.abs(dx) < 12 || Math.abs(dx) < Math.abs(dy) * 1.8) return false;
+      return open ? dx < 0 : can && dx > 0;
+    };
+    const finish = (_, { dx, vx }) => {
+      const { visible: open, reach: far, onOpen: opened, onClose: closed } = now.current;
+      const at = Math.min(1, Math.max(0, (open ? 1 : 0) + dx / far));
+      const target = Math.abs(vx) > 0.35 ? vx > 0 : at > 0.5;
+      settle(target, vx * 1000 / far);
+      if (target !== open) { dragging.current = true; if (target) { haptic(); opened?.(); } else closed(); }
+    };
+    hand.current = PanResponder.create({
+      onMoveShouldSetPanResponderCapture: (_, gesture) => wants(gesture),
+      onPanResponderGrant: () => { Keyboard.dismiss?.(); setOut(true); progress.stopAnimation(); },
+      onPanResponderMove: (_, { dx }) => { const { visible: open, reach: far } = now.current; progress.setValue(Math.min(1, Math.max(0, (open ? 1 : 0) + dx / far))); },
+      onPanResponderRelease: finish, onPanResponderTerminate: finish, onPanResponderTerminationRequest: () => false
+    });
+  }
+  const leave = item => { if (!item.keepOpen) onClose(); item.onPress?.(); };
+  const go = action => () => { onClose(); action(); };
+  const between = (from, to) => progress.interpolate({ inputRange: [0, 1], outputRange: [from, to] });
+  return <View style={s.root} {...hand.current.panHandlers}>
+    {out ? <Animated.View style={[s.panel, { width: reach, opacity: between(0.35, 1), transform: [{ translateX: between(-reach * 0.22, 0) }] }]} accessibilityViewIsModal={visible}>
+      <View style={s.head}><View style={{ flex: 1, minWidth: 0 }}><Text style={s.title} numberOfLines={1}>{head?.bot.name || 'mybots'}</Text>{head?.sub ? <Text style={s.headSub} numberOfLines={1}>{head.sub}</Text> : null}</View></View>
+      <ScrollView showsVerticalScrollIndicator={false} style={{ flex: 1 }}>
+        {items.map(item => {
             if (item.rule) return <View key={item.key} style={s.rule} />;
             if (item.section) return <Text key={item.key} style={s.section}>{item.section}</Text>;
             if (item.sideAll) {
@@ -78,9 +118,9 @@ export function Drawer({ visible, onClose, items, footer, head, onSearch }) {
             }
             const rowStyle = item.sideChat ? [s.sideItem, item.on && s.itemOn] : [s.item, item.on && s.itemOn, item.bot && { minHeight: 56 }];
             const mainPress = <Pressable key={item.end ? undefined : item.key} accessibilityRole="button" accessibilityLabel={item.label} accessibilityState={{ selected: Boolean(item.on) }}
-              onPress={() => { if (!item.keepOpen) onClose(); item.onPress?.(); }} style={({ pressed }) => [...rowStyle, item.end && { flex: 1, minWidth: 0 }, pressed && { opacity: 0.7 }]}>
+              onPress={() => leave(item)} style={({ pressed }) => [...rowStyle, item.end && { flex: 1, minWidth: 0 }, pressed && { opacity: 0.7 }]}>
               {item.bot ? <Avatar bot={item.bot} size={38} animated={false} />
-                : <View style={s.itemIcon}><Icon name={item.icon || 'chat'} size={item.sideChat ? 17 : 22} color={item.on ? C.accent : item.sideChat ? C.muted : C.text} /></View>}
+                : <View style={s.itemIcon}><Icon name={item.icon || 'chat'} size={item.sideChat ? 17 : 22} color={item.sideChat ? C.muted : C.text} /></View>}
               <View style={{ flex: 1, minWidth: 0, justifyContent: 'center' }}>
                 <Text style={[item.sideChat ? s.sideText : s.itemText, item.on && s.itemTextOn]} numberOfLines={1}>{item.label}</Text>
                 {item.sub ? <Text style={[s.sub, item.subColor && { color: item.subColor }]} numberOfLines={1}>{item.sub}</Text> : null}
@@ -91,16 +131,23 @@ export function Drawer({ visible, onClose, items, footer, head, onSearch }) {
             return <View key={item.key} style={s.itemRow}>
               {mainPress}
               <Pressable accessibilityRole="button" accessibilityLabel={item.end.label}
-                onPress={() => { if (!item.end.keepOpen) onClose(); item.end.onPress?.(); }}
+                onPress={() => leave(item.end)}
                 style={({ pressed }) => [s.itemEnd, pressed && { opacity: 0.7 }]}>
                 <Icon name={item.end.icon} size={18} color={C.muted} />
               </Pressable>
             </View>;
           })}
-        </ScrollView>
-        {footer ? <Text style={s.foot}>{footer}</Text> : null}
-      </Animated.View>
-      <Pressable accessibilityRole="button" accessibilityLabel="Fechar o menu" onPress={onClose} style={{ flex: 1 }} />
-    </View>
-  </Modal>;
+      </ScrollView>
+      <View style={s.tools}>
+        {onSettings ? <PressScale accessibilityRole="button" accessibilityLabel="Ajustes" onPress={go(onSettings)} style={s.tool}><Icon name="settings" size={23} color={C.text} /></PressScale> : null}
+        {onSearch ? <PressScale accessibilityRole="button" accessibilityLabel="Buscar" onPress={go(onSearch)} style={s.find}><Icon name="search" size={21} color={C.muted} /><Text style={s.findText}>Buscar</Text></PressScale> : null}
+        {onCompose ? <PressScale accessibilityRole="button" accessibilityLabel="Novo bot" onPress={go(onCompose)} style={s.tool}><Icon name="plus" size={23} color={C.text} /></PressScale> : null}
+      </View>
+    </Animated.View> : null}
+    <Animated.View style={[s.page, out && s.pageOut, { transform: [{ translateX: between(0, reach) }] }]} importantForAccessibility={visible ? 'no-hide-descendants' : 'auto'}>
+      {children}
+      {out ? <Animated.View pointerEvents="none" style={[s.veil, { opacity: between(0, 0.45) }]} /> : null}
+      {visible ? <Pressable accessibilityRole="button" accessibilityLabel="Fechar o menu" onPress={onClose} style={s.cover} /> : null}
+    </Animated.View>
+  </View>;
 }

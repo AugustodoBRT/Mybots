@@ -15,6 +15,7 @@ export function messageTree(source, props, { desktop = null, presses = {} } = {}
   const shared = { Avatar: 'Avatar', EFFORT_NAMES: { low: 'Baixo' }, tokensLabel: String, claudeName: () => null, findModel: models => models?.[0] };
   const deps = { react, 'react/jsx-runtime': { jsx, jsxs: jsx }, 'react-native': { View: 'View', Pressable: 'Pressable', Text: 'Text' },
     '../styles': { styles: new Proxy({}, { get: (_, key) => String(key) }) }, '../theme': { C: { sky: 'sky', faint: 'faint', red: 'red', text: 'text' }, F: {}, Icon: 'Icon' },
+    '../state/useStore': { useDraftText: () => '' },
     './shared': shared, '../RichMessage': { RichText: 'RichText', FileChip: 'FileChip', FileCard: 'FileCard' }, '../desktop': { desktop }, '../native': { copyText: async () => {} }, '../message-cache': { sameMessage: () => false },
     '../next-step': nextStep, './kit': { Pill: 'Pill' }, '../screens/Routines': { RoutineSwitch: 'RoutineSwitch' },
     './ImageBubble': { ImageBubble: 'ImageBubble' }, '../attachment-images': { isPicture: file => /^image\//.test(file?.mime || '') } };

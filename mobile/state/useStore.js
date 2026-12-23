@@ -15,3 +15,8 @@ export function useStore(selector) {
   }, [selector]);
   return useSyncExternalStore(appStore.subscribe, snapshot, snapshot);
 }
+
+export function useDraftText(key) {
+  const selector = useMemo(() => state => state.drafts[key] || '', [key]);
+  return useStore(selector);
+}

@@ -396,7 +396,7 @@ function AppMain() {
           if (viewingKey.current === key) loadChat(data.botId ? { botId: key } : { roomId: key }).catch(() => {});
           return;
         }
-        if (event === 'task.progress' && 'step' in data) return;
+        if (event === 'task.progress' && ('step' in data || (data.task && !data.task.roomId))) return;
       }
       clearTimeout(eventRefresh.current);
       eventRefresh.current = setTimeout(() => { if (phoneMode.current === 'phone') loadSupervisorState().catch(error => setLoadError(error.message)); }, 150);
@@ -667,6 +667,23 @@ function AppMain() {
       setLaunchNotice(null);
     }
   }, [launchNotice, data?.supervisorConnected]);
+  const sendConversation = async (target, text, options = {}) => {
+    const key = target.botId || target.roomId;
+    const requestId = createId();
+    const optimistic = text.length > 0 && text.length <= 8000 && !options.attachments?.length;
+    if (optimistic) appStore.showOutgoing(key, requestId, text);
+    try {
+      const result = await supervisor.current.call(target.roomId ? 'room.send' : 'chat.send', { ...target, requestId, text, ...options });
+      if (optimistic && appStore.awaiting(key, requestId)) {
+        if (result?.messageId) await loadChat(target).catch(() => {});
+        appStore.clearOutgoing(key, requestId);
+      }
+      return result;
+    } catch (error) {
+      if (optimistic) appStore.clearOutgoing(key, requestId);
+      throw error;
+    }
+  };
   const send = async (text, files = []) => {
     const bot = data?.bots.find(item => item.id === selected);
     // The supervisor queues messages sent while the bot works.
@@ -682,7 +699,7 @@ function AppMain() {
     // Like any messenger, the field empties at once; the text only comes back if it could not be sent.
     const editingRoutine = bot.isChief && routineEditId.current;
     clearSentDraft();
-    try { await supervisor.current.call('chat.send', { botId: bot.id, requestId: createId(), text: text.trim(), ...(editingRoutine ? { routineEditId: editingRoutine } : {}), ...(files.length ? { attachments: await uploadWebFiles((...args) => supervisor.current.call(...args), bot.id, files) } : {}) }); }
+    try { await sendConversation({ botId: bot.id }, text.trim(), { ...(editingRoutine ? { routineEditId: editingRoutine } : {}), ...(files.length ? { attachments: await uploadWebFiles((...args) => supervisor.current.call(...args), bot.id, files) } : {}) }); }
     catch (error) { if (selectedBotRef.current === bot.id) setDraft(old => old.trim() ? old : text); setLoadError(error.message); setSending(false); return false; }
     routineEditId.current = null;
     setSending(false);
@@ -818,7 +835,9 @@ function AppMain() {
   };
   const bot = data?.bots.find(item => item.id === selected);
   const room = data?.rooms?.find(item => item.id === roomId);
-  const visibleKey = !deskPage && !profileId && !maintenanceVisible && !searchVisible && !menuOpen ? room?.id || bot?.id : null;
+  const chatCovered = deskPage || profileId || maintenanceVisible || searchVisible || menuOpen || createVisible ||
+    roomSheet || fileSheet || confirm || routinesOpen;
+  const visibleKey = chatCovered ? null : room?.id || bot?.id;
   const openKey = mode === 'phone' && data?.supervisorConnected ? room?.id || bot?.id : null;
   useEffect(() => {
     if (!openKey) return;
@@ -838,27 +857,28 @@ function AppMain() {
   }, [visibleKey, roomId, route.kind]);
   // On entry, leave the divider in view even if the first unread message is on an older page.
   useEffect(() => {
-    if (!visibleKey || launchNotice) return;
+    const targetKey = room?.id || bot?.id;
+    if (!targetKey || launchNotice) return;
     let cancelled = false;
-    const target = room ? { roomId: visibleKey } : { botId: visibleKey };
+    const target = room ? { roomId: targetKey } : { botId: targetKey };
     const position = async () => {
       const snapshot = appStore.getSnapshot();
-      const id = (room ? snapshot.data?.rooms : snapshot.data?.bots)?.find(item => item.id === visibleKey)?.firstUnreadId;
+      const id = (room ? snapshot.data?.rooms : snapshot.data?.bots)?.find(item => item.id === targetKey)?.firstUnreadId;
       if (!id) return;
-      const hasMessage = () => chatsRef.current[visibleKey]?.messages.some(message => message.id === id);
+      const hasMessage = () => chatsRef.current[targetKey]?.messages.some(message => message.id === id);
       if (!hasMessage() && openKey) {
         await loadChat(target);
-        while (!cancelled && !hasMessage() && chatsRef.current[visibleKey]?.more) {
-          const before = chatsRef.current[visibleKey].before;
+        while (!cancelled && !hasMessage() && chatsRef.current[targetKey]?.more) {
+          const before = chatsRef.current[targetKey].before;
           await loadChat(target, true, 200);
-          if (chatsRef.current[visibleKey]?.before === before) break;
+          if (chatsRef.current[targetKey]?.before === before) break;
         }
       }
-      if (!cancelled && hasMessage()) setFocusMessage(current => current?.notice && current.ownerId === visibleKey ? current : { id, seq: Date.now() });
+      if (!cancelled && hasMessage()) setFocusMessage(current => current?.notice && current.ownerId === targetKey ? current : { id, seq: Date.now() });
     };
     position().catch(() => {});
     return () => { cancelled = true; };
-  }, [visibleKey, openKey]);
+  }, [room?.id, bot?.id, openKey]);
   const reading = useRef({ key: null, seen: new Set() });
   const markVisible = useCallback(ids => {
     if (!visibleKey || AppState.currentState === 'background' || AppState.currentState === 'inactive' ||
@@ -1007,7 +1027,7 @@ function AppMain() {
   const roomFiles = room && desktop ? draftField(`room:${room.id}`, 'files', []) : null;
   const botFiles = bot && desktop ? draftField(`bot:${bot.id}`, 'files', []) : null;
   const roomView = data && room ? <RoomScreen savedDraft={roomText} savedFiles={roomFiles} onPin={pinMessage} onReact={reactMessage} onDeleteMessage={deleteMessage} focusMessage={focusMessage} onVisibleMessages={markVisible} room={{ ...room, messages: chatsRef.current[room.id]?.messages || [] }} data={data} phone={mode === 'phone' && nativeAvailable} call={(method, params) => supervisor.current.call(method, params)} more={Boolean(chatsRef.current[room.id]?.more)} onEarlier={() => loadChat({ roomId: room.id }, true).catch(error => setLoadError(nativeMessage(error)))} onBack={room.side ? () => openMainChatOf(room) : desktop ? null : openTeam} onEdit={() => room.side ? setSideMenuRoom(room) : setRoomSheet({ room })} onRespond={respondApproval} approvalBusy={approvalBusy} onFile={openConversationFile} fileBusy={fileBusy}
-          onDeliveryStep={deliveryStep} hasChief={Boolean(chiefId)} memoryVersion={notesVersion} onSend={async (text, files = []) => { if (CLEAR.test(text.trim()) && !files.length) { await supervisor.current.call('room.newSession', { roomId: room.id }); await loadSupervisorState(); return; } const attachments = await uploadWebFiles((...args) => supervisor.current.call(...args), room.botIds[0], files); await supervisor.current.call('room.send', { roomId: room.id, requestId: createId(), text: text.trim(), ...(attachments.length ? { attachments } : {}) }); await loadSupervisorState(); }}
+          onDeliveryStep={deliveryStep} hasChief={Boolean(chiefId)} memoryVersion={notesVersion} onSend={async (text, files = []) => { if (CLEAR.test(text.trim()) && !files.length) { await supervisor.current.call('room.newSession', { roomId: room.id }); await loadSupervisorState(); return; } const attachments = files.length ? await uploadWebFiles((...args) => supervisor.current.call(...args), room.botIds[0], files) : []; await sendConversation({ roomId: room.id }, text.trim(), attachments.length ? { attachments } : {}); void loadSupervisorState().catch(error => setLoadError(error.message)); }}
           onCancel={botId => { const task = data.tasks?.find(item => room.activeTasks?.includes(item.id) && item.bot_id === botId); if (task) cancelTask(task.id); }} /> : null;
   const chiefCanDraft = canDraftWithChief(data);
   const bellCount = countBell(data || {});

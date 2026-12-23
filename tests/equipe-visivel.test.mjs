@@ -59,3 +59,47 @@ test('o disparo interno fica no contexto da IA e a resposta aparece normalmente 
   app.db.finish(hidden.id, 'done', { text: 'Clara conferiu o PDF.' });
   assert.deepEqual((await app.rpc('chat.page', { botId: chief.id })).messages.map(item => item.text), ['Clara conferiu o PDF.']);
 });
+
+test('a mensagem enviada aparece antes da confirmação e mantém uma linha só quando a confirmação chega', () => {
+  const store = createStore();
+  store.snapshot({ seq: 1, bots: [{ id: 'chefe' }], rooms: [], tasks: [] });
+  const conversation = selectConversation('chefe');
+  store.showOutgoing('chefe', 'envio', 'Olá');
+  assert.equal(conversation(store.getSnapshot()).bot.messages[0].text, 'Olá');
+  assert.deepEqual(store.getSnapshot().chats, {}, 'o balão ainda não deve ser salvo no cache');
+  store.event('message.added', { seq: 2, botId: 'chefe',
+    message: { id: 'mensagem', requestId: 'envio', role: 'user', text: 'Olá' } });
+  const { bot: { messages } } = conversation(store.getSnapshot());
+  assert.deepEqual(messages.map(message => [message.id, message.renderKey]), [['mensagem', 'envio']]);
+  assert.equal(store.awaiting('chefe', 'envio'), undefined);
+  store.showOutgoing('chefe', 'recusado', 'Outro pedido');
+  store.clearOutgoing('chefe', 'recusado');
+  assert.equal(conversation(store.getSnapshot()).bot.messages.length, 1);
+
+  for (const [seq, state] of [[3, 'queued'], [4, 'running']]) {
+    store.event('task.progress', { seq, task: { id: 'envio', bot_id: 'chefe', state } });
+    assert.equal(conversation(store.getSnapshot()).data.tasks[0].state, state);
+    assert.deepEqual(conversation(store.getSnapshot()).data.active, ['chefe']);
+  }
+  store.event('task.settled', { seq: 5, taskId: 'envio', botId: 'chefe', state: 'failed' });
+  assert.deepEqual(conversation(store.getSnapshot()).data.active, []);
+});
+
+test('novos trechos da resposta preservam a seleção da lista com 300 mensagens', async () => {
+  const { share } = await import('../mobile/state/store.js');
+  for (const [key, room] of [['chefe', false], ['lateral', true]]) {
+    const store = createStore();
+    const messages = Array.from({ length: 300 }, (_, i) => ({ id: String(i), text: 'Mensagem ' + i }));
+    store.snapshot({ bots: [{ id: 'chefe' }], rooms: [{ id: 'lateral', botIds: ['chefe'] }] });
+    store.page(key, { messages });
+    const selector = selectConversation(key, room);
+    const target = { botId: 'chefe', ...(room ? { roomId: key } : {}) };
+    store.draft({ ...target, text: 'Primeiro' });
+    const started = selector(store.getSnapshot());
+    store.draft({ ...target, text: 'Primeiro trecho, agora maior' });
+    const next = share(started, selector(store.getSnapshot()));
+    assert.equal(next, started);
+    assert.equal(next[room ? 'room' : 'bot'].messages.length, 300);
+    assert.equal(store.getSnapshot().drafts[room ? key + ':chefe' : key], 'Primeiro trecho, agora maior');
+  }
+});

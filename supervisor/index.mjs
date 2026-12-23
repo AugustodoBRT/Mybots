@@ -162,6 +162,10 @@ export async function createSupervisor({ directory = join(homedir(), '.mybots'),
     const widgetPollers = new Set();
     let seq = 0;
     const broadcast = (event, data = {}) => {
+      if (event === 'task.progress' && data.taskId && !('step' in data)) {
+        const row = db.task(data.taskId);
+        if (row && ['queued', 'running', 'waiting_approval'].includes(row.state)) data = { ...data, task: publicTasks([row])[0] };
+      }
       if (SEQUENCED.has(event)) data = { ...data, seq: ++seq };
       for (const socket of sockets?.clients || []) if (socket.authenticated && socket.readyState === 1 && socket.bufferedAmount < 2_000_000) socket.send(JSON.stringify({ event, data }));
       for (const poller of widgetPollers) poller();
@@ -261,12 +265,17 @@ export async function createSupervisor({ directory = join(homedir(), '.mybots'),
     tools.team.changed = publishTeamChange;
     const delegationsOf = (active, chief) => {
       if (!chief) return [];
-      const rows = new Map([...db.tasks(80), ...active].map(task => [task.id, task]));
-      return [...rows.values()].flatMap(task => {
-        const message = db.message(task.message_id);
+      const recent = db.all(`SELECT t.id, t.bot_id, t.state, t.created_at, m.body
+        FROM (SELECT id, bot_id, state, created_at, message_id FROM tasks ORDER BY created_at DESC, rowid DESC LIMIT 80) t
+        JOIN messages m ON m.id=t.message_id WHERE json_extract(m.body,'$.via')='chief'`);
+      const rows = new Map(recent.map(({ body, ...task }) => [task.id, { task, message: JSON.parse(body) }]));
+      for (const task of active) {
+        if (!rows.has(task.id)) rows.set(task.id, { task, message: db.message(task.message_id) });
+      }
+      return [...rows.values()].flatMap(({ task, message }) => {
         if (message?.via !== 'chief' || (message.delegatedBy && message.delegatedBy !== chief.id)) return [];
         return [{ id: task.id, turnId: message.chiefTurnId || task.id, botId: task.bot_id, state: task.state,
-          text: message.text.replace(/\s+/g, ' ').slice(0, 160), at: task.created_at, step: queue.steps.get(task.id) }];
+          text: String(message.text || '').replace(/\s+/g, ' ').slice(0, 160), at: task.created_at, step: queue.steps.get(task.id) }];
       });
     };
     // The computer: turns of its bots wait while it is off and start as soon as it connects.
@@ -1401,7 +1410,14 @@ export async function createSupervisor({ directory = join(homedir(), '.mybots'),
       if (change?.event === 'message.draft') { broadcast('message.draft', change); return; }
       broadcast(change?.event || 'task.progress', change || {}); if (!change || !('step' in change)) broadcast('activity.new');
       // A bot that named another member (@) in a room hands it the next turn.
-      if (change?.event === 'task.done') { rooms.answered(change.taskId, roomSelection); try { tools.team?.settled(change.taskId); } catch {} }
+      if (change?.event === 'task.done') {
+        const task = db.task(change.taskId);
+        if (task && ['failed', 'cancelled'].includes(task.state)) broadcast('task.settled', {
+          taskId: task.id, botId: task.bot_id, roomId: db.roomTurn(task.id)?.room_id, state: task.state,
+        });
+        rooms.answered(change.taskId, roomSelection);
+        try { tools.team?.settled(change.taskId); } catch {}
+      }
       if (change?.event === 'task.done' && (db.bot(db.task(change.taskId)?.bot_id)?.provider || 'codex') === 'codex' && connections.codex?.loggedIn) refreshLimits();
     });
     let api;

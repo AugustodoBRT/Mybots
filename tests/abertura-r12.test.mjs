@@ -85,3 +85,28 @@ test('responder ao aviso usa a mensagem original da lateral e sincroniza a mesma
     assert.equal(messages.filter(item => item.text === 'Às oito.').length, 1);
   }
 });
+
+test('restaurar o backup invalida as páginas abertas no bot e na lateral', async t => {
+  const app = await fixture(t);
+  const bot = await app.rpc('bot.create', { name: 'Chefe', isChief: true, ...selection });
+  const room = await app.rpc('side.create', { botId: bot.id, name: 'Estudo' });
+  app.db.appendMessage(bot.id, message('Antes do backup'));
+  app.db.appendRoomMessage(room.id, { ...message('Lateral no backup'), botId: bot.id });
+  const saved = app.db.snapshot();
+  app.db.appendMessage(bot.id, message('Depois do backup'));
+  app.db.appendRoomMessage(room.id, { ...message('Lateral depois do backup'), botId: bot.id });
+  const store = createStore();
+  store.snapshot(app.state(true));
+  for (const [id, target] of [[bot.id, { botId: bot.id }], [room.id, { roomId: room.id }]]) {
+    store.page(id, await app.rpc('chat.page', target));
+  }
+  const events = [];
+  app.link.event = (name, data) => { events.push(name); if (Number.isInteger(data.seq)) store.event(name, data); };
+  await app.rpc('backup.restore', { snapshot: saved });
+  assert.equal(events.filter(name => name === 'chat.reset').length, 2);
+  assert.deepEqual(store.getSnapshot().chats, {});
+  for (const [id, target, text] of [[bot.id, { botId: bot.id }, 'Antes do backup'], [room.id, { roomId: room.id }, 'Lateral no backup']]) {
+    store.page(id, await app.rpc('chat.page', target));
+    assert.deepEqual(store.getSnapshot().chats[id].messages.map(message => message.text), [text]);
+  }
+});

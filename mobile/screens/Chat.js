@@ -2,7 +2,7 @@ import { memoryMenu, useConversationMemory } from '../state/conversation-memory'
 import { ChiefStatus, DelegationCards, DirectDelegationCards } from '../components/ChiefTeam';
 import { ChiefHero } from '../components/ChiefHero';
 import { botStateInfo } from '../mascot-state';
-import { inTime, openedLine } from '../state/sessions';
+import { inTime, openedLine, internalTeamPrompt } from '../state/sessions';
 import { KeyboardArea } from '../keyboard';
 import { useMemo } from 'react';
 import { useStore } from '../state/useStore';
@@ -18,7 +18,7 @@ import { styles, BOTTOM } from '../styles';
 import { C, F, Icon } from '../theme';
 import PhoneBrowserLive from '../components/PhoneBrowserLive';
 import BotBrowserPanel, { BrowserHelpCard, BrowserTimeline, PhoneLiveCard, ReturnCard } from '../BotBrowserPanel';
-import { Message } from '../components/Message';
+import { Message, StreamingMessage } from '../components/Message';
 import { FileChip } from '../RichMessage';
 import { QueuePanel } from '../components/QueuePanel';
 import { ChatTop } from '../components/ChatTop';
@@ -55,9 +55,9 @@ export function ChatView({ tourTip, onNewRoutine, onDeliveryStep, memoryVersion,
     return onDeliveryStep(step, message);
   });
   // Continuous conversation: all messages stay in chronological order (newest at the bottom), hiding legacy session-open markers.
-  const messages = useMemo(() => inTime(bot.messages.filter(item => !item.feedOnly && !openedLine(item) && !(item.role === 'user' && (item.origin === 'team' || item.text?.startsWith('[Retorno automático da equipe]'))))).reverse(), [bot.messages]);
+  const messages = useMemo(() => inTime(bot.messages.filter(item => !item.feedOnly && !openedLine(item) && !internalTeamPrompt(item))).reverse(), [bot.messages]);
   const liveText = drafts?.[bot.id];
-  const liveId = liveText ? draftKeys?.[bot.id] || 'draft:' + bot.id : null;
+  const liveId = draftKeys?.[bot.id] || (liveText ? 'draft:' + bot.id : null);
   const rows = useMemo(() => liveId ? [{ id: liveId, role: 'assistant', status: 'complete', streaming: true, createdAt: draftTime }, ...messages] : messages, [messages, liveId, draftTime]);
   const dated = useMemo(() => withDays(rows), [rows]);
   const shown = useUnreadLine(dated, bot.firstUnreadId);
@@ -75,7 +75,7 @@ export function ChatView({ tourTip, onNewRoutine, onDeliveryStep, memoryVersion,
     return added.length <= 3 ? new Set(added.map(messageKey)) : new Set();
   }, [shown, bot.messageCount]);
   const loadingMessages = Boolean(bot.messageCount) && !bot.messages.length;
-  const showHero = Boolean(bot.isChief) && !loadingMessages && !more && !messages.length && !liveText && !sending && !saving && !data.active?.includes(bot.id) && !(data.approvals || []).some(item => item.botId === bot.id);
+  const showHero = Boolean(bot.isChief) && !loadingMessages && !more && !messages.length && !liveId && !sending && !saving && !data.active?.includes(bot.id) && !(data.approvals || []).some(item => item.botId === bot.id);
   const { scroll, toEnd, away, props: scrollProps } = useStickyScroll();
   const newBelow = useNewWhileAway(rows, away);
   useEffect(() => {
@@ -178,7 +178,8 @@ export function ChatView({ tourTip, onNewRoutine, onDeliveryStep, memoryVersion,
     } catch (e) { setComposerError(e.message); }
   };
   // The latest tool step of the running task, so the person sees what the bot is doing right now.
-  const running = data.tasks?.find(task => task.bot_id === bot.id && ['queued', 'running', 'waiting_approval'].includes(task.state));
+  const ownTasks = data.tasks?.filter(task => task.bot_id === bot.id) || [];
+  const running = ownTasks.find(task => ['running', 'waiting_approval'].includes(task.state)) || ownTasks.find(task => task.state === 'queued');
   const step = running && data.activity?.find(item => item.task_id === running.id && /^tool_|^approval_/.test(item.kind));
   const waiting = Boolean(data.approvals?.some(item => item.botId === bot.id) || data.decisions?.some(item => item.botId === bot.id || item.bot === bot.name));
   const asleep = offline(data, bot.id);
@@ -260,7 +261,11 @@ export function ChatView({ tourTip, onNewRoutine, onDeliveryStep, memoryVersion,
       renderItem={({ item }) => {
         if (item.role === 'day') return <DayLine text={item.text} unread={item.id.startsWith('unread:')} />;
         if (item.role === 'system') return <Text style={[styles.roomGone, highlightedId === item.id && { color: C.accent }]}>{item.text}</Text>;
+        if (item.streaming && !liveText) return <Appear skip={desktop || !fresh.has(messageKey(item))} inverted>
+          <StreamingMessage stream={bot.id} message={item} bot={bot} models={data.models || []} onFile={openFile} />
+        </Appear>;
         const message = item.streaming ? { ...item, text: liveText } : item;
+        if (item.optimistic) return <Message message={message} bot={bot} models={data.models || []} />;
         return <Appear skip={desktop || !fresh.has(messageKey(item))} inverted><Actionable message={message} onHold={hold}><Message message={message} bot={bot} models={data.models || []} busy={busy} onRetry={retryMessage} onFile={openFile} fileBusy={fileBusy} onHold={hold} focused={highlightedId === item.id} onNextStep={onDeliveryStep ? nextStep : undefined} hasChief={Boolean(onNewRoutine)} /></Actionable></Appear>;
       }}
       ListHeaderComponent={<View style={{ gap: 16 }}>
@@ -284,8 +289,8 @@ export function ChatView({ tourTip, onNewRoutine, onDeliveryStep, memoryVersion,
       </View> : null}
       {mode === 'phone' ? <QueuePanel queued={(data.tasks || []).filter(task => task.bot_id === bot.id && task.state === 'queued')} running={(data.tasks || []).some(task => task.bot_id === bot.id && ['running', 'waiting_approval'].includes(task.state))} paused={Boolean(data.pausedQueues?.includes(bot.id))}
         onPause={paused => onQueuePause(bot.id, paused)} onCancel={onCancelTask} onSteer={text => onSteer(bot.id, text)} /> : null}
-      {!desktop && working && !waiting && !liveText ? <Appear inverted><WorkCard steps={trail} queued={running?.state === 'queued'} color={hue} onDetails={onActivity} onStop={mode === 'phone' ? onCancel : null} /></Appear> : null}
-      {desktop && working && !waiting && !liveText && <View style={styles.thinking}><Avatar bot={bot} size={34} state="working" tile={false} />
+      {!desktop && working && !waiting && !liveId ? <Appear inverted><WorkCard steps={trail} queued={running?.state === 'queued'} color={hue} onDetails={onActivity} onStop={mode === 'phone' ? onCancel : null} /></Appear> : null}
+      {desktop && working && !waiting && !liveId && <View style={styles.thinking}><Avatar bot={bot} size={34} state="working" tile={false} />
         <View style={styles.thinkingCard}>
           <View style={styles.botWorking}><Text style={styles.thinkingText}>{running?.state === 'queued' ? 'Na fila' : 'Pensando'}</Text><Dots color={hue} /></View>
           {running?.step || step ? <Text style={styles.thinkingStep} numberOfLines={1}>{running?.step || step.detail}</Text> : null}
@@ -305,7 +310,7 @@ export function ChatView({ tourTip, onNewRoutine, onDeliveryStep, memoryVersion,
       {files.length ? <ScrollView horizontal style={styles.fileTray} contentContainerStyle={{ gap: 8 }} keyboardShouldPersistTaps="handled">{files.map((file, index) =>
         <View key={index} style={styles.fileChip}><FileChip file={file} onRemove={() => setFiles(old => old.filter((_, i) => i !== index))} /></View>)}</ScrollView> : null}
       <Composer inputRef={input} bot={bot} value={draft} setValue={setDraft} editable={mode === 'phone' || !typing} canSend={Boolean(canSend) && !memory.busy} phone={phone} call={browserCall} onError={setComposerError} voiceTrigger={voiceTrigger}
-        onSend={async textOverride => { const body = typeof textOverride === 'string' ? textOverride : draft; haptic(); if (!desktop && pendingHere.length && body.trim()) for (const approval of pendingHere) await onRespond(approval, false, false, body.trim().slice(0, 300)); if (await onSend(body, files)) { setFiles([]); toEnd(); } }} accessibilityLabel="Sua mensagem"
+        onSend={async textOverride => { const body = typeof textOverride === 'string' ? textOverride : draft; haptic(); if (!desktop && pendingHere.length && body.trim()) for (const approval of pendingHere) await onRespond(approval, false, false, body.trim().slice(0, 300)); const sent = onSend(body, files); toEnd(); if (await sent) setFiles([]); }} accessibilityLabel="Sua mensagem"
         onStop={working ? onCancel : null}
         placeholder={mode !== 'phone' && typing ? 'Aguarde a resposta…' : !desktop && pendingHere.length ? 'Ou diga o que mudar' : busy ? 'Mande outra coisa…' : !desktop ? (bot.isChief ? 'Peça qualquer coisa' : 'Mensagem') : `Converse com ${bot.name}…`}
         onAttach={phone || memoryItems.length ? () => setAttachOpen(true) : pwa || desktop ? pickWebFile : null} attachDisabled={memory.busy || (!memoryItems.length && (pwa || desktop) && (typing || files.length >= MAX_FILES))} />

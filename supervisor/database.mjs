@@ -912,7 +912,10 @@ export class Database {
   }
   unreadMessages(table, column, owner, after, limit) {
     return this.all(`SELECT id FROM ${table} WHERE ${column}=? AND rowid>? AND json_extract(body,'$.role')<>'user'
-      AND coalesce(json_extract(body,'$.feedOnly'),0)=0 AND coalesce(json_extract(body,'$.progress'),0)=0 ORDER BY rowid LIMIT ?`, owner, after, limit);
+      AND coalesce(json_extract(body,'$.feedOnly'),0)=0 AND coalesce(json_extract(body,'$.progress'),0)=0
+      AND NOT (json_extract(body,'$.role')='system' AND
+        (coalesce(json_extract(body,'$.text'),'') LIKE 'Nova sessão iniciada ao abrir o app%' OR
+         coalesce(json_extract(body,'$.text'),'') LIKE 'Sessão retomada%')) ORDER BY rowid LIMIT ?`, owner, after, limit);
   }
   markRead({ botId, roomId, messageIds }) {
     const [table, column] = botId !== undefined ? CHATS.bot : CHATS.room; const owner = botId ?? roomId;

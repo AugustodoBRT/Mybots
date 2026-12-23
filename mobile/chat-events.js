@@ -1,3 +1,5 @@
+import { openedLine } from './state/sessions.js';
+
 // The open conversations of the app and the events that change them, without asking the supervisor for the state.
 // `chats` holds the loaded pages of each bot or room: { [botId | roomId]: { messages, before, more } }.
 
@@ -46,7 +48,7 @@ export function applyToLists(data, event, { botId, roomId, message, messageId } 
   const update = item => {
     const added = event === 'message.added';
     const latest = item.lastMessage;
-    const unseen = added && (botId || roomId) !== open && message.role !== 'user' && !message.feedOnly && !message.progress;
+    const unseen = added && (botId || roomId) !== open && message.role !== 'user' && !openedLine(message) && !message.feedOnly && !message.progress;
     const shown = roomId && message.role === 'system' ? latest : added || latest?.id === message.id ? message : latest;
     return { ...item, lastMessage: shown, ...(added ? { messageCount: (item.messageCount || 0) + 1, updatedAt: message.createdAt > (item.updatedAt || '') ? message.createdAt : item.updatedAt,
       unread: Math.min((item.unread || 0) + Number(unseen), 100),

@@ -25,13 +25,18 @@ place() {
   local name=$1 where=$3; set -- $b; local middle=$((($2 + $4) * 50 / height))
   if { [ "$where" = top ] && [ $middle -gt 20 ]; } || { [ "$where" = bottom ] && [ $middle -lt 80 ]; }; then echo "FALHA: $name está a $middle% da altura"; failed=1; else echo "ok: $name a $middle%"; fi
 }
+# The system's own question would cover every screen.
+"$ADB" shell pm grant $APP android.permission.POST_NOTIFICATIONS
 motion 0; "$ADB" shell am force-stop $APP; "$ADB" shell am start -n $APP/.MainActivity >/dev/null
 shot 01-abertura 12
 tap '^Usar neste celular$' 20 && { "$here/wait-supervisor.sh" || failed=1; }
 shot 02-primeiro-uso 6
+# The Chefe, whose conversation is the first screen, with some messages.
+node "$here/rpc.mjs" bot.create '{"name":"Histórico longo","isChief":true}' > "$STATE/chefe.json" || { cat "$STATE/chefe.json"; failed=1; }
 node "$here/seed-long.mjs" 24 6 || failed=1
-"$ADB" shell am force-stop $APP; "$ADB" shell am start -n $APP/.MainActivity >/dev/null; sleep 15
-for i in 1 2 3; do tap '^(Pular|Fechar|Agora não|Fechar guia|Depois|Permitir|Allow)$' 1 || break; sleep 2; done
+"$ADB" shell am force-stop $APP; "$ADB" shell am start -n $APP/.MainActivity >/dev/null; "$here/wait-supervisor.sh"; bounds '^(Conversa|Pular|Fechar.*)$' 30 >/dev/null
+# The first-use guide opens once over the conversation.
+for i in 1 2 3; do bounds '^Abrir o menu$' 2 >/dev/null && break; tap '^(Pular|Voltar|Fechar.*|Agora não|Depois)$' 1 || "$ADB" shell input keyevent BACK; sleep 2; done
 shot 03-conversa
 place 'botão do menu' '^Abrir o menu$' top
 place 'aba Conversa' '^Conversa$' bottom

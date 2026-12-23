@@ -9,7 +9,7 @@ export function addPage(chats, key, page, older = false) {
   const current = chats[key];
   // The latest page again (a reconnection): older pages already read stay, or the list would shrink under the person reading them.
   const overlap = !older && current && page.messages.length ? current.messages.findIndex(message => message.id === page.messages[0].id) : -1;
-  if (overlap > 0) return { ...chats, [key]: { messages: [...current.messages.slice(0, overlap), ...page.messages], before: current.before, more: current.more } };
+  if (overlap > 0 && current.before) return { ...chats, [key]: { messages: [...current.messages.slice(0, overlap), ...page.messages], before: current.before, more: current.more } };
   if (!older || !current) return { ...chats, [key]: { messages: page.messages, before: page.before, more: page.more } };
   const known = new Set(current.messages.map(message => message.id));
   return { ...chats, [key]: { messages: [...page.messages.filter(message => !known.has(message.id)), ...current.messages], before: page.before ?? current.before, more: page.more } };
@@ -46,9 +46,11 @@ export function applyToLists(data, event, { botId, roomId, message, messageId } 
   const update = item => {
     const added = event === 'message.added';
     const latest = item.lastMessage;
+    const unseen = added && (botId || roomId) !== open && message.role !== 'user' && !message.feedOnly && !message.progress;
     const shown = roomId && message.role === 'system' ? latest : added || latest?.id === message.id ? message : latest;
     return { ...item, lastMessage: shown, ...(added ? { messageCount: (item.messageCount || 0) + 1, updatedAt: message.createdAt > (item.updatedAt || '') ? message.createdAt : item.updatedAt,
-      unread: (botId || roomId) === open || message.role === 'user' ? item.unread || 0 : Math.min((item.unread || 0) + 1, 100) } : {}) };
+      unread: Math.min((item.unread || 0) + Number(unseen), 100),
+      ...(unseen && !item.firstUnreadId ? { firstUnreadId: message.id } : {}) } : {}) };
   };
   if (botId && data.bots?.some(bot => bot.id === botId)) return { ...data, bots: data.bots.map(bot => bot.id === botId ? update(bot) : bot) };
   if (roomId && data.rooms?.some(room => room.id === roomId)) return { ...data, rooms: data.rooms.map(room => room.id === roomId ? update(room) : room).sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || '')) };

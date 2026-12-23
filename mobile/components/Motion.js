@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Animated, Easing, Platform, Pressable, Vibration } from 'react-native';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { AppState, AccessibilityInfo, Animated, Easing, Platform, Pressable, Vibration } from 'react-native';
 import { desktop } from '../desktop';
 
 // Motion for the phone (redesign, stage 5): short, soft and always on the native thread, so the conversation feels like one
@@ -151,4 +151,36 @@ export function useNewWhileAway(rows, away) {
     if (theirs) setCount(old => old + theirs);
   }, [rows, away]);
   return count;
+}
+
+// Remember the divider for this visit even after the visible messages are acknowledged.
+export function useUnreadLine(rows, firstUnreadId) {
+  const boundary = useRef(null);
+  if (!boundary.current && firstUnreadId) boundary.current = firstUnreadId;
+  return useMemo(() => {
+    const index = rows.findIndex(row => row.id === boundary.current);
+    if (index < 0) return rows;
+    const line = { id: 'unread:' + boundary.current, role: 'day', text: 'Novas mensagens' };
+    return [...rows.slice(0, index + 1), line, ...rows.slice(index + 1)];
+  }, [rows, firstUnreadId]);
+}
+
+const visibleConfig = { viewAreaCoveragePercentThreshold: 30, minimumViewTime: 250 };
+
+export function useVisibleMessages(onVisible, firstUnreadId) {
+  const visible = useRef([]);
+  const callback = useRef(onVisible); callback.current = onVisible;
+  const onViewableItemsChanged = useRef(({ viewableItems }) => {
+    visible.current = viewableItems.filter(({ item }) => item.role !== 'day' && !item.streaming && !item.progress && !item.feedOnly).map(({ item }) => item.id);
+    callback.current?.(visible.current);
+  }).current;
+  useEffect(() => {
+    const report = () => { if (visible.current.length) callback.current?.(visible.current); };
+    report();
+    const app = AppState?.addEventListener?.('change', state => { if (state === 'active') report(); });
+    globalThis.addEventListener?.('focus', report);
+    globalThis.document?.addEventListener?.('visibilitychange', report);
+    return () => { app?.remove(); globalThis.removeEventListener?.('focus', report); globalThis.document?.removeEventListener?.('visibilitychange', report); };
+  }, [onVisible, firstUnreadId]);
+  return { onViewableItemsChanged, viewabilityConfig: visibleConfig };
 }

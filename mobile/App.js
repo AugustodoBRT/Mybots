@@ -92,7 +92,8 @@ async function uploadWebFiles(call, botId, files) {
 
 
 // Where the pairing and the small cache can be kept: the phone's native side, or the page's own storage in the iPhone's web app.
-const canStore = nativeAvailable || pwa;
+const canStore = nativeAvailable || pwa || desktop;
+const cacheKey = desktop ? 'mybots.store.desktop.' + (desktop.source || 'local') : undefined;
 
 export default function App() {
   const [fonts] = useFonts({ PlusJakartaSans_400Regular, PlusJakartaSans_500Medium, PlusJakartaSans_600SemiBold, PlusJakartaSans_700Bold, PlusJakartaSans_800ExtraBold });
@@ -118,6 +119,8 @@ function AppMain() {
   // On the computer's window the saved logins are the computer's own vault, asked through its supervisor (see native.js).
   useEffect(() => { if (desktop) useComputerVault((method, params) => supervisor.current.call(method, params)); }, []);
   const [route, navigate] = useState({ kind: 'home' });
+  const savedRoute = useRef({ kind: 'home' });
+  const [warmOpening, setWarmOpening] = useState(false);
   const { selected, roomId, team, tab: pageTab } = destination(data, route);
   // The tab the phone came from, so leaving the list or another conversation goes back there (redesign: four tabs at the bottom).
   const lastTab = useRef('home'); if (['home', 'today', 'pc', 'me'].includes(route.kind)) lastTab.current = route.kind;
@@ -128,7 +131,7 @@ function AppMain() {
   const chiefId = data?.bots?.find(item => item.isChief && !item.deletedAt)?.id;
   const setSelected = id => navigate(old => id ? { kind: 'bot', id } : old.kind === 'bot' ? { kind: 'home' } : old);
   const setRoomId = id => navigate(old => id ? { kind: 'room', id } : old.kind === 'room' ? { kind: 'home' } : old);
-  const desktopDrafts = useRef(new Map()); const noticeOpen = useRef({}); const viewingKey = useRef(null);
+  const desktopDrafts = useRef(new Map()); const viewingKey = useRef(null);
   const [conversationDrafts, setConversationDrafts] = useState({});
   const draftField = (key, field, fallback) => ({
     value: conversationDrafts[key]?.[field] ?? fallback,
@@ -171,7 +174,7 @@ function AppMain() {
   const [maintenanceText, setMaintenanceText] = useState('Backups ficam guardados neste celular, dentro do MyBots.');
   const [backupNames, setBackupNames] = useState([]);
   const [deskPage, setDeskPage] = useState(null); const [deskReturn, setDeskReturn] = useState(null); const [meVisit, setMeVisit] = useState(0); const [searchVisible, setSearchVisible] = useState(false);
-  const [searchQuery, setSearchQuery] = useState(''); const [focusMessage, setFocusMessage] = useState(null);
+  const [searchQuery, setSearchQuery] = useState(''); const [focusMessage, setFocusMessage] = useState(null); const [launchNotice, setLaunchNotice] = useState(null);
   const [libraryNotePath, setLibraryNotePath] = useState(null); const [memoryTopic, setMemoryTopic] = useState(null);
   const [walletVisible, setWalletVisible] = useState(false);
   const needsStateDetails = Boolean(pageTab || deskPage || maintenanceVisible || profileId || walletVisible);
@@ -221,7 +224,7 @@ function AppMain() {
     setMaintenanceVisible(false); setDeskReturn(null); setDeskPage(null); navigate({ kind: 'home' });
     setNotesVersion(version => version + 1);
   }, [data?.reset]);
-  const openChat = useRef(null);
+  const chatVersions = useRef(new Map());
   // Skills, memories and permissions of the bot whose profile is open (bot.profile).
   const [profile, setProfile] = useState(null);
   const phoneConnecting = useRef(null);
@@ -231,10 +234,10 @@ function AppMain() {
     let previous = appStore.getSnapshot();
     const persist = () => {
       const { data, chats } = appStore.getSnapshot();
-      if (phoneMode.current !== 'phone' || !data?.supervisorConnected || desktop || pwa) return;
-      const cache = conversationCache(localCacheRef.current, data, chats);
+      if (!canStore || phoneMode.current !== 'phone' || !data?.supervisorConnected) return;
+      const cache = conversationCache(localCacheRef.current, data, chats, savedRoute.current);
       localCacheRef.current = cache;
-      writing = writing.catch(() => {}).then(() => writeLocalStore(cache)).catch(() => setLoadError('Não consegui atualizar a cópia local. Os dados continuam salvos no supervisor.'));
+      writing = writing.catch(() => {}).then(() => writeLocalStore(cache, cacheKey)).catch(() => setLoadError('Não consegui atualizar a cópia local. Os dados continuam salvos no supervisor.'));
     };
     const stop = appStore.subscribe(() => {
       const next = appStore.getSnapshot();
@@ -243,7 +246,10 @@ function AppMain() {
       clearTimeout(timer); idle?.cancel();
       timer = setTimeout(() => { idle = InteractionManager.runAfterInteractions(persist); }, 200);
     });
-    return () => { stop(); clearTimeout(timer); idle?.cancel(); persist(); };
+    const foreground = AppState.addEventListener('change', state => { if (state !== 'active') persist(); });
+    const hide = () => persist();
+    globalThis.addEventListener?.('pagehide', hide);
+    return () => { stop(); foreground.remove(); globalThis.removeEventListener?.('pagehide', hide); clearTimeout(timer); idle?.cancel(); persist(); };
   }, []);
 
 
@@ -289,9 +295,7 @@ function AppMain() {
     const next = await supervisor.current.call('state.get', stateDetails.current ? {} : { view: 'startup' });
     if (phoneMode.current !== 'phone') return next;
     if (request !== stateRequest.current) return appStore.getSnapshot().data || next;
-    // The conversation on screen is being read: its new messages are not unseen.
-    const seen = item => item.id === openChat.current ? { ...item, unread: 0 } : item;
-    const applied = appStore.snapshot({ ...next, bots: next.bots.map(seen), rooms: (next.rooms || []).map(seen) }); setLoadError('');
+    const applied = appStore.snapshot(next); setLoadError('');
     // An event passed this answer on the way, so it was left out: read again, or what changed (an approval) would wait for the next event.
     if (!applied) { clearTimeout(eventRefresh.current); eventRefresh.current = setTimeout(() => { if (phoneMode.current === 'phone') loadSupervisorState().catch(error => setLoadError(error.message)); }, 300); }
     return applied ? next : appStore.getSnapshot().data || next;
@@ -332,11 +336,11 @@ function AppMain() {
     const work = (async () => {
     const baseline = appStore.getSnapshot().chats[key]?.messages || [];
     const reset = appStore.getSnapshot().data?.reset;
+    const version = chatVersions.current.get(key);
     const page = await supervisor.current.call('chat.page', { ...target, ...(before ? { before } : {}), ...(limit ? { limit } : {}) });
     // Read across a reset: what came may be from before it. Ask again, or the conversation would stay empty.
-    if (appStore.getSnapshot().data?.reset !== reset) { stale = true; return; }
+    if (appStore.getSnapshot().data?.reset !== reset || chatVersions.current.get(key) !== version) { stale = true; return; }
     appStore.page(key, page, older, baseline);
-    if (!older) setData(old => old ? { ...old, bots: old.bots?.map(bot => bot.id === key ? { ...bot, unread: 0 } : bot), rooms: old.rooms?.map(room => room.id === key ? { ...room, unread: 0 } : room) } : old);
     })().finally(() => loadingPages.current.delete(key)).then(() => stale && !older ? loadChat(target, false, limit) : undefined);
     loadingPages.current.set(key, { work, older }); return work;
   }, []);
@@ -359,19 +363,16 @@ function AppMain() {
       // A bot notice while the app is open: MyBots shows it and confirms, so it is not shown twice.
       if (event === 'bot.notify' && data?.id && pwa) return;
       if (event === 'bot.notify' && data?.id && !desktop) {
-        showBotNotification(data).then(shown => shown && backendRef.current !== 'pc' && supervisor.current.call('outbox.ack', { ids: [data.id] })).catch(() => {});
+        showBotNotification(backendRef.current === 'pc' ? { ...data, remote: true } : data).then(shown => shown && backendRef.current !== 'pc' && supervisor.current.call('outbox.ack', { ids: [data.id] })).catch(() => {});
         return;
       }
       if (desktop && event === 'bot.notify' && data?.id) {
-        notifyBot(data, { snapshot: appStore.getSnapshot(), openKey: viewingKey.current, open: target => {
-          if (target.noticeId) supervisor.current?.call('notices.read', { id: target.noticeId }).catch(() => {});
-          target.room ? noticeOpen.current.room?.(target.room) : noticeOpen.current.bot?.(target.bot);
-        } });
+        notifyBot(data, { snapshot: appStore.getSnapshot(), openKey: viewingKey.current, open: item => openNotice(item) });
         return;
       }
       // Frames of a bot's Chrome on the computer go straight to its open panel, without reloading the state.
       // The reply as it is written goes straight to the store, without reloading anything.
-      if (desktop && event === 'message.added') notifyReply(data, { snapshot: appStore.getSnapshot(), openKey: viewingKey.current, open: target => (target.room ? noticeOpen.current.room?.(target.room) : noticeOpen.current.bot?.(target.bot)) });
+      if (desktop && event === 'message.added') notifyReply(data, { snapshot: appStore.getSnapshot(), openKey: viewingKey.current, open: item => openNotice(item) });
       if (event === 'notices.changed') {
         setNoticesVersion(version => version + 1);
         if (typeof data?.unreadNotices === 'number') setData(old => old ? { ...old, unreadNotices: data.unreadNotices, unreadNoticesByPending: data.unreadNoticesByPending } : old);
@@ -385,11 +386,16 @@ function AppMain() {
       // The browser's timeline and downloads go to the open conversation's panels.
       if (event === 'browser.step' || event === 'browser.download') { for (const listener of browserEvents) listener(event, data); return; }
       if (phoneMode.current === 'phone' && typeof data?.seq === 'number') {
-        const result = appStore.event(event, data, openChat.current);
+        const result = appStore.event(event, data);
         if (result.duplicate) return;
         if (result.gap) { clearTimeout(eventRefresh.current); resync().catch(error => setLoadError(error.message)); return; }
-        if (['message.added', 'message.updated', 'message.deleted', 'task.settled'].includes(event) || (event === 'bot.updated' && 'bot' in data)) return;
-        if (event === 'chat.reset') { const key = data.botId || data.roomId; if (chatsRef.current[key]) loadChat(data.botId ? { botId: key } : { roomId: key }).catch(() => {}); return; }
+        if (['message.added', 'message.updated', 'message.deleted', 'task.settled', 'chat.read'].includes(event) || (event === 'bot.updated' && 'bot' in data)) return;
+        if (event === 'chat.reset') {
+          const key = data.botId || data.roomId;
+          chatVersions.current.set(key, (chatVersions.current.get(key) || 0) + 1);
+          if (viewingKey.current === key) loadChat(data.botId ? { botId: key } : { roomId: key }).catch(() => {});
+          return;
+        }
         if (event === 'task.progress' && 'step' in data) return;
       }
       clearTimeout(eventRefresh.current);
@@ -416,10 +422,16 @@ function AppMain() {
   const localRecovery = useRef(null);
   // The saved conversations, with the reset generation they belong to: without it the first state looked like a reset just made and wiped the screen.
   const openSaved = saved => {
+    if (appStore.getSnapshot().data) return;
     const opened = cachedState(saved, appStore.getSnapshot());
     if (!opened) return;
     if (opened.data.reset) lastReset.current = opened.data.reset;
-    setData(opened.data); setChats(opened.chats);
+    localCacheRef.current = saved;
+    savedRoute.current = opened.route;
+    navigate(route => route.kind === 'home' ? opened.route : route);
+    setWarmOpening(true);
+    appStore.hydrate(opened);
+    setInitialLoading(false);
   };
   const refreshPhone = useCallback(async (saved = localCache) => {
     if (!nativeAvailable && !desktop && !pwa) throw new Error('O supervisor exige o APK próprio do MyBots.');
@@ -434,6 +446,7 @@ function AppMain() {
         return loadSupervisorState();
       }
       if (desktop) {
+        openSaved(saved);
         setData(current => current || { bots: [], active: [], models: [], supervisorConnected: false, connection: { available: false, loggedIn: false, message: 'Conectando ao celular pelo computador…' }, device: 'MyBots no computador' });
         await supervisor.current.connect({ port: desktop.port, token: desktop.token });
         return loadSupervisorState();
@@ -470,7 +483,7 @@ function AppMain() {
   useEffect(() => {
     let mounted = true;
     const loadFromLink = async url => {
-      if (desktop) { if (mounted) setMode('phone'); await refreshPhone(); return; }
+      if (desktop) { await refreshPhone(await readLocalStore(cacheKey)); return; }
       // The iPhone: the computer's QR opens this page with the pairing in the fragment (never sent to a server). Pair and clear it.
       if (pwa && /#p=/.test(globalThis.location?.hash || '')) {
         const link = globalThis.location.href;
@@ -545,14 +558,14 @@ function AppMain() {
   }, [backend, mode, data?.supervisorConnected]);
   useEffect(() => {
     if (mode !== 'phone') { supervisor.current.close(); return; }
-    const refreshState = () => {
-      if (supervisor.current.authenticated) loadSupervisorState().catch(error => setLoadError(error.message));
+    const refreshState = (latest = false) => {
+      if (supervisor.current.authenticated) (latest ? resync() : loadSupervisorState()).catch(error => setLoadError(error.message));
       else if (!phoneConnecting.current) refreshPhone().catch(error => setLoadError(error.message));
     };
-    const subscription = AppState.addEventListener('change', state => { if (state === 'active') refreshState(); });
+    const subscription = AppState.addEventListener('change', state => { if (state === 'active') refreshState(true); });
     const timer = setInterval(() => { if (AppState.currentState === 'active' && supervisor.current.authenticated) refreshState(); }, 15000);
     return () => { subscription.remove(); clearInterval(timer); };
-  }, [mode, loadSupervisorState, refreshPhone]);
+  }, [mode, loadSupervisorState, refreshPhone, resync]);
   useEffect(() => () => { clearTimeout(eventRefresh.current); supervisor.current.close(); }, []);
 
   // Pictures in the conversation are read through the same file call as Open / Share / Save (in 3 MB parts).
@@ -628,14 +641,32 @@ function AppMain() {
     else { setSelected(item.ownerId); setRoomId(null); setDraft(''); }
     const msgId = item.message?.id;
     if (!msgId) return;
-    if (!chatsRef.current[item.ownerId]) await loadChat(target).catch(() => null);
-    for (let tries = 0; tries < 20; tries++) {
-      const slice = chatsRef.current[item.ownerId];
-      if (slice?.messages?.some(entry => entry.id === msgId) || !slice?.more) break;
+    setFocusMessage({ id: msgId, seq: Date.now(), notice: true, ownerId: item.ownerId });
+    const hasMessage = () => chatsRef.current[item.ownerId]?.messages?.some(entry => entry.id === msgId);
+    if (hasMessage() || !supervisor.current.authenticated) return;
+    if (!chatsRef.current[item.ownerId]?.before) await loadChat(target).catch(() => null);
+    while (!hasMessage() && chatsRef.current[item.ownerId]?.more) {
+      const before = chatsRef.current[item.ownerId].before;
       await loadChat(target, true, 200).catch(() => null);
+      if (chatsRef.current[item.ownerId]?.before === before) break;
     }
-    setFocusMessage({ id: msgId, seq: Date.now() });
   };
+  const openNotice = item => {
+    setDeskReturn(null); setDeskPage(null); setProfileId(null); setCreateVisible(false);
+    setMaintenanceVisible(false); setFileSheet(null);
+    setLaunchNotice(item);
+  };
+  useEffect(() => {
+    if (!launchNotice) return;
+    const { id, botId, roomId, messageId } = launchNotice;
+    const ownerId = roomId || botId;
+    if (!ownerId) { setLaunchNotice(null); return; }
+    void jumpToMessage({ kind: roomId ? 'room' : 'bot', ownerId, message: { id: messageId } });
+    if (data?.supervisorConnected) {
+      if (id) supervisor.current.call('notices.read', { id }).catch(() => {});
+      setLaunchNotice(null);
+    }
+  }, [launchNotice, data?.supervisorConnected]);
   const send = async (text, files = []) => {
     const bot = data?.bots.find(item => item.id === selected);
     // The supervisor queues messages sent while the bot works.
@@ -734,8 +765,8 @@ function AppMain() {
       if (data?.active?.length || sending) throw new Error('Aguarde as respostas terminarem antes de restaurar.');
       const backup = validateBackup(await supervisor.current.call('backup.read', { name }));
       await supervisor.current.call('backup.restore', { snapshot: backup });
-      await loadSupervisorState();
-      setSelected(null); setDraft('');
+      await resync();
+      setDraft('');
       setMaintenanceText('Backup restaurado. Bots e identificadores foram preservados.');
     }) }
   ]);
@@ -787,16 +818,62 @@ function AppMain() {
   };
   const bot = data?.bots.find(item => item.id === selected);
   const room = data?.rooms?.find(item => item.id === roomId);
-  // The conversation on screen loads its latest page when opened (resync reloads it after a reconnection); leaving it
-  // marks it as seen up to the end.
-  const openKey = mode === 'phone' && data?.supervisorConnected ? room?.id || bot?.id || null : null; const openRoom = Boolean(room);
+  const visibleKey = !deskPage && !profileId && !maintenanceVisible && !searchVisible && !menuOpen ? room?.id || bot?.id : null;
+  const openKey = mode === 'phone' && data?.supervisorConnected ? room?.id || bot?.id : null;
   useEffect(() => {
-    openChat.current = openKey;
-    if (!openKey) return undefined;
-    const target = openRoom ? { roomId: openKey } : { botId: openKey };
-    loadChat(target).catch(error => setLoadError(nativeMessage(error)));
-    return () => { supervisor.current?.call('chat.read', target).catch(() => {}); };
+    if (!openKey) return;
+    loadChat(room ? { roomId: openKey } : { botId: openKey }).catch(error => setLoadError(nativeMessage(error)));
   }, [openKey]);
+  useEffect(() => {
+    if (!visibleKey) return;
+    const next = room ? { kind: 'room', id: visibleKey } : route.kind === 'home' ? { kind: 'home' } : { kind: 'bot', id: visibleKey };
+    if (next.kind === savedRoute.current.kind && next.id === savedRoute.current.id) return;
+    savedRoute.current = next;
+    const { data, chats } = appStore.getSnapshot();
+    if (canStore && data?.bots?.length) {
+      const cache = conversationCache(localCacheRef.current, data, chats, next);
+      localCacheRef.current = cache;
+      writeLocalStore(cache, cacheKey).catch(() => {});
+    }
+  }, [visibleKey, roomId, route.kind]);
+  // On entry, leave the divider in view even if the first unread message is on an older page.
+  useEffect(() => {
+    if (!visibleKey || launchNotice) return;
+    let cancelled = false;
+    const target = room ? { roomId: visibleKey } : { botId: visibleKey };
+    const position = async () => {
+      const snapshot = appStore.getSnapshot();
+      const id = (room ? snapshot.data?.rooms : snapshot.data?.bots)?.find(item => item.id === visibleKey)?.firstUnreadId;
+      if (!id) return;
+      const hasMessage = () => chatsRef.current[visibleKey]?.messages.some(message => message.id === id);
+      if (!hasMessage() && openKey) {
+        await loadChat(target);
+        while (!cancelled && !hasMessage() && chatsRef.current[visibleKey]?.more) {
+          const before = chatsRef.current[visibleKey].before;
+          await loadChat(target, true, 200);
+          if (chatsRef.current[visibleKey]?.before === before) break;
+        }
+      }
+      if (!cancelled && hasMessage()) setFocusMessage(current => current?.notice && current.ownerId === visibleKey ? current : { id, seq: Date.now() });
+    };
+    position().catch(() => {});
+    return () => { cancelled = true; };
+  }, [visibleKey, openKey]);
+  const reading = useRef({ key: null, seen: new Set() });
+  const markVisible = useCallback(ids => {
+    if (!visibleKey || AppState.currentState === 'background' || AppState.currentState === 'inactive' ||
+        globalThis.document?.visibilityState === 'hidden' || globalThis.document?.hasFocus?.() === false) return;
+    if (reading.current.key !== visibleKey) reading.current = { key: visibleKey, seen: new Set() };
+    const { seen } = reading.current;
+    for (const id of ids) seen.add(id);
+    const snapshot = appStore.getSnapshot();
+    const item = (room ? snapshot.data?.rooms : snapshot.data?.bots)?.find(item => item.id === visibleKey);
+    if (!item?.firstUnreadId || !seen.has(item.firstUnreadId) || !supervisor.current.authenticated) return;
+    const target = room ? { roomId: visibleKey } : { botId: visibleKey };
+    const messageIds = [item.firstUnreadId, ...[...seen].filter(id => id !== item.firstUnreadId).slice(-499)];
+    supervisor.current.call('chat.read', { ...target, messageIds }).catch(() => {});
+  }, [visibleKey, Boolean(room)]);
+  useEffect(() => { if (!visibleKey) reading.current = { key: null, seen: new Set() }; }, [visibleKey]);
   const loadProfile = useCallback(id => supervisor.current.call('bot.profile', { botId: id }).then(setProfile).catch(error => setLoadError(nativeMessage(error))), []);
   useEffect(() => { if (profileId && mode === 'phone') loadProfile(profileId); else setProfile(null); }, [profileId, notesVersion]);
   const shownProfile = profile?.botId === profileId ? profile : null;
@@ -839,10 +916,10 @@ function AppMain() {
       const id = typeof payload === 'string' ? payload : payload?.botId;
       const action = typeof payload === 'object' ? payload?.action : null;
       const noticeId = typeof payload === 'object' ? payload?.noticeId : null;
-      if (noticeId) supervisor.current?.call('notices.read', { id: noticeId }).catch(() => {});
+      if (noticeId) openNotice({ id: noticeId, botId: id, roomId: payload.roomId, messageId: payload.messageId });
       if (id || action === 'voice') {
         setDeskPage(null); setRoomId(null); setProfileId(null); setCreateVisible(false); setMaintenanceVisible(false); setFileSheet(null); setDraft('');
-        if (id) setSelected(id); else navigate({ kind: 'home' });
+        if (id && !noticeId) setSelected(id); else if (!id && !noticeId) navigate({ kind: 'home' });
         if (action === 'voice') setVoiceTrigger(Date.now());
         if (id) supervisor.current?.call('state.get').then(state => { if (/captcha|desafio/i.test(state.browser?.help?.[id]?.reason || '')) return supervisor.current.call('browser.control', { botId:id,who:'person' }).then(loadSupervisorState); }).catch(() => {});
       }
@@ -929,14 +1006,14 @@ function AppMain() {
   const roomText = room && desktop ? draftField(`room:${room.id}`, 'text', '') : null;
   const roomFiles = room && desktop ? draftField(`room:${room.id}`, 'files', []) : null;
   const botFiles = bot && desktop ? draftField(`bot:${bot.id}`, 'files', []) : null;
-  const roomView = data && room ? <RoomScreen savedDraft={roomText} savedFiles={roomFiles} onPin={pinMessage} onReact={reactMessage} onDeleteMessage={deleteMessage} focusMessage={focusMessage} room={{ ...room, messages: chatsRef.current[room.id]?.messages || [] }} data={data} phone={mode === 'phone' && nativeAvailable} call={(method, params) => supervisor.current.call(method, params)} more={Boolean(chatsRef.current[room.id]?.more)} onEarlier={() => loadChat({ roomId: room.id }, true).catch(error => setLoadError(nativeMessage(error)))} onBack={room.side ? () => openMainChatOf(room) : desktop ? null : openTeam} onEdit={() => room.side ? setSideMenuRoom(room) : setRoomSheet({ room })} onRespond={respondApproval} approvalBusy={approvalBusy} onFile={openConversationFile} fileBusy={fileBusy}
+  const roomView = data && room ? <RoomScreen savedDraft={roomText} savedFiles={roomFiles} onPin={pinMessage} onReact={reactMessage} onDeleteMessage={deleteMessage} focusMessage={focusMessage} onVisibleMessages={markVisible} room={{ ...room, messages: chatsRef.current[room.id]?.messages || [] }} data={data} phone={mode === 'phone' && nativeAvailable} call={(method, params) => supervisor.current.call(method, params)} more={Boolean(chatsRef.current[room.id]?.more)} onEarlier={() => loadChat({ roomId: room.id }, true).catch(error => setLoadError(nativeMessage(error)))} onBack={room.side ? () => openMainChatOf(room) : desktop ? null : openTeam} onEdit={() => room.side ? setSideMenuRoom(room) : setRoomSheet({ room })} onRespond={respondApproval} approvalBusy={approvalBusy} onFile={openConversationFile} fileBusy={fileBusy}
           onDeliveryStep={deliveryStep} hasChief={Boolean(chiefId)} memoryVersion={notesVersion} onSend={async (text, files = []) => { if (CLEAR.test(text.trim()) && !files.length) { await supervisor.current.call('room.newSession', { roomId: room.id }); await loadSupervisorState(); return; } const attachments = await uploadWebFiles((...args) => supervisor.current.call(...args), room.botIds[0], files); await supervisor.current.call('room.send', { roomId: room.id, requestId: createId(), text: text.trim(), ...(attachments.length ? { attachments } : {}) }); await loadSupervisorState(); }}
           onCancel={botId => { const task = data.tasks?.find(item => room.activeTasks?.includes(item.id) && item.bot_id === botId); if (task) cancelTask(task.id); }} /> : null;
   const chiefCanDraft = canDraftWithChief(data);
   const bellCount = countBell(data || {});
   const chatView = data && bot && !room ? <ChatScreen tourTip={bot.isChief && data.tour ? <TourTip key={`${backend}:${data.reset || ''}:${chiefId}`} tour={data.tour} call={callNotes} onShow={showFeature}
           available={data.supervisorConnected && !deskPage && !menuOpen && !routinesOpen && !profileId && !maintenanceVisible && !createVisible && !searchVisible && !roomSheet && !sideCreateBot && !sideMenuRoom && !sideRenameRoom &&
-            !confirm && !fileSheet && !data.approvals?.length && !data.decisions?.length && !data.active?.includes(chiefId) && !draft.trim()} /> : null} onNewRoutine={chiefId ? () => draftRoutine(NEW_ROUTINE) : null} connectionBusy={connectionBusy} savedFiles={botFiles} onPin={pinMessage} onReact={reactMessage} onDeleteMessage={deleteMessage} focusMessage={focusMessage} voiceTrigger={bot.isChief || !selected ? voiceTrigger : 0} onQueuePause={async (botId, paused) => { await supervisor.current.call('queue.pause', { botId, paused }); await loadSupervisorState(); }} onSteer={async (botId, text) => { await supervisor.current.call('task.steer', { botId, requestId: createId(), text }); await loadSupervisorState(); }} onCancelTask={cancelTask} bot={mode === 'phone' ? { ...bot, messages: chatsRef.current[bot.id]?.messages || [] } : bot} data={data}
+            !confirm && !fileSheet && !data.approvals?.length && !data.decisions?.length && !data.active?.includes(chiefId) && !draft.trim()} /> : null} onNewRoutine={chiefId ? () => draftRoutine(NEW_ROUTINE) : null} connectionBusy={connectionBusy} savedFiles={botFiles} onPin={pinMessage} onReact={reactMessage} onDeleteMessage={deleteMessage} focusMessage={focusMessage} onVisibleMessages={markVisible} voiceTrigger={bot.isChief || !selected ? voiceTrigger : 0} onQueuePause={async (botId, paused) => { await supervisor.current.call('queue.pause', { botId, paused }); await loadSupervisorState(); }} onSteer={async (botId, text) => { await supervisor.current.call('task.steer', { botId, requestId: createId(), text }); await loadSupervisorState(); }} onCancelTask={cancelTask} bot={mode === 'phone' ? { ...bot, messages: chatsRef.current[bot.id]?.messages || [] } : bot} data={data}
           more={mode === 'phone' && Boolean(chatsRef.current[bot.id]?.more)} onEarlier={() => loadChat({ botId: bot.id }, true).catch(error => setLoadError(nativeMessage(error)))} error={loadError} onLogs={openLogs} draft={draft} setDraft={setDraft} sending={sending} saving={savingSettings || maintenanceBusy} mode={mode}
           onBack={desktop || bot.isChief ? null : () => (lastTab.current !== 'home' ? goTab(lastTab.current) : openTeam())}
           memoryVersion={notesVersion} nav={desktop ? null : { menu: () => setMenuOpen(true) }} bell={!desktop && bot.isChief ? { count: bellCount, onPress: () => openSubPage('notifications') } : null} onApprovals={() => openSubPage('notifications')} onMemory={mode === 'phone' && !desktop ? () => setDeskPage('memory') : null} onTeam={openTeam} onTeamRoom={id => { setDeskPage(null); openDesktopRoom(id); }} onSend={send} onRetry={send} onSettings={saveSettings} onConnection={checkConnection} onProfile={() => { setProfileTab(null); setProfileId(bot.id); }} onRespond={respondApproval} approvalBusy={approvalBusy} onActivity={() => openSubPage('notifications')} onReserve={reserveFor} onDelete={() => deleteBot(bot)}
@@ -968,7 +1045,7 @@ function AppMain() {
     if (selected) desktopDrafts.current.set(selected, draft);
     setRoomId(id); setSelected(null);
   };
-  noticeOpen.current = { bot: id => { setDeskPage(null); openDesktopBot(id); }, room: id => { setDeskPage(null); openDesktopRoom(id); } }; viewingKey.current = roomId || selected;
+  viewingKey.current = roomId || selected;
   // Desktop, PWA and paired phones use the same supervisor RPC. The old token-based HTTP API has no chief role.
   const canCreateChief = mode === 'phone' && !chiefId;
   const startChief = () => setCreateVisible('chief');
@@ -1088,7 +1165,7 @@ function AppMain() {
   }} />;
   const notificationsView = deskPage === 'notifications' && data && <NotificationsScreen data={data} call={callNotes} version={noticesVersion}
     onBack={desktop && !deskReturn ? null : closeDeskPage} onRespond={respondApproval} approvalBusy={approvalBusy} onOrigin={openActivityOrigin}
-    onOpenBot={id => { setDeskReturn(null); setDeskPage(null); desktop ? openDesktopBot(id) : (id === chiefId ? goHome() : setSelected(id)); }} />;
+    onOpenNotice={openNotice} />;
   const showOnboarding = Boolean(data?.supervisorConnected) && !(data?.bots || []).some(item => !item.deletedAt);
   useFirstUse(!initialLoading && Boolean(data) && !showOnboarding, () => setDeskPage('guide'));
   useEffect(() => desktopBus.on('open-guide', () => { setMaintenanceVisible(false); setDeskReturn(null); setDeskPage('guide'); }), []);
@@ -1238,6 +1315,6 @@ function AppMain() {
     {data && !share?.botId ? <ShareSheet share={share} bots={data.bots || []} phone={mode === 'phone'} onPick={pickShare} onClose={() => setShare(null)} /> : null}
     <RunLogModal visible={logsVisible} log={runLog} copied={logsCopied} onClose={() => setLogsVisible(false)} onCopy={copyLogs} />
     <WhatsNew ready={!initialLoading && Boolean(data) && !showOnboarding} />
-    {desktop ? null : <Splash bot={data?.bots?.find(item => item.isChief && !item.deletedAt) || null} ready={!initialLoading && !String(data?.connection?.message || '').startsWith('Preparando')} note={String(data?.connection?.message || '').startsWith('Preparando') ? data.connection.message : ''} />}
+    {desktop || warmOpening ? null : <Splash bot={data?.bots?.find(item => item.isChief && !item.deletedAt) || null} ready={!initialLoading && !String(data?.connection?.message || '').startsWith('Preparando')} note={String(data?.connection?.message || '').startsWith('Preparando') ? data.connection.message : ''} />}
   </View>;
 }

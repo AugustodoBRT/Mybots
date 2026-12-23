@@ -9,6 +9,7 @@ import { useLiveCallback, useStickyScroll, nativeMessage, IconButton, RoomFaces,
 import { useEffect, useRef, useState } from 'react';
 import { pickFile } from '../native';
 import { reportOpen } from '../components/Report';
+import { useUnreadLine, useVisibleMessages } from '../components/Motion';
 import { FlatList, View, Text, ScrollView, Pressable } from 'react-native';
 import { styles, BOTTOM } from '../styles';
 import { C, F, Icon } from '../theme';
@@ -19,7 +20,7 @@ import { desktop, pwa, readingColumn } from '../desktop';
 // Files in one message (the supervisor's attachments LIMITS.files says the same).
 const MAX_FILES = 20;
 
-function RoomView({ memoryVersion, savedDraft, savedFiles, drafts, draftKeys, onPin, onReact, onDeleteMessage, focusMessage, room, data, onBack, onSend, onEdit, onCancel, onRespond, approvalBusy, onFile, fileBusy, phone, call, more, onEarlier, onDeliveryStep, hasChief }) {
+function RoomView({ memoryVersion, savedDraft, savedFiles, drafts, draftKeys, onPin, onReact, onDeleteMessage, focusMessage, onVisibleMessages, room, data, onBack, onSend, onEdit, onCancel, onRespond, approvalBusy, onFile, fileBusy, phone, call, more, onEarlier, onDeliveryStep, hasChief }) {
   const openFile = useLiveCallback(onFile);
   const [draftTime] = useState(() => new Date().toISOString());
   const [held, setHeld] = useState(null); const hold = useLiveCallback(message => setHeld(message));
@@ -28,10 +29,12 @@ function RoomView({ memoryVersion, savedDraft, savedFiles, drafts, draftKeys, on
   const [initialNum, setInitialNum] = useState(10);
   const lastFocus = useRef(null);
   const focusTries = useRef(0);
-  const messages = useMemo(() => [
+  const rows = useMemo(() => [
     ...Object.entries(drafts || {}).filter(([key]) => key.startsWith(room.id + ':')).map(([key, text]) => ({ id: draftKeys?.[key] || 'draft:' + key, botId: key.slice(room.id.length + 1), role: 'assistant', text, status: 'complete', streaming: true, createdAt: draftTime })),
     ...[...room.messages].reverse()
   ], [room.messages, room.id, drafts, draftKeys, draftTime]);
+  const messages = useUnreadLine(rows, room.firstUnreadId);
+  const visibility = useVisibleMessages(onVisibleMessages, room.firstUnreadId);
   const { scroll, toEnd, away, props: scrollProps } = useStickyScroll(); const input = useRef(null);
   useEffect(() => {
     if (!focusMessage?.id || lastFocus.current === focusMessage.seq) return undefined;
@@ -136,7 +139,7 @@ function RoomView({ memoryVersion, savedDraft, savedFiles, drafts, draftKeys, on
     <View style={styles.messagesWrap}>
     <FlatList key={listReset} showsVerticalScrollIndicator={!desktop} ref={scroll} style={[styles.messages, readingColumn]} contentContainerStyle={styles.messagesContent} keyboardShouldPersistTaps="handled"
       inverted data={messages} keyExtractor={messageKey} initialNumToRender={initialNum} windowSize={highlightedId ? 40 : 5} maxToRenderPerBatch={highlightedId ? 80 : 4}
-      {...scrollProps} removeClippedSubviews={false} maintainVisibleContentPosition={away ? { minIndexForVisible: 0 } : undefined}
+      {...scrollProps} {...visibility} removeClippedSubviews={false} maintainVisibleContentPosition={away ? { minIndexForVisible: 0 } : undefined}
       onScrollToIndexFailed={({ index, averageItemLength }) => {
         scroll.current?.scrollToOffset?.({ offset: Math.max(0, index * (averageItemLength || 100)), animated: false });
         if (focusTries.current++ < 8) setTimeout(() => scroll.current?.scrollToIndex?.({ index, animated: false, viewPosition: 0.5 }), 120);
@@ -151,7 +154,7 @@ function RoomView({ memoryVersion, savedDraft, savedFiles, drafts, draftKeys, on
         <Text style={styles.chatEmptyTitle}>{room.name}</Text>
         <Text style={styles.chatEmptyText}>Escreva para todos ou chame alguém com @. Os bots também podem se chamar entre si.</Text></View>}
       </View>}
-      renderItem={({ item }) => item.role === 'system' ? <Text style={styles.roomGone}>{item.text}</Text> : item.role === 'user' || byId[item.botId] ? <Actionable message={item} onHold={hold}><Message group={!isSide} message={item} bot={byId[item.botId] || members[0]} models={data.models || []} busy={sending} onRetry={retry} onFile={openFile} fileBusy={fileBusy} onHold={hold} focused={highlightedId === item.id} onNextStep={onDeliveryStep ? nextStep : undefined} hasChief={hasChief} /></Actionable> : <Text style={styles.roomGone}>Um bot que saiu da sala respondeu aqui.</Text>}
+      renderItem={({ item }) => item.role === 'day' ? <Text accessibilityRole="header" style={[styles.roomGone, { color: C.accent }]}>{item.text}</Text> : item.role === 'system' ? <Text style={[styles.roomGone, highlightedId === item.id && { color: C.accent }]}>{item.text}</Text> : item.role === 'user' || byId[item.botId] ? <Actionable message={item} onHold={hold}><Message group={!isSide} message={item} bot={byId[item.botId] || members[0]} models={data.models || []} busy={sending} onRetry={retry} onFile={openFile} fileBusy={fileBusy} onHold={hold} focused={highlightedId === item.id} onNextStep={onDeliveryStep ? nextStep : undefined} hasChief={hasChief} /></Actionable> : <Text style={styles.roomGone}>Um bot que saiu da sala respondeu aqui.</Text>}
       ListHeaderComponent={<View style={{ gap: 16 }}>
       {approvals.map(approval => <ApprovalPrompt key={approval.id} approval={approval} botName={byId[approval.botId]?.name} onRespond={onRespond}
         onEdit={(item, note) => onRespond(item, false, false, note)} busy={approvalBusy === approval.id} />)}

@@ -188,7 +188,7 @@ export class Rooms {
     return this.db.all("SELECT t.*, r.round, r.room_id FROM room_turns r JOIN tasks t ON t.id=r.task_id WHERE r.room_id=? AND t.state IN ('queued','running','waiting_approval') ORDER BY t.created_at, t.rowid", roomId);
   }
   /** The person writes in the room: the named bots (or all of them) get a turn each, in order. */
-  send(roomId, requestId, text, selectionFor, files, { quiet = false } = {}) {
+  send(roomId, requestId, text, selectionFor, files, { quiet = false, onlyBot, replyTo } = {}) {
     const room = this.db.requireRoom(roomId);
     if (this.deleting.has(roomId)) throw new Error('Esta conversa está sendo apagada.');
     const withFiles = Array.isArray(files) && files.length > 0;
@@ -203,10 +203,11 @@ export class Rooms {
     const members = this.members(room);
     if (room.side && members.length !== 1) throw new Error('O bot desta conversa não está disponível.');
     if (!room.side && members.length < 2) throw new Error('A sala precisa de pelo menos 2 bots.');
-    const named = room.side ? [] : mentions(text, members); const targets = named.length ? named : members;
+    const named = room.side ? [] : mentions(text, members); const targets = onlyBot ? members.filter(bot => bot.id === onlyBot) : named.length ? named : members;
+    if (!targets.length) throw new Error('O bot desta conversa não está disponível.');
     // Files are stored once and opened to the room, so every member reads them with its own attachment_read.
     const saved = withFiles ? this.attachments.saveForRoom(room, files) : [];
-    const stamp = now(); const message = { id: randomUUID(), requestId, role: 'user', text: text.trim(), status: 'complete', ...(conversationMemoryless(this.db, { roomId }) ? { memoryless: true } : {}), ...(saved.length ? { attachments: saved } : {}), createdAt: stamp };
+    const stamp = now(); const message = { id: randomUUID(), requestId, role: 'user', text: text.trim(), status: 'complete', ...(replyTo ? { replyTo } : {}), ...(conversationMemoryless(this.db, { roomId }) ? { memoryless: true } : {}), ...(saved.length ? { attachments: saved } : {}), createdAt: stamp };
     try { this.db.transaction(() => {
       if (this.active(roomId).length + targets.length > ROOM_QUEUE_LIMIT) {
         throw new Error(room.side ? 'Esta conversa tem muitas respostas na fila. Aguarde um pouco.' : 'Os bots desta sala ainda têm muitas respostas na fila. Aguarde um pouco.');

@@ -575,7 +575,7 @@ export class Tools {
         if (!this.device) throw new Error('As capacidades do celular não estão disponíveis.');
         result = await this.device[DEVICE_CALLS[tool]](args);
       } else {
-        result = await this.notify(args, { id: 'mybots-' + run.taskId, botId: run.botId, botName: bot.name, source: 'notify_user' });
+        result = await this.notify(args, { id: 'mybots-' + run.taskId, botId: run.botId, botName: bot.name, source: 'notify_user', roomId: this.db.roomTurn(run.taskId)?.room_id });
         if (tool === 'notify.user' && result?.notified) run.noticeDelivery = true;
       }
       this.db.record('tool_done', label + ': concluído.', run.botId, run.taskId); this.changed('activity.new'); return result;
@@ -1176,20 +1176,28 @@ export class Tools {
     const createdAt = now();
     const expiresAt = new Date(Date.parse(createdAt) + this.approvalMs).toISOString();
     const suppliedReason = reasonLine(reason) || run.approvalReason;
+    const roomId = this.db.roomTurn(run.taskId)?.room_id;
+    const summary = approvalNoticeText({ ...text, noticeReason: suppliedReason });
+    const canNotify = noticeable(tool, summary, args);
+    const messageId = canNotify ? randomUUID() : null;
     const body = { botId: run.botId, tool, args, ...text, reason: suppliedReason || turnReason(this.db, run.taskId), noticeReason: suppliedReason,
-      canAlways: Boolean(scope), ...(scope ? { recipient: scope.recipient } : {}), createdAt, expiresAt };
+      canAlways: Boolean(scope), ...(messageId ? { messageId } : {}), ...(roomId ? { roomId } : {}), ...(scope ? { recipient: scope.recipient } : {}), createdAt, expiresAt };
     return new Promise(resolve => {
       this.db.transaction(() => {
         this.db.run("INSERT INTO approvals VALUES(?,?,?,'pending',?)", id, run.taskId, hash, JSON.stringify(body));
         this.db.run("UPDATE tasks SET state='waiting_approval',updated_at=? WHERE id=?", now(), run.taskId);
         this.db.event(run.taskId, 'waiting_approval');
         this.db.record('approval_requested', text.title, run.botId, run.taskId);
+        if (messageId) {
+          const message = { id: messageId, role: 'system', status: 'complete', createdAt,
+            text: ['Pedido de aprovação · ' + text.title, summary].filter(Boolean).join('\n\n') };
+          if (roomId) this.db.appendRoomMessage(roomId, message); else this.db.appendMessage(run.botId, message);
+        }
       });
       const timer = setTimeout(() => this.settleApproval(this.db.get('SELECT * FROM approvals WHERE id=?', id), 'expired'), this.approvalMs);
       this.waiting.set(id, { run, tool, hash, scope, key, timer, resolve });
       this.changed('approval.request', { approvalId: id });
-      const summary = approvalNoticeText(body);
-      if (noticeable(tool, summary, args)) this.approvalNotice?.show({ approvalId: id, actionHash: hash, botId: run.botId, title: text.title, summary, expiresAt, canAlways: Boolean(scope) });
+      if (canNotify) this.approvalNotice?.show({ approvalId: id, actionHash: hash, botId: run.botId, roomId, messageId, title: text.title, summary, expiresAt, canAlways: Boolean(scope) });
     });
   }
   settleApproval(row, state, reason = '', always = false) {
@@ -1204,11 +1212,12 @@ export class Tools {
       this.db.run('UPDATE approvals SET state=?,body=? WHERE id=?', state,
         JSON.stringify({ ...body, resolvedAt, always, ...(reason ? { refusalReason: reason } : {}) }), row.id);
       this.db.record(`approval_${state === 'consumed' ? 'accepted' : state}`, `${labels[state]} · ${body.title || 'Pedido de aprovação'}`, body.botId, row.task_id);
-      if (state === 'expired' || state === 'denied') {
+      if (state === 'expired' || state === 'denied' || body.messageId && state === 'consumed') {
         const roomId = this.db.roomTurn(row.task_id)?.room_id;
         const task = this.db.task(row.task_id);
         const message = { id: randomUUID(), role: 'system', status: 'complete', createdAt: resolvedAt,
-          text: `${state === 'expired' ? 'O pedido de aprovação expirou' : 'Pedido recusado'} · ${body.title || 'Ação do bot'}.${reason ? ' Motivo: ' + reason : ''}` };
+          ...(body.messageId ? { replyTo: body.messageId } : {}),
+          text: `${state === 'expired' ? 'O pedido de aprovação expirou' : state === 'denied' ? 'Pedido recusado' : always ? 'Permissão concedida para sempre' : 'Pedido aprovado'} · ${body.title || 'Ação do bot'}.${reason ? ' Motivo: ' + reason : ''}` };
         if (roomId && this.db.room(roomId) && !this.db.room(roomId).deletedAt) this.db.appendRoomMessage(roomId, message);
         else if (!roomId && this.db.bot(body.botId) && !this.db.bot(body.botId).deletedAt) this.db.appendMessage(body.botId, { ...message, session: this.db.message(task?.message_id)?.session ?? null });
       }

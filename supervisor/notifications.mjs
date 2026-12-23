@@ -187,6 +187,9 @@ export function recordNotice(db, item, { read = false, silenced = false, at } = 
     silent: Boolean(item.silent),
     silenced: Boolean(silenced),
     canReply: Boolean(item.canReply),
+    ...(item.roomId ? { roomId: item.roomId } : {}),
+    ...(item.messageId ? { messageId: item.messageId } : {}),
+    ...(item.decisionId ? { decisionId: item.decisionId } : {}),
     ...(item.approvalId ? {
       approvalId: item.approvalId,
       actionHash: item.actionHash || '',

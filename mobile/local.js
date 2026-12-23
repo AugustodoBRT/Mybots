@@ -186,7 +186,7 @@ export function validateBackup(value) {
 }
 
 // A warm start is a preview of the latest page, never a second history or a migration source.
-export function conversationCache(previous, data, chats) {
+export function conversationCache(previous, data, chats, route) {
   const recent = (item, kind) => {
     if (item.deletedAt) return { ...item, messages: [] };
     const saved = (previous?.reset || '') === (data.reset || '') ? previous?.[kind]?.find(old => old.id === item.id) : null;
@@ -194,6 +194,7 @@ export function conversationCache(previous, data, chats) {
   };
   // Where this phone's MyBots lives (the computer's or the phone's own) is the person's choice and must survive every save.
   return { schema: 1, mode: 'phone', supervisorMigrated: true, ...(previous?.backend ? { backend: previous.backend } : {}), ...(data.reset !== undefined ? { reset: data.reset } : {}),
+    ...(route ? { route } : {}),
     bots: [...(data.bots || []), ...(data.deletedBots || [])].map(bot => recent(bot, 'bots')),
     rooms: (data.rooms || []).filter(room => !room.deletedAt).map(room => recent(room, 'rooms')) };
 }
@@ -202,6 +203,9 @@ export function conversationCache(previous, data, chats) {
 export function cachedState(saved, { data, chats }) {
   if (!saved?.bots?.length || (data?.reset && data.reset !== (saved.reset || ''))) return null;
   return {
+    route: saved.route?.kind === 'room' && saved.rooms?.some(item => item.id === saved.route.id && !item.deletedAt)
+      || saved.route?.kind === 'bot' && saved.bots.some(item => item.id === saved.route.id && !item.deletedAt)
+      ? saved.route : { kind: 'home' },
     data: { ...(data || {}), ...(saved.reset ? { reset: saved.reset } : {}), bots: data?.bots?.length ? data.bots : saved.bots.filter(bot => !bot.deletedAt), rooms: data?.rooms || saved.rooms || [] },
     chats: { ...cachedConversations(saved), ...chats }
   };

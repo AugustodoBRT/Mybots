@@ -9,6 +9,8 @@ export function share(previous, next) {
   return same ? previous : result;
 }
 
+const withoutChatDrafts = (entries, key) => Object.fromEntries(Object.entries(entries).filter(([id]) => id !== key && !id.startsWith(key + ':')));
+
 export function createStore() {
   let state = { data: null, chats: {}, drafts: {}, draftKeys: {}, roomEvents: [] }; let seq = null; let draftNumber = 0;
   const deletedRooms = new Set();
@@ -29,6 +31,7 @@ export function createStore() {
         ...(removed?.length ? { drafts: withoutDeletedDrafts(state.drafts), draftKeys: withoutDeletedDrafts(state.draftKeys) } : {}),
         ...(reset ? { chats: {}, drafts: {}, draftKeys: {}, roomEvents: [] } : {}) });
     },
+    hydrate: ({ data, chats }) => update({ data, chats }),
     setChats: value => update({ chats: typeof value === 'function' ? value(state.chats) : value }),
     sequence: value => { seq = value; },
     // The number in a state.get: behind what the events already brought it says nothing, and going back would make the next event look like a lost one.
@@ -76,6 +79,17 @@ export function createStore() {
           data: state.data && { ...state.data, rooms: state.data.rooms?.filter(room => room.id !== roomId) } });
       }
       else if (deletedRooms.has(payload?.roomId)) return {};
+      else if (event === 'chat.reset') {
+        const key = payload.botId || payload.roomId;
+        const chats = { ...state.chats }; delete chats[key];
+        update({ chats, drafts: withoutChatDrafts(state.drafts, key), draftKeys: withoutChatDrafts(state.draftKeys, key) });
+      }
+      else if (event === 'chat.read' && state.data) {
+        const { botId, roomId, unread, firstUnreadId } = payload;
+        const list = roomId ? 'rooms' : 'bots';
+        update({ data: { ...state.data, [list]: state.data[list]?.map(item =>
+          item.id === (roomId || botId) ? { ...item, unread, firstUnreadId } : item) } });
+      }
       else if (event === 'message.deleted') {
         update({ chats: applyMessage(state.chats, event, payload), data: applyToLists(state.data, event, payload, open) });
       }
@@ -123,7 +137,7 @@ export function createStore() {
 }
 
 export const appStore = createStore();
-const withoutSummary = ({ lastMessage, messageCount, unread, updatedAt, messages, ...item }) => item;
+const withoutSummary = ({ lastMessage, messageCount, unread, firstUnreadId, updatedAt, messages, ...item }) => item;
 const withoutStep = ({ step, ...task }) => task;
 
 function dataSelector(project) {

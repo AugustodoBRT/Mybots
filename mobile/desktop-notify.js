@@ -47,7 +47,7 @@ export function notifyReply(payload, { snapshot, openKey, open, NotificationClas
       silent: Boolean(quiet),
       ...(icon ? { icon } : {})
     });
-    notice.onclick = () => { try { globalThis.focus(); } catch {} open(roomId ? { room: roomId } : { bot: botId }); notice.close?.(); };
+    notice.onclick = () => { try { globalThis.focus(); } catch {} open({ botId, roomId, messageId: message.id }); notice.close?.(); };
     return notice;
   } catch {
     return null;
@@ -58,7 +58,7 @@ export function notifyBot(item, { snapshot, openKey, open, NotificationClass = g
   if (!desktop || typeof NotificationClass === 'undefined' || !item || item.dismiss) return null;
   const data = snapshot?.data;
   if (data?.botNotices?.prefs?.enabled === false) return null;
-  if (globalThis.document?.hasFocus?.() && openKey === item.botId && !item.approvalId) return null;
+  if (globalThis.document?.hasFocus?.() && openKey === (item.roomId || item.botId) && !item.approvalId) return null;
   const bot = data?.bots?.find(entry => entry.id === item.botId) || (item.mascot?.color ? { name: item.botName, face: { color: '#' + item.mascot.color } } : null);
   try {
     if (NotificationClass.permission === 'default') NotificationClass.requestPermission?.();
@@ -71,7 +71,7 @@ export function notifyBot(item, { snapshot, openKey, open, NotificationClass = g
       silent: quiet,
       ...(icon ? { icon } : {})
     });
-    notice.onclick = () => { try { globalThis.focus(); } catch {} if (item.botId) open({ bot: item.botId, noticeId: item.id }); notice.close?.(); };
+    notice.onclick = () => { try { globalThis.focus(); } catch {} if (item.botId || item.roomId) open(item); notice.close?.(); };
     return notice;
   } catch {
     return null;

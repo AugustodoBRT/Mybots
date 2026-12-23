@@ -24,7 +24,7 @@ import { QueuePanel } from '../components/QueuePanel';
 import { ChatTop } from '../components/ChatTop';
 import { WorkCard, ApprovalPrompt, AttachSheet, LimitCard, useStepTrail, limitReset, otherModel } from '../components/Conversation';
 import { Actionable, MessageActionSheet, quoteOf } from '../components/MessageActions';
-import { Appear, FadePresence, haptic, withDays, useNewWhileAway } from '../components/Motion';
+import { Appear, FadePresence, haptic, withDays, useNewWhileAway, useUnreadLine, useVisibleMessages } from '../components/Motion';
 // Files in one message (the supervisor's attachments LIMITS.files says the same).
 const MAX_FILES = 20;
 
@@ -34,7 +34,7 @@ const readWebFile = file => ({ id: `${Date.now()}-${Math.random().toString(36).s
 
 // When this visit began: the team's replies from before it are not news on the empty start.
 const visitStart = new Date().toISOString();
-export function ChatView({ tourTip, onNewRoutine, onDeliveryStep, memoryVersion, nav, bell, onApprovals, connectionBusy, onMemory, onTeam, onTeamRoom, interactive = true, savedFiles, drafts, draftKeys, onQueuePause, onSteer, onCancelTask, onPin, onReact, onDeleteMessage, focusMessage, voiceTrigger = 0, bot, data, error, onLogs, draft, setDraft, sending, saving, mode, onBack, onSend, onRetry, onSettings, onConnection, onDelete, onCancel, onProfile, onRespond, approvalBusy, onActivity, onReserve, onBrowserControl, browserCall, onPhoneStop, onPhoneControl, onFile, fileBusy, incoming, onIncoming, passwordAsk, onPasswordAnswer, more, onEarlier }) {
+export function ChatView({ tourTip, onNewRoutine, onDeliveryStep, memoryVersion, nav, bell, onApprovals, connectionBusy, onMemory, onTeam, onTeamRoom, interactive = true, savedFiles, drafts, draftKeys, onQueuePause, onSteer, onCancelTask, onPin, onReact, onDeleteMessage, focusMessage, onVisibleMessages, voiceTrigger = 0, bot, data, error, onLogs, draft, setDraft, sending, saving, mode, onBack, onSend, onRetry, onSettings, onConnection, onDelete, onCancel, onProfile, onRespond, approvalBusy, onActivity, onReserve, onBrowserControl, browserCall, onPhoneStop, onPhoneControl, onFile, fileBusy, incoming, onIncoming, passwordAsk, onPasswordAnswer, more, onEarlier }) {
   const retryMessage = useLiveCallback(onRetry);
   const [draftTime] = useState(() => new Date().toISOString());
   const [held, setHeld] = useState(null);
@@ -59,7 +59,9 @@ export function ChatView({ tourTip, onNewRoutine, onDeliveryStep, memoryVersion,
   const liveText = drafts?.[bot.id];
   const liveId = liveText ? draftKeys?.[bot.id] || 'draft:' + bot.id : null;
   const rows = useMemo(() => liveId ? [{ id: liveId, role: 'assistant', status: 'complete', streaming: true, createdAt: draftTime }, ...messages] : messages, [messages, liveId, draftTime]);
-  const shown = useMemo(() => withDays(rows), [rows]);
+  const dated = useMemo(() => withDays(rows), [rows]);
+  const shown = useUnreadLine(dated, bot.firstUnreadId);
+  const visibility = useVisibleMessages(onVisibleMessages, bot.firstUnreadId);
   // What arrives while the screen is open slides in; what was already there just shows.
   const played = useRef(null);
   const fresh = useMemo(() => {
@@ -237,7 +239,7 @@ export function ChatView({ tourTip, onNewRoutine, onDeliveryStep, memoryVersion,
     <View style={styles.messagesWrap}>
     <FlatList key={listReset} showsVerticalScrollIndicator={!desktop} ref={scroll} style={[styles.messages, readingColumn]} contentContainerStyle={styles.messagesContent} keyboardShouldPersistTaps="handled"
       inverted data={shown} keyExtractor={messageKey} initialNumToRender={initialNum} windowSize={highlightedId ? 40 : 5} maxToRenderPerBatch={highlightedId ? 80 : 4}
-      {...scrollProps} removeClippedSubviews={false} maintainVisibleContentPosition={away ? { minIndexForVisible: 0 } : undefined}
+      {...scrollProps} {...visibility} removeClippedSubviews={false} maintainVisibleContentPosition={away ? { minIndexForVisible: 0 } : undefined}
       onScrollToIndexFailed={({ index, averageItemLength }) => {
         scroll.current?.scrollToOffset?.({ offset: Math.max(0, index * (averageItemLength || 100)), animated: false });
         if (focusTries.current++ < 8) setTimeout(() => scroll.current?.scrollToIndex?.({ index, animated: false, viewPosition: 0.5 }), 120);
@@ -256,8 +258,8 @@ export function ChatView({ tourTip, onNewRoutine, onDeliveryStep, memoryVersion,
       </View>}
       </View>}
       renderItem={({ item }) => {
-        if (item.role === 'day') return <DayLine text={item.text} />;
-        if (item.role === 'system') return <Text style={styles.roomGone}>{item.text}</Text>;
+        if (item.role === 'day') return <DayLine text={item.text} unread={item.id.startsWith('unread:')} />;
+        if (item.role === 'system') return <Text style={[styles.roomGone, highlightedId === item.id && { color: C.accent }]}>{item.text}</Text>;
         const message = item.streaming ? { ...item, text: liveText } : item;
         return <Appear skip={desktop || !fresh.has(messageKey(item))} inverted><Actionable message={message} onHold={hold}><Message message={message} bot={bot} models={data.models || []} busy={busy} onRetry={retryMessage} onFile={openFile} fileBusy={fileBusy} onHold={hold} focused={highlightedId === item.id} onNextStep={onDeliveryStep ? nextStep : undefined} hasChief={Boolean(onNewRoutine)} /></Actionable></Appear>;
       }}
@@ -326,8 +328,8 @@ const messageKey = message => message.renderKey || message.id;
 const FILL = { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 };
 
 /** "Hoje", "Ontem" or the date, between the messages of two days. */
-function DayLine({ text }) {
+function DayLine({ text, unread }) {
   return <View accessibilityRole="header" style={{ alignItems: 'center', paddingVertical: 6 }}>
-    <Text style={{ color: C.muted, fontFamily: F.s, fontSize: 12, paddingHorizontal: 12, paddingVertical: 4, borderRadius: 12, backgroundColor: C.surface, overflow: 'hidden' }}>{text}</Text>
+    <Text style={{ color: unread ? C.accent : C.muted, fontFamily: F.s, fontSize: 12, paddingHorizontal: 12, paddingVertical: 4, borderRadius: 12, backgroundColor: C.surface, overflow: 'hidden' }}>{text}</Text>
   </View>;
 }

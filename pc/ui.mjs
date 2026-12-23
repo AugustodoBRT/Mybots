@@ -49,7 +49,7 @@ export function createUi({ port = DEFAULT_UI_PORT, root = fileURLToPath(new URL(
     }
     let body = readFileSync(file);
     // The page gets the window's connection; the token stays in the node's private folder.
-    if (file.endsWith('index.html')) body = Buffer.from(body.toString('utf8').replace('<head>', `<head><script>window.MYBOTS_DESKTOP=${JSON.stringify({ port: server.address().port, token })}</script>`));
+    if (file.endsWith('index.html')) body = Buffer.from(body.toString('utf8').replace('<head>', `<head><script>window.MYBOTS_DESKTOP=${JSON.stringify({ port: server.address().port, token, source: sourceNow() })}</script>`));
     response.writeHead(200, { 'Content-Type': TYPES[extname(file)] || 'application/octet-stream' }).end(body);
   });
   const sockets = new WebSocketServer({ server, maxPayload: 4 * 1024 * 1024 });

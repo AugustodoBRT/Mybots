@@ -802,6 +802,15 @@ export class Database {
     this.notify('message.updated', { botId: row.bot_id, message });
     return message;
   }
+  updateChatMessage(id, patch, roomId) {
+    if (!roomId) return this.updateMessage(id, patch);
+    const row = this.get('SELECT body FROM room_messages WHERE id=? AND room_id=?', id, roomId);
+    if (!row) return null;
+    const message = { ...parse(row), ...patch };
+    this.run('UPDATE room_messages SET body=? WHERE id=?', JSON.stringify(message), id);
+    this.notify('message.updated', { roomId, message });
+    return message;
+  }
   /** Rewrites a whole chat: restoring, merging or deleting a bot, never for a new message. */
   replaceMessages(botId, messages) {
     this.run('DELETE FROM messages WHERE bot_id=?', botId);
@@ -893,19 +902,35 @@ export class Database {
     const kept = rows.slice(0, size).reverse();
     return { messages: kept.map(parse), before: kept[0]?.rowid ?? null, more: rows.length > size };
   }
-  /** The conversation was seen up to its latest message. */
-  markRead({ botId, roomId }) {
+  readPosition(table, column, owner) {
+    const mark = this.get('SELECT value FROM metadata WHERE key=?', 'read.' + owner)?.value;
+    // Older versions stored a local SQLite rowid. Message IDs also work when the history is synced to another device.
+    if (!mark || /^\d+$/.test(mark)) return Number(mark || 0);
+    return this.get(`SELECT rowid FROM ${table} WHERE ${column}=? AND id=?`, owner, mark)?.rowid || 0;
+  }
+  unreadMessages(table, column, owner, after, limit) {
+    return this.all(`SELECT id FROM ${table} WHERE ${column}=? AND rowid>? AND json_extract(body,'$.role')<>'user'
+      AND coalesce(json_extract(body,'$.feedOnly'),0)=0 AND coalesce(json_extract(body,'$.progress'),0)=0 ORDER BY rowid LIMIT ?`, owner, after, limit);
+  }
+  markRead({ botId, roomId, messageIds }) {
     const [table, column] = botId !== undefined ? CHATS.bot : CHATS.room; const owner = botId ?? roomId;
-    const last = this.get(`SELECT max(rowid) AS last FROM ${table} WHERE ${column}=?`, owner)?.last;
-    if (last) this.run('INSERT INTO metadata VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', 'read.' + owner, String(last));
+    const mark = this.readPosition(table, column, owner);
+    const seen = new Set(messageIds);
+    let last;
+    for (const { id } of this.unreadMessages(table, column, owner, mark, seen.size)) {
+      if (!seen.has(id)) break;
+      last = id;
+    }
+    if (last) this.run('INSERT INTO metadata VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', 'read.' + owner, last);
+    return { changed: Boolean(last), ...this.chatSummary(botId !== undefined ? 'bot' : 'room', owner) };
   }
   /** What the conversation lists show: the latest message (shortened), how many there are and how many came unseen. */
   chatSummary(kind, id) {
     const [table, column] = CHATS[kind];
     const latest = this.get(`SELECT body FROM ${table} WHERE ${column}=?${kind === 'room' ? " AND json_extract(body,'$.role')<>'system'" : ''} ORDER BY rowid DESC LIMIT 1`, id);
-    const mark = Number(this.get('SELECT value FROM metadata WHERE key=?', 'read.' + id)?.value || 0);
+    const unread = this.unreadMessages(table, column, id, this.readPosition(table, column, id), 100);
     return { lastMessage: latest ? preview(parse(latest)) : null, messageCount: this.get(`SELECT count(*) AS count FROM ${table} WHERE ${column}=?`, id).count,
-      unread: this.get(`SELECT count(*) AS count FROM (SELECT 1 FROM ${table} WHERE ${column}=? AND rowid>? AND json_extract(body,'$.role')<>'user' LIMIT 100)`, id, mark).count };
+      unread: unread.length, firstUnreadId: unread[0]?.id || null };
   }
   requireBot(id) {
     if (!uuid(id)) throw new Error('Bot inválido.');

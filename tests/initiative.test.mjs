@@ -168,9 +168,9 @@ test('the diary is written at night only after a day of conversation, leaves no 
   f.set(at('2026-12-08T14:00:00'));
   const hello = f.app.db.enqueue(f.chief.id, randomUUID(), 'me lembra da prova amanhã', selection); f.app.queue.schedule();
   await until(() => f.app.db.task(hello.id).state === 'done');
-  // The morning summary that never ran today goes first; the diary comes on the next look.
-  f.set(at('2026-12-08T21:30:30')); f.tick(); await f.idle();
-  const before = f.chat().length; f.tick();
+  // The morning summary that never ran today is no longer a morning summary: only the diary runs.
+  const before = f.chat().length;
+  f.set(at('2026-12-08T21:30:30')); f.tick();
   await until(() => f.prompts.some(item => item.startsWith('[Diário'))); await f.idle();
   const diary = f.prompts.find(item => item.startsWith('[Diário'));
   assert.match(diary, /shared_note_write em chefe\/diario\/2026-12-08\.md/); assert.match(diary, /## Para amanhã/); assert.match(diary, /deixe style_write de fora/);
@@ -178,6 +178,17 @@ test('the diary is written at night only after a day of conversation, leaves no 
   assert.equal(f.chat().length, before);
   // 08:00: the morning summary reads yesterday's diary first.
   f.set(at('2026-12-09T08:00:30')); f.tick();
-  await until(() => f.prompts.filter(item => item.startsWith('[Resumo')).length === 2); await f.idle();
+  await until(() => f.prompts.filter(item => item.startsWith('[Resumo')).length === 1); await f.idle();
   assert.match(f.prompts.filter(item => item.startsWith('[Resumo')).at(-1), /chefe\/diario\/2026-12-08\.md/);
+});
+
+test('a morning summary missed because the device was off does not come at 1 am, but still comes later the same morning', async t => {
+  const f = await setup(t, () => 'Bom dia!');
+  f.tick();
+  f.set(at('2026-12-08T01:07:00')); f.tick(); await f.idle();
+  assert.equal(f.prompts.filter(item => item.startsWith('[Resumo')).length, 0);
+  f.set(at('2026-12-08T10:20:00')); f.tick();
+  await until(() => f.prompts.some(item => item.startsWith('[Resumo')));
+  await f.idle();
+  assert.equal(f.prompts.filter(item => item.startsWith('[Resumo')).length, 1);
 });

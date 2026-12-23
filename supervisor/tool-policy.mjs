@@ -201,7 +201,7 @@ export function toolArguments(tool, args) {
     'table.list': [], 'table.read': ['table','where','query','limit'], 'table.add': ['table','row','unique'], 'table.update': ['table','id','row'], 'table.delete': ['table','id'],
     'job.start': ['command','label','minutes'], 'job.list': [], 'job.log': ['id','bytes'], 'job.stop': ['id'],
     'user.decide': ['question','options','deadline_hours','on_timeout','replaces','new_topic'], 'user.decisions': ['state','limit','bot'],
-    'team.status': [], 'team.bots': ['bot'], 'team.rooms': [], 'team.choose_models': ['bots','recommended','alternatives'], 'team.models': [], 'team.create_bot': ['name','instructions','color','avatar','access','home','provider','model','effort'], 'team.create_room': ['name','bots','message'], 'team.add_to_room': ['room','bot'],
+    'team.status': [], 'team.bots': ['bot'], 'team.rooms': [], 'team.choose_models': ['bots','recommended','alternatives'], 'team.models': [], 'team.create_bot': ['name','instructions','color','avatar','access','home','provider','model','effort','power','task'], 'team.create_room': ['name','bots','message'], 'team.add_to_room': ['room','bot'],
     'team.remove_from_room': ['room','bot'], 'team.leave_room': ['room'], 'team.close_room': ['room'], 'team.post': ['room','text'], 'team.read_room': ['room','limit'], 'team.ask': ['bot','text'], 'team.answer': ['task'], 'team.checklist': ['items'], 'initiative.watch': ['what','from','words','mode'], 'style.write': ['lines'], 'message.react': ['emoji'], 'initiative.unwatch': ['id'], 'initiative.get': [], 'initiative.set': ['morningOn','morning','roundsOn','rounds','quietOn','quiet'], 'team.check': ['item','done','note'],
     'team.skills': ['query'], 'team.enable_skill': ['bot','skill','on'], 'team.install_skill': ['url','path','reason'],
     'message.next_steps': ['actions'],
@@ -344,8 +344,10 @@ export function toolArguments(tool, args) {
     if (access && !ACCESS_LEVELS.includes(access)) throw new Error('Use access basic, ask ou full.');
     if (home && !HOMES.includes(home)) throw new Error('Use home phone, pc ou any.');
     const provider = text('provider', 20, true), model = text('model', 120, true), effort = text('effort', 20, true);
+    const power = text('power', 10, true), task = text('task', 4000, true);
+    if (power && !['light', 'strong'].includes(power)) throw new Error('Use power light (econômico) ou strong (trabalho difícil).');
     return { name: text('name', 40), instructions: text('instructions', 2000, true), ...(color ? { color } : {}), ...(avatar ? { avatar } : {}), ...(access ? { access } : {}), ...(home ? { home } : {}),
-      ...(provider ? { provider } : {}), ...(model ? { model } : {}), ...(effort ? { effort } : {}) };
+      ...(provider ? { provider } : {}), ...(model ? { model } : {}), ...(effort ? { effort } : {}), ...(power ? { power } : {}), ...(task ? { task } : {}) };
   }
   if (tool === 'team.choose_models') {
     if (!Array.isArray(args.bots) || args.bots.length < 1 || args.bots.length > 30 || args.bots.some(item => typeof item !== 'string' || !item.trim() || item.length > 40)) throw new Error('Em bots, liste de 1 a 30 nomes dos bots que vai criar agora (todos de uma vez).');

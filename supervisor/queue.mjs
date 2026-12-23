@@ -42,6 +42,8 @@ const STEER_NOTE = 'A pessoa interrompeu a tarefa em andamento para corrigir o r
 // A subscription limit (or quota) ending, as the runners' errors and the raw CLI output say it.
 // The IA no longer has the session the app kept for the bot (its file was removed, or the run died before saving it).
 const SESSION_GONE = /no rollout found for thread|no conversation found with session id|abriu outra (conversa|sessão)|session not found/i;
+// The IA lost its login on this device: it stops before doing anything, so another IA can take the turn.
+const NO_LOGIN = /not logged in|please run \/login|invalid authentication|oauth token has expired|Entre no Claude pelo terminal/i;
 const LIMIT = /usage.limit|limite de uso|rate.limit|limit reached|insufficient_quota|\bquota\b|\b429\b/i;
 
 // How much of a private chat a new IA session reads at most (promptFor keeps what fits in its size budget).
@@ -212,8 +214,10 @@ export class Queue extends EventEmitter {
         // The pictures of the person's message go straight to a Codex bot that runs here on the phone (a bot on the computer, or Claude, reads them with attachment_read).
         const pictures = next.lane === 'phone' && this.tools?.attachments ? (this.db.message(task.message_id)?.attachments || []).filter(file => /^image\/(png|jpe?g|webp|gif)$/i.test(file.mime || '') && file.size <= 10 * 1024 * 1024).slice(0, 4).map(file => this.tools.attachments.path(file.id)) : [];
         // `quiet` (the handoff or title): nothing it writes reaches the conversation, and the session stays the same.
+        // The Chefe sees its team on every turn: a long session forgets who exists, and then it does everything alone.
+        const teamNote = owner.isChief && !turn && !feedOnly && this.tools?.team?.roster ? this.tools.team.roster(owner.id) : '';
         const decisionGuidance = side ? 'Se uma escolha for indispensável, pergunte na sua resposta.' : DECISION_GUIDANCE;
-        const attempt = (runBot, runPrompt, spare, quiet = null) => execute(runBot, (this.tools && !feedOnly && !quiet?.noTools ? browserAccountGuidance(runBot) + '\n\n' : '') + (!quiet && !feedOnly && capability ? decisionGuidance + '\n' + NEXT_STEP_GUIDANCE + '\n\n' : '') + (!quiet && feedPrompt ? feedPrompt + '\n\n' : '') + runPrompt, {
+        const attempt = (runBot, runPrompt, spare, quiet = null) => execute(runBot, (this.tools && !feedOnly && !quiet?.noTools ? browserAccountGuidance(runBot) + '\n\n' : '') + (teamNote && !quiet ? teamNote + '\n\n' : '') + (!quiet && !feedOnly && capability ? decisionGuidance + '\n' + NEXT_STEP_GUIDANCE + '\n\n' : '') + (!quiet && feedPrompt ? feedPrompt + '\n\n' : '') + runPrompt, {
           signal: quiet?.signal || controller.signal,
           ...(!quiet && (!runBot.provider || runBot.provider === 'codex') && pictures.length ? { images: pictures } : {}),
           onDelta: quiet ? undefined : text => { if (!controller.signal.aborted && !feedOnly && !source?.initiative) draftOf(text); },
@@ -252,12 +256,12 @@ export class Queue extends EventEmitter {
           }
         }
         catch (error) {
-          // The subscription limit ended: the same turn, with the bot's reserve model, keeping its level, grants and "sempre perguntar".
-          const reserve = (!turn || side) && !feedOnly && !controller.signal.aborted && LIMIT.test(`${error.output || ''}\n${error.message || ''}`) ? this.reserve(owner) : null;
+          // The subscription limit ended or its login expired (nothing ran yet), or an automatic round, which only reads, failed: the same turn, with the bot's reserve model, keeping its level, grants and "sempre perguntar".
+          const reserve = (!turn || side) && !feedOnly && !controller.signal.aborted && (source?.initiative || LIMIT.test(`${error.output || ''}\n${error.message || ''}`) || NO_LOGIN.test(`${error.output || ''}\n${error.message || ''}`)) ? this.reserve(owner) : null;
           if (!reserve) throw error;
           capability?.close(); capability = this.tools?.open(task, controller.signal, next.lane);
           const spare = { ...owner, ...reserve, codexSessionId: undefined, ...(browserMode(owner) === 'claude' ? { browserMode: 'shared' } : {}) };
-          this.db.record('model_fallback', `Limite do ${PROVIDER_NAMES[owner.provider] || 'Codex'} atingido; respondendo com o ${PROVIDER_NAMES[reserve.provider] || 'Codex'}.`, owner.id, task.id);
+          this.db.record('model_fallback', `${LIMIT.test(`${error.output || ''}\n${error.message || ''}`) ? `Limite do ${PROVIDER_NAMES[owner.provider] || 'Codex'} atingido` : `O ${PROVIDER_NAMES[owner.provider] || 'Codex'} não respondeu`}; respondendo com o ${PROVIDER_NAMES[reserve.provider] || 'Codex'}.`, owner.id, task.id);
           try { reply = await attempt(spare, promptForTurn(spare), true); }
           catch (second) { delete second.codexSessionId; second.provider = reserve.provider; throw second; }
           // Its session is the other CLI's: drop the bot's own so its next turn starts fresh from the saved history.

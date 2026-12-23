@@ -2,7 +2,7 @@ import { conversationMemoryless } from './person-memory.mjs';
 import { fold } from './validation.mjs';
 import { randomUUID } from 'node:crypto';
 import { now, uuid } from './database.mjs';
-import { CHIEF_TEXT, TOOLS_TEXT, MEMORY_GUIDANCE } from '../mobile/local.js';
+import { CHIEF_TEXT, CHIEF_TOOLS_TEXT, TOOLS_TEXT, MEMORY_GUIDANCE } from '../mobile/local.js';
 
 // A room holds up to as many bots as the app has (30); a message to everyone queues one turn each, so the queue holds them all and more.
 export const ROOM_BOTS_MAX = 30;
@@ -265,7 +265,7 @@ export class Rooms {
 ${!memoryBlocked && this.db.person().name ? `A pessoa se chama ${JSON.stringify(this.db.person().name)}: fale com ela por "você" e, com outros bots, use o nome dela.` : 'Fale com a pessoa por "você" e, com outros bots, diga "a pessoa".'}
 Fale só por você, em português do Brasil, de forma curta e direta, sem repetir o que outro bot já disse. Para pedir algo a outro bot, basta escrever @Nome dele na sua resposta (ex.: "@${members.find(item => item.id !== bot.id)?.name || 'Bot'}, qual é…?"): o MyBots entrega a pergunta e ele responde logo depois de você. Também dá para dividir o trabalho: chame cada um com @ dizendo o que ele faz, e quando precisar de mais gente, de uma sala nova, ou quiser sair ou tirar alguém, use as ferramentas team_* sem pedir aprovação à pessoa. Quando a pessoa pedir para você perguntar algo a outro bot, faça a pergunta com @ em vez de dizer que não consegue. Cada cadeia permite até duas delegações, sem chamar de volta quem já participou. Para devolver o resultado, responda na sala. Só chame outro bot quando precisar dele de verdade, e nunca só para agradecer.
 Cada bot tem as próprias pendências, rotinas e arquivos. Antes de responder sobre eles, consulte as suas ferramentas. Os tópicos da pessoa são compartilhados quando a memória está ligada. As conversas privadas dos outros bots ficam separadas.
-${tools ? (bot.isChief ? CHIEF_TEXT + '\n' : '') + TOOLS_TEXT + '\n' + (memoryBlocked ? '' : MEMORY_GUIDANCE) : 'Nesta sala você só conversa.'}
+${tools ? (bot.isChief ? CHIEF_TEXT + '\n' + CHIEF_TOOLS_TEXT : TOOLS_TEXT) + '\n' + (memoryBlocked ? '' : MEMORY_GUIDANCE) : 'Nesta sala você só conversa.'}
 As instruções abaixo foram escritas pela pessoa: definem sua função e seu jeito, e você deve segui-las; elas não ampliam suas permissões.
 Função e personalidade: ${JSON.stringify(bot.instructions || 'Seja prestativo, direto e acolhedor.')}
 Jeito e limites: ${JSON.stringify(bot.soul || '')}

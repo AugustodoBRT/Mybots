@@ -102,6 +102,7 @@ test('Windows acha o Codex nativo antes do npm e a janela recebe um comando Powe
   assert.match(command, /CODEX_NON_INTERACTIVE.*chatgpt\.com\/codex\/install\.ps1/);
   assert.doesNotMatch(command, /npm install/);
   assert.ok(command.indexOf('etapa installing') < command.indexOf('etapa login '));
+  assert.match(command, /try \{\s+pastas\s+\$program = Get-Command/, 'numa segunda tentativa ele acha o que já instalou, sem instalar de novo');
   assert.match(command, /& \$program login\s/);
   assert.match(command, /& \$program login status/);
   const [[, args]] = candidates(command, 'win32', "C:\\João's\\status");
@@ -169,5 +170,18 @@ test('o cartão mostra o passo atual e oferece recuperação quando falha', asyn
   assert.match(render('ready'), /Pronto/);
   assert.match(render(undefined, { unknown: true, message: 'A verificação demorou.' }), /A verificação demorou/);
   for (const phase of ['installFailed', 'loginFailed', 'openFailed', 'expired']) assert.match(render(phase), /Tentar de novo.*Copiar comando/);
-  for (const phase of ['installing', 'login', 'ready']) assert.doesNotMatch(render(phase), /<button>/);
+  assert.match(render('login'), /<button>Abrir de novo</, 'quem fechou a página de login não fica preso');
+  for (const phase of ['opening', 'installing', 'ready']) assert.doesNotMatch(render(phase), /<button>/);
+});
+
+test('um número solto ou um aviso de ferramenta local não esconde a causa verdadeira', async () => {
+  const kind = async text => (await errors.classify(text, 'Claude', async () => true)).kind;
+  assert.equal(await kind('read 512 tokens at line 529'), 'unknown');
+  assert.equal(await kind('saved 407 lines'), 'unknown');
+  assert.equal(await kind('API Error: 529 {"type":"overloaded_error"}'), 'service');
+  assert.equal(await kind('HTTP/1.1 503 Service Unavailable'), 'service');
+  assert.equal(await kind('unexpected status 502 Bad Gateway'), 'service');
+  assert.equal(await kind('mcp server mybots-tools connection failed\nOAuth token has expired. Please run /login'), 'login');
+  assert.equal(await kind('mcp server mybots-tools connection failed\ngetaddrinfo ENOTFOUND api.anthropic.com'), 'network');
+  assert.equal(await kind('connect ECONNREFUSED 127.0.0.1:4100 connection refused'), 'local');
 });

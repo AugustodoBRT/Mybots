@@ -20,7 +20,8 @@ export function WhatsNew({ ready }) {
   useEffect(() => {
     if (!ready) return undefined;
     // A moment after the app is ready, so it does not fight with the opening screen.
-    const timer = setTimeout(() => setVersions(unseenVersions(readSeen())), 900);
+    // Nothing seen yet = the app was just installed: there is no "before" to compare with (the first-use guide marks it as seen).
+    const timer = setTimeout(() => { const seen = readSeen(); setVersions(seen ? unseenVersions(seen) : []); }, 900);
     return () => clearTimeout(timer);
   }, [ready]);
   const close = () => { saveSeen(CHANGELOG[0].version); setVersions([]); };

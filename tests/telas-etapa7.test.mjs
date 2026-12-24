@@ -72,6 +72,7 @@ function harness(file, look = 'dark', platform = 'android', exportName) {
     },
     './PhoneSetup': { PhoneSetup: marker('Passo a passo') }, './GoogleAccounts': { GoogleAccounts: marker('Contas Google no navegador') },
     './AiAccounts': { AiAccounts: marker('Contas de IA') }, './AiRuntimes': { AiRuntimes: marker('Versões das IAs') },
+    './Guide': { ComputerAis: marker('Conectar IAs no computador') },
     './EmbeddedConnect': { EmbeddedConnect: marker('IA neste celular') }, './Setup': { RemotePanel: marker('Computador conectado') },
     './DesktopUpdate': { DesktopUpdate: marker('Atualizações no computador') }, './PcUpdate': { PcUpdate: marker('Atualizar o computador') },
     './Report': { ReportForm: marker('Enviar relato') }, './Passwords': { PasswordsScreen: marker('Lista de senhas') },
@@ -79,7 +80,7 @@ function harness(file, look = 'dark', platform = 'android', exportName) {
     '../RichMessage': { RichText: marker('Texto'), FileBadge: marker('Arquivo'), formatSize: () => '20 B' },
     '../file-references': { previewKind: file => file.name.endsWith('.pdf') ? 'pdf' : 'other' },
     '../native': { nativeAvailable: platform !== 'web', embeddedEnabled: () => false, embeddedSupported: () => false, passwordsList: async () => [] },
-    '../desktop': { desktop: false, desktopBus: { emit() {} } }, '../settings-search.js': { matchCategories },
+    '../desktop': { desktop: false, native: null, desktopBus: { emit() {} } }, '../settings-search.js': { matchCategories },
     '../state/ideas': { canDraftWithChief, canOfferWeekly, offersFor, ideaCatalog },
     '../diagnostics.js': { showDiagnostics: async () => {} }, '../password-groups.js': { passwordSummary: () => 'Nenhuma senha guardada' }
   };

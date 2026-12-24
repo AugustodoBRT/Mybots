@@ -1204,6 +1204,11 @@ function AppMain() {
   const anyBot = (data?.bots || []).some(item => !item.deletedAt), onboarding = useRef(false);
   const showOnboarding = Boolean(data) && !anyBot && (Boolean(data.supervisorConnected) || onboarding.current);
   onboarding.current = showOnboarding;
+  // Just installed on the computer: its own supervisor takes some seconds to start. Until then it is still waking up, not an empty home with an
+  // error and a QR on it. After half a minute the usual page shows, with its "Tentar".
+  const [wakeOver, setWakeOver] = useState(false);
+  const waking = desktop && Boolean(data) && !anyBot && !data.supervisorConnected && !showOnboarding && !wakeOver;
+  useEffect(() => { if (!waking) return undefined; const timer = setTimeout(() => setWakeOver(true), 30000); return () => clearTimeout(timer); }, [waking]);
   useFirstUse(!initialLoading && Boolean(data?.supervisorConnected) && anyBot, () => setDeskPage('guide'));
   useEffect(() => desktopBus.on('open-guide', () => { setMaintenanceVisible(false); setDeskReturn(null); setDeskPage('guide'); }), []);
   // The phone's own AIs (inside the app) connect right in the guide.
@@ -1281,7 +1286,7 @@ function AppMain() {
     <StatusBar barStyle={look === 'light' ? 'dark-content' : 'light-content'} backgroundColor={C.bg} />
     {desktop && !data ? <DesktopUpdate /> : null}
     {desktop ? <DesktopNetwork notice call={(method, params) => supervisor.current.call(method, params)} /> : null}
-    {initialLoading && !data ? <View style={styles.loading}><Avatar bot={{ name: 'MyBots', color: 'green', avatar: 'orbit' }} size={110} state="working" /><Text style={styles.loadingTitle}>mybots</Text><Text style={styles.loadingText}>Acordando seu time…</Text></View>
+    {(initialLoading && !data) || waking ? <View style={styles.loading}><Avatar bot={{ name: 'MyBots', color: 'green', avatar: 'orbit' }} size={110} state="working" /><Text style={styles.loadingTitle}>mybots</Text><Text style={styles.loadingText}>Acordando seu time…</Text></View>
       : !data && setup ? <SetupScreen onScanned={pairPc} onEmbedded={embeddedSupported() ? enableEmbedded : null} busy={setupBusy} error={setupError} />
       : !data ? <View style={styles.loading}><Avatar bot={{ name: 'MyBots', color: 'orange', avatar: 'cat' }} size={96} state="waiting" /><Text style={styles.loadingTitle}>Não consegui conectar</Text><Text style={styles.loadingText}>{loadError}</Text><PrimaryButton icon="refresh" title={connectionBusy ? 'Conectando…' : 'Tentar novamente'} disabled={connectionBusy} onPress={() => refresh().catch(error => setLoadError(error.message))} style={{ alignSelf: 'stretch' }} />{openLogs ? <Pressable accessibilityRole="button" onPress={openLogs} style={styles.changeModeButton}><Text style={styles.changeModeText}>Ver detalhes do erro</Text></Pressable> : null}{desktop ? <DesktopPair compact call={(method, params) => supervisor.current.call(method, params)} /> : <Pressable accessibilityRole="button" onPress={() => { setLoadError(''); setSetup(true); }} style={styles.changeModeButton}><Text style={styles.changeModeText}>Conectar de outro jeito</Text></Pressable>}</View>
       : showOnboarding ? <Onboarding key={data.reset || 'initial'} data={data} remote={backend === 'pc'} call={callNotes} reload={loadSupervisorState}

@@ -54,7 +54,7 @@ test('prompt keeps personality and separate roles, skips failed messages and bou
 
 test('Codex runner handles missing binary, process timeout and real subprocess output', async () => {
   const codex = new Codex('/does-not-exist/mybots-codex');
-  assert.deepEqual(await codex.status(), { available: false, loggedIn: false, message: 'Instale o Codex neste aparelho para conversar.' });
+  assert.deepEqual(await codex.status(), { available: false, loggedIn: false, message: 'Conecte o ChatGPT em Ajustes → IAs e contas.' });
   const output = await command(process.execPath, ['-e', "process.stdin.on('data', d => process.stdout.write(d))"], { input: 'Olá' });
   assert.equal(output.stdout, 'Olá');
   await assert.rejects(command(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { timeout: 30 }), /demorou/);

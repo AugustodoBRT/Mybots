@@ -2,6 +2,14 @@
 // ainda não viu. A primeira entrada precisa ser a versão do app (versionName): um teste confere a cada entrega.
 // kind: 'novo' (algo que não existia), 'melhoria' (algo que ficou melhor) ou 'correcao' (algo que estava errado).
 export const CHANGELOG = [
+  { version: '0.94.54', date: '2026-12-24', items: [
+    ['melhoria', 'Conectar uma IA no computador ficou com um botão só: toque em Conectar e entre na sua conta. O MyBots instala o que falta, sem precisar do Node.js, e mostra em que passo está.'],
+    ['melhoria', 'Fechou a página de login sem querer? O botão "Abrir de novo" abre outra.'],
+    ['correcao', 'O MyBots só diz que você está sem internet quando está mesmo. Falta de login, limite de uso, serviço fora do ar e bloqueio de antivírus agora aparecem com o nome certo.'],
+    ['correcao', 'Uma verificação que demora não faz mais a sua conta parecer desconectada.'],
+    ['correcao', 'No Windows, a página de login do Claude abre também quando o MyBots iniciou junto com o computador.'],
+    ['correcao', 'Quem acabou de instalar vai direto para as boas-vindas, sem uma tela de erro e sem as novidades antes.']
+  ] },
   { version: '0.94.53', date: '2026-12-23', items: [
     ['correcao', 'O bot, o menu e o botão "…" voltaram para o topo da tela no celular. Na 0.94.52 eles ficavam no meio, por cima da conversa.'],
     ['correcao', 'As janelas que sobem de baixo voltaram a escurecer o fundo e a fechar com um toque fora.'],

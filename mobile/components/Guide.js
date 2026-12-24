@@ -47,6 +47,7 @@ export function AiConnectionCard({ item, phase, onConnect, onCopy }) {
         {item.program ? <Text style={styles.limitMeta}>{item.program}</Text> : null}
       </View>
       {!active && !ready ? <Pill title={failure ? 'Tentar de novo' : 'Conectar'} label={`${failure ? 'Tentar de novo' : 'Conectar'} · ${item.name}`} onPress={onConnect} /> : null}
+      {phase === 'login' && !ready ? <Pill ghost title="Abrir de novo" label={`Abrir de novo · ${item.name}`} onPress={onConnect} /> : null}
     </View>
     <Text accessibilityLiveRegion="polite" style={[styles.optionDetail, failure && { color: C.amber }]}>{detail}</Text>
     {failure && item.command ? <Pill ghost title="Copiar comando" onPress={onCopy} style={{ alignSelf: 'flex-start' }} /> : null}
@@ -90,7 +91,7 @@ export function ComputerAis({ onChanged }) {
         if (Object.keys(next).some(key => next[key] === 'ready' && last[key] !== 'ready')) {
           changed.current?.();
           check();
-        } else if ((next.agy === 'login' || Date.now() < manualUntil.current) && Date.now() - probeAt > 8000) {
+        } else if ((Object.values(next).includes('login') || Date.now() < manualUntil.current) && Date.now() - probeAt > (next.agy === 'login' ? 8000 : 20000)) {
           probeAt = Date.now();
           check();
         }

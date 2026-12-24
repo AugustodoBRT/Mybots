@@ -4,7 +4,7 @@ import { findChrome } from './chrome.mjs';
 import { aiBinary } from '../lib/ai-runtimes.mjs';
 import cli from '../lib/cli-bin.cjs';
 
-export const AGY_LOGIN_NOTE = 'Na janela que abriu, selecione a primeira opção, para entrar com a conta Google, e pressione Enter. Escolha seu plano se a janela pedir. Termine no navegador. Quando o cartão mostrar Pronto, pode fechar esta janela.';
+export const AGY_LOGIN_NOTE = 'Na janela preta que abriu, aperte Enter. Depois entre na sua conta Google na página do navegador. Quando aqui aparecer Pronto, pode fechar a janela preta.';
 
 const shellQuote = value => "'" + String(value).replaceAll("'", "'\\''") + "'";
 const psQuote = value => "'" + String(value).replaceAll("'", "''") + "'";
@@ -13,7 +13,7 @@ export function assistants(platform = process.platform) {
   const windows = platform === 'win32';
   return [
     { key: 'codex', name: 'ChatGPT', program: 'Codex', install: windows ? "$env:CODEX_NON_INTERACTIVE='1'; irm https://chatgpt.com/codex/install.ps1 | iex" : 'script=$(curl -fsSL https://chatgpt.com/codex/install.sh) && printf "%s\\n" "$script" | CODEX_NON_INTERACTIVE=1 sh', login: 'codex login', link: 'https://github.com/openai/codex' },
-    { key: 'claude', name: 'Claude', program: 'Claude Code', install: windows ? 'irm https://claude.ai/install.ps1 | iex' : 'npm install -g @anthropic-ai/claude-code', login: 'claude auth login', link: 'https://claude.com/claude-code' },
+    { key: 'claude', name: 'Claude', program: 'Claude Code', install: windows ? 'irm https://claude.ai/install.ps1 | iex' : 'script=$(curl -fsSL https://claude.ai/install.sh) && printf "%s\\n" "$script" | bash', login: 'claude auth login', link: 'https://claude.com/claude-code' },
     { key: 'agy', name: 'Gemini', program: 'Antigravity', install: windows ? 'irm https://antigravity.google/cli/install.ps1 | iex' : 'script=$(curl -fsSL https://antigravity.google/cli/install.sh) && printf "%s\\n" "$script" | bash', login: 'agy', link: 'https://antigravity.google/docs/getting-started', loginNote: AGY_LOGIN_NOTE },
     { key: 'opencode', name: 'opencode', install: windows ? 'npm.cmd install -g opencode-ai' : 'npm install -g opencode-ai', login: 'opencode auth login', loginNote: 'Na janela que abriu, escolha o serviço da sua conta e siga as instruções para entrar.', link: 'https://opencode.ai' }
   ];
@@ -30,6 +30,7 @@ export function connectCommand(item, { platform = process.platform, binary = ite
   const args = item.login.split(' ').slice(1).join(' ');
   const verify = { codex: 'login status', claude: 'auth status', agy: 'models' }[item.key];
   if (platform === 'win32') {
+    // `pastas`: where the installers put the programs. The new window does not know them, neither right after installing nor on a second try.
     const installer = psQuote("$ErrorActionPreference = 'Stop'; " + item.install + "; if (-not $? -or $LASTEXITCODE) { exit 1 }");
     const find = /[\\/]/.test(binary) ? `$program = ${psQuote(binary)}` : `
       $program = Get-Command -Name ${psQuote(binary + '.exe')}, ${psQuote(binary + '.cmd')} -CommandType Application -ErrorAction SilentlyContinue |
@@ -39,15 +40,17 @@ function etapa($state, $text) {
   if ($env:MYBOTS_CONNECT_STATUS) { [IO.File]::WriteAllText($env:MYBOTS_CONNECT_STATUS, $state) }
   Write-Host $text
 }
+function pastas { $env:Path = (@($env:Path, [Environment]::GetEnvironmentVariable('Path', 'User')) + @(${folders.map(psQuote).join(', ')})) -join ';' }
 $ErrorActionPreference = 'Stop'
 try {
+  pastas
   ${find}
   if (${item.available ? '$false' : '$true'} -and -not $program) {
     etapa installing ${psQuote(install)}
     $LASTEXITCODE = 0
     & powershell.exe -NoProfile -ExecutionPolicy Bypass -Command ${installer}
     if (-not $? -or $LASTEXITCODE -ne 0) { throw 'install' }
-    $env:Path = (@($env:Path, [Environment]::GetEnvironmentVariable('Path', 'User')) + @(${folders.map(psQuote).join(', ')})) -join ';'
+    pastas
     ${find}
   }
   if (-not $program -or -not (Test-Path -LiteralPath $program)) { throw 'install' }

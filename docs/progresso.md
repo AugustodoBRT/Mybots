@@ -2673,3 +2673,14 @@ Plano em `docs/planos/paridade-muse-duet.md`. Rodada 1 com os dois agentes no PC
 - Pesquisa: `COMMON_TOOLS_TEXT` contradizia a `WEB_GUIDANCE` e mandava abrir o navegador para consultar qualquer site. `HELPER_TEXT` pede três caminhos antes de desistir; o Chefe não transforma suposição em exigência. `PROMPT_VERSION` 21.
 - Ajudante: herda conta Google, conta da IA (mesma IA) e controle do celular ao nascer; GitHub e tela do computador seguem quem o criou (`Tools.allowed`) até a pessoa mudar no perfil dele. O `access: ask` que aparece no banco do computador é só o registro da sincronização: `defaultBotAccess` lê todos como `full`.
 - Iniciativa: falha passageira (`PASSING_FAILURE`) não vira mensagem, devolve o que ia contar e tenta o resumo de novo até 2 vezes, com 10 minutos de intervalo. Limite e login continuam aparecendo.
+
+## 24/12/2026 — 0.94.54 (246): conectar a IA com um botão e erros com o nome certo (rodada 15)
+
+- Percurso real num Windows 11 limpo com a 0.94.53: "Instalar" do Codex dava `npm não é reconhecido` (exigia Node.js); quem acabava de instalar via uma tela de erro e as novidades antes das boas-vindas.
+- `connectCommand` (`pc/doctor.mjs`): instala e entra na mesma janela, com o andamento num arquivo (`MYBOTS_CONNECT_STATUS`) que o cartão lê. Codex e Claude pelos instaladores oficiais, sem Node.
+- `terminal.js` abre a janela na pasta da pessoa: iniciado com o Windows, o app nasce em `System32`, e dali o Claude diz que abriu o navegador e não abre.
+- `lib/ai-errors.cjs` é o único lugar que dá nome às falhas. "Sem internet" só depois de uma sondagem falhar. O erro antigo vinha de qualquer saída com "network" ou "connection".
+- Falha ao verificar (`unknown`) não é mais falta de login; conta vista conectada há menos de 5 minutos segue conectada.
+- `App.js`: enquanto o supervisor do computador sobe (até 30 s), segue "Acordando seu time…". `WhatsNew` não aparece para quem nunca abriu o app.
+- Conferido no Windows real sem login, com a rede ligada e desligada: as três IAs pedem para conectar. Falta: login real das três e falha de rede com a conta conectada.
+- Tela só dos bots no Android (ramo `teste/tela-virtual`, fora do app): em Android 14, 15 e 16 a tela virtual com `STEAL_TOP_FOCUS_DISABLED` (1 << 16) deixa o bot abrir app, tocar, digitar e fotografar sem a pessoa perder uma letra, também com o celular apagado ou com senha. Em 11 e 13 essa opção não existe e o teclado da pessoa pisca a cada ação.

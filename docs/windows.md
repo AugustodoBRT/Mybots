@@ -3,16 +3,24 @@
 Escrito em 03/11/2026 e revisado em 11/11/2026 (0.94.1). O instalador do Windows é um **beta**: o código foi portado e testado só com funções de sistema simuladas em Linux; a primeira execução num Windows de verdade é este roteiro. Plano geral em [PLANO-DISTRIBUICAO.md](PLANO-DISTRIBUICAO.md).
 
 ## Instalar
-1. Baixe o `MyBots-<versão>-windows-x64.exe` da Release **pc-latest** (https://github.com/AugustodoBRT/Mybots/releases/tag/pc-latest), sem precisar de login. Depois da primeira instalação, o app se atualiza sozinho pelo botão "Atualizar e reiniciar".
-2. O Windows mostra "O Windows protegeu o computador" (SmartScreen), porque o instalador não é assinado: **Mais informações → Executar assim mesmo**.
-3. O instalador deixa escolher a pasta (por usuário, sem pedir administrador). O MyBots abre, vai para a bandeja e se registra para iniciar com o Windows.
+Conferido em 24/12/2026 num Windows 11 limpo, em português.
 
-## Antes de usar: as IAs
-O MyBots usa as IAs que já estão instaladas e logadas no computador. Para instalar, o assistente de primeira execução mostra os comandos (inclusive os do Antigravity e do opencode); no Windows precisam do **Node.js** (nodejs.org). Depois de instalar o Node.js, num PowerShell:
-- Codex: `npm install -g @openai/codex` e `codex login`
-- Claude Code: `npm install -g @anthropic-ai/claude-code`, depois `claude` e `/login`
+1. Baixe o `MyBots-<versão>-windows-x64.exe` da Release **pc-latest** (https://github.com/AugustodoBRT/Mybots/releases/tag/pc-latest), sem precisar de login.
+2. O Edge segura o arquivo ("normalmente não é baixado"), porque o instalador não é assinado. Em Downloads: **… → Manter**. O botão azul da janela seguinte é Excluir: abra a **setinha ao lado dele → Manter mesmo assim**.
+3. Abra o arquivo. Se aparecer "O Windows protegeu o computador": **Mais informações → Executar assim mesmo**.
+4. O instalador tem duas telas (para quem instalar e em que pasta), sem pedir administrador. Depois: **Concluir**.
+5. Na primeira abertura o Firewall do Windows pergunta sobre o MyBots: **Permitir**. É o que deixa o celular falar com o computador.
 
-O MyBots acha os programas pelo `PATH` do usuário e entende os atalhos `.cmd` que o npm cria. Abra o assistente de novo pela bandeja (Assistente de primeira execução) depois de instalar.
+O MyBots se registra para iniciar com o Windows e depois se atualiza sozinho pelo botão "Atualizar e reiniciar".
+
+## Conectar as IAs
+No primeiro acesso, ou em **Ajustes → IAs e contas**, toque em **Conectar** na IA que você já usa. Basta uma. Uma janela preta instala o programa, sem Node.js, e o navegador abre a página de login:
+- **ChatGPT** e **Claude**: entre na conta no navegador.
+- **Gemini** (Antigravity): aperte **Enter** na janela preta e entre na conta Google no navegador.
+
+O cartão mostra em que passo está. Fechou a página? **Abrir de novo**. O opencode fica em "Outras opções" e ainda precisa do Node.js.
+
+O MyBots acha os programas pelo `PATH` do usuário e entende os atalhos `.cmd` que o npm cria. 
 
 ## O que funciona e o que não
 | | Windows |

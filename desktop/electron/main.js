@@ -108,7 +108,11 @@ function assistantHandlers() {
     const item = report?.ais?.find(ai => ai.key === key);
     if (!item?.command || item.loggedIn) return false;
     const previous = attempts.get(key);
-    if (previous && !update(previous).finished) return true;
+    if (previous && !update(previous).finished) {
+      // Waiting for the login, the person may have closed the page: asking again opens it again. While installing, one is enough.
+      if (previous.phase !== 'login') return true;
+      try { unlinkSync(previous.file); } catch {}
+    }
     const file = join(app.getPath('temp'), `mybots-connect-${randomBytes(16).toString('hex')}`);
     const attempt = { file, phase: 'opening', at: Date.now() };
     attempts.set(key, attempt);

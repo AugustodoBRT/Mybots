@@ -20,7 +20,12 @@ import { fileURLToPath } from 'node:url';
 import { accounts } from '../lib/accounts.mjs';
 
 // The turn runs with the login of the account the bot chose (lib/accounts.mjs); without one, the IA's own login.
-export const runReply = (bot, prompt, options) => {
+export const runReply = async (bot, prompt, options = {}) => {
+  if (bot.provider === 'opencode') return callIa(bot, prompt, options);
+  const watch = aiErrors.watchNetwork(options);
+  try { return await callIa(bot, prompt, watch.options); } catch (error) { throw watch.explain(error); } finally { watch.stop(); }
+};
+const callIa = (bot, prompt, options) => {
   const provider = bot.provider || 'codex', env = accounts.env(provider, bot.aiAccount);
   const withAccount = { ...options, ...(env ? { env } : {}) };
   return provider === 'claude' ? claudeRunner.runReply(bot, prompt, { ...withAccount, binary: aiBinary('claude') })

@@ -6,7 +6,8 @@ export const CHANGELOG = [
     ['melhoria', 'Conectar uma IA no computador ficou com um botão só: toque em Conectar e entre na sua conta. O MyBots instala o que falta, sem precisar do Node.js, e mostra em que passo está.'],
     ['melhoria', 'Fechou a página de login sem querer? O botão "Abrir de novo" abre outra.'],
     ['correcao', 'O MyBots só diz que você está sem internet quando está mesmo. Falta de login, limite de uso, serviço fora do ar e bloqueio de antivírus agora aparecem com o nome certo.'],
-    ['correcao', 'Uma verificação que demora não faz mais a sua conta parecer desconectada.'],
+    ['correcao', 'Se a internet cair, a conta que você já conectou continua como Pronto, sem pedir para entrar de novo.'],
+    ['melhoria', 'Se a internet cair no meio de uma resposta, o bot avisa e continua quando ela volta.'],
     ['correcao', 'No Windows, a página de login do Claude abre também quando o MyBots iniciou junto com o computador.'],
     ['correcao', 'Quem acabou de instalar vai direto para as boas-vindas, sem uma tela de erro e sem as novidades antes.']
   ] },

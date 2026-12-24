@@ -58,6 +58,7 @@ export function ComputerAis({ onChanged }) {
   const [ais, setAis] = useState(null);
   const [phases, setPhases] = useState({});
   const [note, setNote] = useState('');
+  const [offline, setOffline] = useState(false);
   const [other, setOther] = useState(false);
   const checkRef = useRef(null);
   const manualUntil = useRef(0);
@@ -65,7 +66,7 @@ export function ComputerAis({ onChanged }) {
   changed.current = onChanged;
 
   useEffect(() => {
-    let live = true, pending = false, connected = null, last = {}, probeAt = 0, polling = false;
+    let live = true, pending = false, down = false, connected = null, last = {}, probeAt = 0, polling = false;
     const check = async () => {
       if (pending) return;
       pending = true;
@@ -74,6 +75,7 @@ export function ComputerAis({ onChanged }) {
         if (!report?.ais) throw new Error();
         if (!live) return;
         setAis(report.ais);
+        setOffline(down = report.online === false);
         if (Date.now() >= manualUntil.current) setNote('');
         const next = report.ais.filter(item => item.loggedIn).map(item => item.key).join(',');
         if (next !== connected && (next || connected !== null)) changed.current?.();
@@ -91,7 +93,9 @@ export function ComputerAis({ onChanged }) {
         if (Object.keys(next).some(key => next[key] === 'ready' && last[key] !== 'ready')) {
           changed.current?.();
           check();
-        } else if ((Object.values(next).includes('login') || Date.now() < manualUntil.current) && Date.now() - probeAt > (next.agy === 'login' ? 8000 : 20000)) {
+        } else if (Object.keys(next).some(key => /Failed$/.test(next[key]) && next[key] !== last[key])) {
+          check(); // Was it the internet?
+        } else if ((down || Object.values(next).includes('login') || Date.now() < manualUntil.current) && Date.now() - probeAt > (down || next.agy === 'login' ? 8000 : 20000)) {
           probeAt = Date.now();
           check();
         }
@@ -124,6 +128,7 @@ export function ComputerAis({ onChanged }) {
 
   return <View style={{ gap: 10 }}>
     <Text style={styles.optionDetail}>Escolha uma IA e entre com a conta que você já usa.</Text>
+    {offline ? <Text accessibilityLiveRegion="polite" style={[styles.optionDetail, { color: C.amber }]}>Este computador está sem internet. Assim que ela voltar, é só continuar daqui.</Text> : null}
     {ais ? <>
       {ais.filter(item => item.key !== 'opencode').map(render)}
       <Pill ghost title="Outras opções" icon={other ? 'down' : 'right'} onPress={() => setOther(value => !value)} style={{ alignSelf: 'flex-start' }} />

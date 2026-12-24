@@ -78,6 +78,16 @@ function nodeCommand(...args) {
 function assistantHandlers() {
   let report = null, checking = null;
   const attempts = new Map();
+  // Each check is a new process that remembers nothing: an account seen in stays in while a later check cannot tell (no internet).
+  const entered = new Set();
+  const remember = value => {
+    for (const ai of value?.ais || []) {
+      if (ai.loggedIn) { entered.add(ai.key); if (attempts.has(ai.key)) attempts.get(ai.key).entered = true; }
+      else if (!ai.unknown) { entered.delete(ai.key); if (attempts.get(ai.key)?.entered) attempts.delete(ai.key); }
+      else if (entered.has(ai.key)) ai.loggedIn = true;
+    }
+    return report = value;
+  };
   const phases = new Set(['installing', 'login', 'ready', 'installFailed', 'loginFailed']);
   const update = attempt => {
     if (attempt.finished) return attempt;
@@ -99,10 +109,10 @@ function assistantHandlers() {
   };
   ipcMain.handle('assistant:check', async event => {
     if (!trusted(event)) return null;
-    return checking ||= nodeCommand('doctor').then(value => report = value).finally(() => { checking = null; });
+    return checking ||= nodeCommand('doctor').then(remember).finally(() => { checking = null; });
   });
   ipcMain.handle('assistant:progress', event => trusted(event)
-    ? Object.fromEntries([...attempts].map(([key, attempt]) => [key, update(attempt).phase])) : {});
+    ? Object.fromEntries([...attempts].map(([key, attempt]) => { const { phase } = update(attempt); return [key, attempt.entered ? 'ready' : phase]; })) : {});
   ipcMain.handle('assistant:run', async (event, key) => {
     if (!trusted(event)) return false;
     const item = report?.ais?.find(ai => ai.key === key);

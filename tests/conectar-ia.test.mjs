@@ -185,3 +185,60 @@ test('um número solto ou um aviso de ferramenta local não esconde a causa verd
   assert.equal(await kind('mcp server mybots-tools connection failed\ngetaddrinfo ENOTFOUND api.anthropic.com'), 'network');
   assert.equal(await kind('connect ECONNREFUSED 127.0.0.1:4100 connection refused'), 'local');
 });
+
+// O que cada programa escreveu de verdade no Windows, com a conta conectada e a rede desligada (24/12/2026).
+const SEM_REDE = [
+  ['Gemini', 'invalid model selection (--model "gemini-4-hydrogen-low" --effort ""): model gemini-4-hydrogen-low is not recognized as a known model or custom model in settings'],
+  ['Gemini', 'Fetching available models...\nError: timed out waiting for available models'],
+  ['ChatGPT', 'workspace routing discovery failed'],
+  ['Claude', 'API Error: getaddrinfo ENOTFOUND api.anthropic.com']
+];
+test('sem internet, o MyBots diz isso em vez de culpar o modelo ou a conta', async () => {
+  for (const [name, output] of SEM_REDE) {
+    assert.equal((await errors.classify(output, name, async () => false)).kind, 'offline', output);
+    assert.notEqual((await errors.classify(output, name, async () => true)).kind, 'offline', output);
+  }
+  assert.equal((await errors.classify(SEM_REDE[0][1], 'Gemini', async () => { throw new Error(); })).kind, 'model', 'sem conseguir conferir, vale o que a IA disse');
+  for (const [output, kind] of [['Please run /login', 'login'], ['usage limit reached', 'limit'], ['HTTP/1.1 503 Service Unavailable', 'service']]) {
+    assert.equal((await errors.classify(output, 'Claude', async () => false)).kind, kind, 'só o serviço responde isso');
+  }
+  assert.equal((await errors.classify('unknown model llama', 'opencode', async () => false)).kind, 'model', 'pode ser um modelo deste computador');
+});
+
+test('uma resposta parada por falta de internet avisa a pessoa e continua quando ela volta', async () => {
+  const steps = [], drafts = []; let up = false, probes = 0;
+  const until = async ok => { for (let i = 0; i < 400 && !ok(); i++) await new Promise(done => setTimeout(done, 5)); assert.ok(ok()); };
+  const watch = errors.watchNetwork({ onProgress: item => steps.push(item.step), onDelta: text => drafts.push(text), signal: 'x' }, { quietMs: 20, everyMs: 5, checkOnline: async () => { probes++; return up; } });
+  assert.equal(watch.options.signal, 'x');
+  watch.options.onDelta('oi');
+  await until(() => probes >= 3);
+  assert.deepEqual(steps, ['Sem internet. Continuo quando ela voltar.'], 'avisa uma vez só');
+  up = true;
+  await until(() => steps.length === 2);
+  assert.match(steps[1], /voltou/);
+  watch.stop();
+  assert.deepEqual(drafts, ['oi']);
+  assert.match(watch.explain(Object.assign(new Error('O Gemini não conseguiu concluir a resposta.'), { kind: 'unknown' })).message, /internet caiu/);
+  assert.match(watch.explain(new Error('x')).message, PASSING_FAILURE);
+  assert.equal(watch.explain(Object.assign(new Error('limite'), { kind: 'limit' })).message, 'limite');
+  assert.equal(errors.watchNetwork({}, { everyMs: 1e6 }).explain(new Error('outro erro')).message, 'outro erro');
+  assert.equal('onDelta' in errors.watchNetwork({}, { everyMs: 1e6 }).options, false, 'sem ouvinte, a IA não transmite o rascunho');
+});
+
+test('a conta que já entrou continua no cartão quando a internet cai', async () => {
+  const source = await readFile(new URL('../desktop/electron/main.js', import.meta.url), 'utf8');
+  const handlers = {}; let report;
+  const body = source.slice(source.indexOf('function assistantHandlers()'), source.indexOf('async function nodeAnswers()'));
+  runInNewContext(body + '\nassistantHandlers();', { ipcMain: { handle: (name, run) => { handlers[name] = run; } }, trusted: () => true, nodeCommand: async () => structuredClone(report),
+    readFileSync: () => 'login', unlinkSync() {}, join, randomBytes: () => 'x', app: { getPath: () => '/tmp' }, process: { env: {} }, loginPath: () => '', require: () => ({ openTerminal: async () => true }) });
+  const check = async ai => { report = { ais: [{ key: 'agy', command: 'agy', ...ai }] }; return (await handlers['assistant:check']()).ais[0]; };
+  await check({ loggedIn: false });
+  assert.equal(await handlers['assistant:run']({}, 'agy'), true);
+  assert.equal(handlers['assistant:progress']().agy, 'login');
+  await check({ loggedIn: true });
+  assert.equal(handlers['assistant:progress']().agy, 'ready', 'a janela preta ainda aberta não segura o cartão no login');
+  assert.equal((await check({ loggedIn: false, unknown: true })).loggedIn, true, 'sem rede não dá para saber: vale o que já se viu');
+  assert.equal((await check({ loggedIn: false })).loggedIn, false, 'quem saiu da conta aparece fora');
+  assert.equal(handlers['assistant:progress']().agy, undefined);
+  assert.equal((await check({ loggedIn: false, unknown: true })).loggedIn, false);
+});

@@ -3,6 +3,7 @@ import { localStatus } from './server.mjs';
 import { findChrome } from './chrome.mjs';
 import { aiBinary } from '../lib/ai-runtimes.mjs';
 import cli from '../lib/cli-bin.cjs';
+import aiErrors from '../lib/ai-errors.cjs';
 
 export const AGY_LOGIN_NOTE = 'Na janela preta que abriu, aperte Enter. Depois entre na sua conta Google na página do navegador. Quando aqui aparecer Pronto, pode fechar a janela preta.';
 
@@ -93,8 +94,9 @@ fi`.trim())}`;
 export { findChrome };
 
 export async function doctor() {
-  const { connections } = await localStatus({ details: false });
+  const [{ connections }, online] = await Promise.all([localStatus({ details: false }), aiErrors.online()]);
   return {
+    online,
     platform: process.platform, home: homedir(),
     ais: AIS.map(item => {
       const state = connections[item.key];

@@ -39,7 +39,7 @@ export function AiConnectionCard({ item, phase, onConnect, onCopy }) {
     : phase === 'installing' ? 'Instalando…'
     : phase === 'login' ? item.loginNote || 'Agora entre na sua conta na página que abriu no navegador.'
     : failure || (item.unknown ? item.message : item.available ? 'Entre na sua conta' : 'A instalação começa ao conectar.');
-  return <Card>
+  return <Card style={{ paddingBottom: 14 }}>
     <View style={[styles.passwordRow, { paddingVertical: 6 }]}>
       <View style={styles.rowIcon}><Icon name={ready ? 'check' : 'user'} size={16} color={ready ? C.good : C.faint} /></View>
       <View style={{ flex: 1 }}>

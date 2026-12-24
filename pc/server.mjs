@@ -340,7 +340,7 @@ export async function createNode({ directory = dataDirectory(), port = DEFAULT_P
   let checkedAt = Date.now(), checking = null;
   const recheck = () => checking ||= refresh().catch(() => {}).finally(() => { checkedAt = Date.now(); checking = null; });
   const statusTimer = setInterval(() => {
-    const ready = Object.values(current.connections || {}).some(item => item?.loggedIn);
+    const states = Object.values(current.connections || {}), ready = states.some(item => item?.loggedIn) && !states.some(item => item?.unknown);
     if (Date.now() - checkedAt >= (ready ? 5 * 60000 : 20000)) recheck();
   }, 10000);
   // The MyBots window on this computer talks to the phone through the paired phone's connection.

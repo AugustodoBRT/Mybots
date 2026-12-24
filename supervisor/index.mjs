@@ -569,10 +569,11 @@ export async function createSupervisor({ directory = join(homedir(), '.mybots'),
       claudeLimitsAt = Date.now();
       client.limits().then(limits => { db.setLimits('claude', limits); broadcast('connection.changed'); }).catch(() => {});
     };
+    let doubtTimer;
     const refresh = async (force = false) => {
       if (checking) return checking;
       // A disconnected IA is checked again sooner, so installing or logging in shows up without restarting.
-      const ttl = Object.values(connections).every(item => item.loggedIn) ? 300000 : 30000;
+      const ttl = Object.values(connections).every(item => item.loggedIn && !item.unknown) ? 300000 : 30000;
       if (!force && lastCheck && Date.now() - lastCheck < ttl) return;
       checking = (async () => {
         const [codexStatus, claudeStatus, agyStatus, opencodeStatus] = await Promise.all([codex.status(), claude?.status(), agy?.status(), opencode?.status()]);
@@ -608,7 +609,12 @@ export async function createSupervisor({ directory = join(homedir(), '.mybots'),
         if (source.opencode) catalog.push(...await source.opencode.models().catch(() => []));
         models = catalog;
         lastCheck = Date.now();
-      })().finally(() => { lastCheck = Date.now(); checking = null; broadcast('connection.changed'); });
+      })().finally(() => {
+        lastCheck = Date.now(); checking = null; broadcast('connection.changed');
+        // A check that could not tell (no internet) is repeated while the app is open, so an old warning does not stay after it is back.
+        clearTimeout(doubtTimer);
+        if (!closed && sockets?.clients.size && Object.values(connections).some(item => item?.unknown)) { doubtTimer = setTimeout(() => refresh(true).catch(() => {}), 30000); doubtTimer.unref?.(); }
+      });
       return checking;
     };
     // The ChatGPT plan's usage windows: read with the catalog and after each Codex reply, at most once a minute.

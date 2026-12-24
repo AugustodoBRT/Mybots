@@ -97,7 +97,7 @@ function finishResetFiles(db) {
   return complete;
 }
 export async function createSupervisor({ directory = join(homedir(), '.mybots'), port = 3219, release = 'development', importFile,
-  codex = new Codex(), claude = process.env.CLAUDE_BIN ? new Claude(process.env.CLAUDE_BIN) : null, agy = process.env.AGY_BIN ? new Agy(process.env.AGY_BIN) : null, opencode = process.env.OPENCODE_BIN ? new Opencode(process.env.OPENCODE_BIN) : null, execute, heartbeatMs = 60000, stateWaitMs = 1000, kind = process.env.MYBOTS_DEVICE_KIND === 'computer' ? 'computer' : 'phone', notify, approvalMs, bundle: bundleOption, imapOptions, emailPollMs, device: deviceOption, routineTickMs, clock, appFetch, pruneMs = 6 * 3600000, aiUpdateMs = 6 * 3600000 } = {}) {
+  codex = new Codex(), claude = process.env.CLAUDE_BIN ? new Claude(process.env.CLAUDE_BIN) : null, agy = process.env.AGY_BIN ? new Agy(process.env.AGY_BIN) : null, opencode = process.env.OPENCODE_BIN ? new Opencode(process.env.OPENCODE_BIN) : null, execute, heartbeatMs = 60000, stateWaitMs = 1000, kind = process.env.MYBOTS_DEVICE_KIND === 'computer' ? 'computer' : 'phone', notify, approvalMs, bundle: bundleOption, imapOptions, emailPollMs, device: deviceOption, doubtMs = 30000, routineTickMs, clock, appFetch, pruneMs = 6 * 3600000, aiUpdateMs = 6 * 3600000 } = {}) {
   process.umask(0o077);
   mkdirSync(directory, { recursive: true, mode: 0o700 });
   const lock = join(directory, 'supervisor.lock');
@@ -570,6 +570,11 @@ export async function createSupervisor({ directory = join(homedir(), '.mybots'),
       client.limits().then(limits => { db.setLimits('claude', limits); broadcast('connection.changed'); }).catch(() => {});
     };
     let doubtTimer;
+    const recheckDoubt = () => {
+      clearTimeout(doubtTimer);
+      if (closed || !Object.values(connections).some(item => item?.unknown)) return;
+      doubtTimer = setTimeout(() => sockets?.clients.size ? refresh(true).catch(() => {}) : recheckDoubt(), doubtMs); doubtTimer.unref?.();
+    };
     const refresh = async (force = false) => {
       if (checking) return checking;
       // A disconnected IA is checked again sooner, so installing or logging in shows up without restarting.
@@ -612,8 +617,7 @@ export async function createSupervisor({ directory = join(homedir(), '.mybots'),
       })().finally(() => {
         lastCheck = Date.now(); checking = null; broadcast('connection.changed');
         // A check that could not tell (no internet) is repeated while the app is open, so an old warning does not stay after it is back.
-        clearTimeout(doubtTimer);
-        if (!closed && sockets?.clients.size && Object.values(connections).some(item => item?.unknown)) { doubtTimer = setTimeout(() => refresh(true).catch(() => {}), 30000); doubtTimer.unref?.(); }
+        recheckDoubt();
       });
       return checking;
     };

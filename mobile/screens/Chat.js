@@ -293,7 +293,7 @@ export function ChatView({ tourTip, onNewRoutine, onDeliveryStep, memoryVersion,
     </View>
     {dragging ? <View pointerEvents="none" style={styles.dropOverlay}><View style={styles.dropBox}><Icon name="plus" size={28} color={C.accent} /><Text style={styles.dropText}>Solte para anexar à mensagem</Text></View></View> : null}
     <View style={[styles.composerArea, readingColumn, !desktop && !bot.isChief && BOTTOM ? { paddingBottom: BOTTOM + 8 } : null]}>
-      {error ? <Text style={styles.composerError}>A mensagem não foi enviada. Veja o aviso no topo.</Text> : null}
+      {error && draft.trim() ? <Text style={styles.composerError}>A mensagem não foi enviada. Veja o aviso no topo.</Text> : null}
       {memory.memoryless ? <Text style={styles.thinkingStep}>Conversa sem memória</Text> : null}
       {composerError ? <Text style={styles.composerError}>{composerError}</Text> : null}
       {files.length ? <ScrollView horizontal style={styles.fileTray} contentContainerStyle={{ gap: 8 }} keyboardShouldPersistTaps="handled">{files.map((file, index) =>

@@ -9,6 +9,7 @@ export const CHANGELOG = [
     ['correcao', 'Se a internet cair, a conta que você já conectou continua como Pronto, sem pedir para entrar de novo.'],
     ['melhoria', 'Se a internet cair no meio de uma resposta, o bot avisa e continua quando ela volta.'],
     ['correcao', 'No Windows, a página de login do Claude abre também quando o MyBots iniciou junto com o computador.'],
+    ['correcao', 'No computador, abrir o MyBots não mostra mais avisos de erro enquanto ele ainda está ligando.'],
     ['correcao', 'Quem acabou de instalar vai direto para as boas-vindas, sem uma tela de erro e sem as novidades antes.']
   ] },
   { version: '0.94.53', date: '2026-12-23', items: [

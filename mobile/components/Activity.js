@@ -37,7 +37,7 @@ export function ApprovalHistory({ items = [], bots = [], onOrigin, heading = 'Hi
   </>;
 }
 
-export function ActivityFeed({ call, revision, onOrigin, bots = [], targetIds, filterBotId = '', emptyNote = true, heading = null, empty = null }) {
+export function ActivityFeed({ call, revision, onOrigin, bots = [], targetIds, filterBotId = '', emptyNote = true, heading = null, empty = null, waiting = false }) {
   const [state, setState] = useState({ entries: null, error: false });
   const [retry, setRetry] = useState(0);
   const [botId, setBot] = useState('');
@@ -60,7 +60,7 @@ export function ActivityFeed({ call, revision, onOrigin, bots = [], targetIds, f
   const types = Object.entries(ACTIVITY_TYPES).filter(([key]) => entries.some(item => item.type === key));
   const groups = groupActivity(entries, filterBotId || botId, type);
   return <>
-    {state.error ? <><Note>Não consegui atualizar a atividade.</Note><Pill ghost title="Tentar de novo" onPress={() => setRetry(value => value + 1)} /></> : null}
+    {state.error && !waiting ? <><Note>Não consegui atualizar a atividade.</Note><Pill ghost title="Tentar de novo" onPress={() => setRetry(value => value + 1)} /></> : null}
     {heading && groups.length ? <Heading>{heading}</Heading> : null}
     {!targetIds && !filterBotId && (bots.length > 1 || types.length > 1) ? <>
       {bots.length > 1 ? <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.filter} keyboardShouldPersistTaps="handled">

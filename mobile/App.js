@@ -169,6 +169,12 @@ function AppMain() {
   const [logsCopied, setLogsCopied] = useState(false);
   const [initialLoading, setInitialLoading] = useState(true);
   const [connectionBusy, setConnectionBusy] = useState(false);
+  // The window on the computer opens before its supervisor is up. For up to half a minute that is starting, not an error to act on.
+  const [wakeOver, setWakeOver] = useState(false), everConnected = useRef(false);
+  if (data?.supervisorConnected) everConnected.current = true;
+  const starting = desktop && Boolean(data) && !everConnected.current && !wakeOver;
+  useEffect(() => { if (!starting) return undefined; const timer = setTimeout(() => setWakeOver(true), 30000); return () => clearTimeout(timer); }, [starting]);
+  const shownError = starting ? '' : loadError;
   const [sending, setSending] = useState(false);
   const [savingSettings, setSavingSettings] = useState(false);
   const [createVisible, setCreateVisible] = useState(false);
@@ -420,7 +426,7 @@ function AppMain() {
         void resync().catch(error => setLoadError(error.message));
         void prepareSupervisor().catch(error => setLoadError(error.message));
       }
-      else setData(current => current ? { ...current, supervisorConnected: false, connection: { available: false, loggedIn: false, message: desktop ? 'O MyBots do computador reiniciou. Reconectando…' : backendRef.current === 'pc' ? 'Sem conexão com o computador. Ele precisa estar ligado. Reconectando…' : 'A conexão com o MyBots deste celular caiu. Reconectando…' } } : current);
+      else setData(current => current ? { ...current, supervisorConnected: false, connection: { available: false, loggedIn: false, message: desktop ? everConnected.current ? 'O MyBots do computador reiniciou. Reconectando…' : 'O MyBots está abrindo. Leva alguns segundos.' : backendRef.current === 'pc' ? 'Sem conexão com o computador. Ele precisa estar ligado. Reconectando…' : 'A conexão com o MyBots deste celular caiu. Reconectando…' } } : current);
     }
   }), {
     // The window on the computer: a refused token means the page is older than the node's; a fresh page has the right one.
@@ -1042,8 +1048,8 @@ function AppMain() {
   const bellCount = countBell(data || {});
   const chatView = data && bot && !room ? <ChatScreen tourTip={bot.isChief && data.tour ? <TourTip key={`${backend}:${data.reset || ''}:${chiefId}`} tour={data.tour} call={callNotes} onShow={showFeature}
           available={data.supervisorConnected && !deskPage && !menuOpen && !profileId && !maintenanceVisible && !createVisible && !searchVisible && !roomSheet && !sideCreateBot && !sideMenuRoom && !sideRenameRoom &&
-            !confirm && !fileSheet && !data.approvals?.length && !data.decisions?.length && !data.active?.includes(chiefId) && !draft.trim()} /> : null} onNewRoutine={chiefId ? () => draftRoutine(NEW_ROUTINE) : null} connectionBusy={connectionBusy} savedFiles={botFiles} onPin={pinMessage} onReact={reactMessage} onDeleteMessage={deleteMessage} focusMessage={focusMessage} onVisibleMessages={markVisible} voiceTrigger={bot.isChief || !selected ? voiceTrigger : 0} onQueuePause={async (botId, paused) => { await supervisor.current.call('queue.pause', { botId, paused }); await loadSupervisorState(); }} onSteer={async (botId, text) => { await supervisor.current.call('task.steer', { botId, requestId: createId(), text }); await loadSupervisorState(); }} onCancelTask={cancelTask} bot={mode === 'phone' ? { ...bot, messages: chatsRef.current[bot.id]?.messages || [] } : bot} data={data}
-          more={mode === 'phone' && Boolean(chatsRef.current[bot.id]?.more)} onEarlier={() => loadChat({ botId: bot.id }, true).catch(error => setLoadError(nativeMessage(error)))} error={loadError} onLogs={openLogs} draft={draft} setDraft={setDraft} sending={sending} saving={savingSettings || maintenanceBusy} mode={mode}
+            !confirm && !fileSheet && !data.approvals?.length && !data.decisions?.length && !data.active?.includes(chiefId) && !draft.trim()} /> : null} onNewRoutine={chiefId ? () => draftRoutine(NEW_ROUTINE) : null} connectionBusy={connectionBusy || starting} savedFiles={botFiles} onPin={pinMessage} onReact={reactMessage} onDeleteMessage={deleteMessage} focusMessage={focusMessage} onVisibleMessages={markVisible} voiceTrigger={bot.isChief || !selected ? voiceTrigger : 0} onQueuePause={async (botId, paused) => { await supervisor.current.call('queue.pause', { botId, paused }); await loadSupervisorState(); }} onSteer={async (botId, text) => { await supervisor.current.call('task.steer', { botId, requestId: createId(), text }); await loadSupervisorState(); }} onCancelTask={cancelTask} bot={mode === 'phone' ? { ...bot, messages: chatsRef.current[bot.id]?.messages || [] } : bot} data={data}
+          more={mode === 'phone' && Boolean(chatsRef.current[bot.id]?.more)} onEarlier={() => loadChat({ botId: bot.id }, true).catch(error => setLoadError(nativeMessage(error)))} error={shownError} onLogs={openLogs} draft={draft} setDraft={setDraft} sending={sending} saving={savingSettings || maintenanceBusy} mode={mode}
           onBack={desktop || bot.isChief ? null : () => (lastTab.current !== 'home' ? goTab(lastTab.current) : openTeam())}
           memoryVersion={notesVersion} nav={desktop ? null : { menu: () => setMenuOpen(true) }} bell={!desktop && bot.isChief ? { count: bellCount, onPress: () => openSubPage('notifications') } : null} onApprovals={() => openSubPage('notifications')} onMemory={mode === 'phone' && !desktop ? () => setDeskPage('memory') : null} onTeam={openTeam} onTeamBot={id => { setDeskPage(null); openDesktopBot(id); }} onTeamRoom={id => { setDeskPage(null); openDesktopRoom(id); }} onSend={send} onRetry={send} onSettings={saveSettings} onConnection={checkConnection} onProfile={() => { setProfileTab(null); setProfileId(bot.id); }} onRespond={respondApproval} approvalBusy={approvalBusy} onActivity={() => openSubPage('notifications')} onReserve={reserveFor} onDelete={() => deleteBot(bot)}
           onFile={openConversationFile} fileBusy={fileBusy} onDeliveryStep={deliveryStep} incoming={incoming?.botId === bot.id ? incoming : null} onIncoming={() => setIncoming(null)}
@@ -1098,7 +1104,7 @@ function AppMain() {
   };
   const routineProps = { routines: data?.routines, bots: data?.bots, timeZone: data?.timeZone, selected: routineId,
     onSelect: setRoutineId, onDraft: chiefId ? draftRoutine : null, call: callNotes, reload: loadSupervisorState };
-  const teamView = data && <HomeScreen onRoutines={() => openRoutines()} tabs={!desktop} onWeekly={mode === 'phone' ? async () => { await supervisor.current.call('chief.weekly', {}); await loadSupervisorState(); } : null} onMemory={mode === 'phone' && !desktop ? () => setDeskPage('memory') : null} team={team} onHome={goHome} onCreateChief={canCreateChief ? startChief : null} remote={backend === 'pc'} onSearch={openSearch} data={data} error={loadError} onRetry={() => refresh().catch(error => setLoadError(error.message))} onLogs={openLogs}
+  const teamView = data && <HomeScreen onRoutines={() => openRoutines()} tabs={!desktop} onWeekly={mode === 'phone' ? async () => { await supervisor.current.call('chief.weekly', {}); await loadSupervisorState(); } : null} onMemory={mode === 'phone' && !desktop ? () => setDeskPage('memory') : null} team={team} onHome={goHome} onCreateChief={canCreateChief ? startChief : null} remote={backend === 'pc'} onSearch={openSearch} data={data} error={shownError} onRetry={() => refresh().catch(error => setLoadError(error.message))} onLogs={openLogs}
             onCreate={() => setCreateVisible(true)} onOpen={openDesktopBot} onConnection={checkConnection} mode={mode} onProfile={(target, tab) => { setProfileTab(tab || null); setProfileId(target.id); }} onRespond={respondApproval} approvalBusy={approvalBusy} onMaintenance={() => setMaintenanceVisible(true)} onWallet={nativeAvailable && !desktop && backend !== 'pc' ? () => setWalletVisible(true) : undefined} onActivity={() => openSubPage('notifications')}
             update={update} onUpdate={installUpdate} onUpdateDismiss={() => setUpdate(old => ({ ...old, dismissed: true }))}
             onRoom={openDesktopRoom} onNewRoom={() => setRoomSheet({})} />;
@@ -1110,7 +1116,7 @@ function AppMain() {
       onCancelTask={cancelTask} onComplete={completeItem} onRoutines={() => openRoutines()} onGoals={() => openSubPage('goals')} onFeed={() => openSubPage('feed')} onIdeas={() => openSubPage('ideas')} onDraft={chiefCanDraft ? draftForChief : null} onOpenChat={goHome}
       call={callNotes} feedVersion={feedVersion}
       onWeekly={mode === 'phone' ? async () => { await supervisor.current.call('chief.weekly', {}); await loadSupervisorState(); } : null}
-      error={loadError} onRetry={() => refresh().catch(error => setLoadError(error.message))} onLogs={openLogs} onConnection={checkConnection}
+      error={shownError} onRetry={() => refresh().catch(error => setLoadError(error.message))} onLogs={openLogs} onConnection={checkConnection}
       update={update} onUpdate={installUpdate} onUpdateDismiss={() => setUpdate(old => ({ ...old, dismissed: true }))} />
     : pageTab === 'pc' ? <ComputerScreen onMenu={openMenu} onDetailChange={setPcDetail} onNotifications={() => openSubPage('notifications')} bellCount={bellCount} call={(method, params) => supervisor.current.call(method, params)} reload={loadSupervisorState}
       remote={backend === 'pc'} pcLink={currentLink()} pcVia={data?.via} setupBusy={setupBusy} setupError={setupError} pairPc={pairPc} forgetPc={forgetPc} useComputerOnly={useComputerOnly}
@@ -1206,9 +1212,7 @@ function AppMain() {
   onboarding.current = showOnboarding;
   // Just installed on the computer: its own supervisor takes some seconds to start. Until then it is still waking up, not an empty home with an
   // error and a QR on it. After half a minute the usual page shows, with its "Tentar".
-  const [wakeOver, setWakeOver] = useState(false);
-  const waking = desktop && Boolean(data) && !anyBot && !data.supervisorConnected && !showOnboarding && !wakeOver;
-  useEffect(() => { if (!waking) return undefined; const timer = setTimeout(() => setWakeOver(true), 30000); return () => clearTimeout(timer); }, [waking]);
+  const waking = starting && !anyBot && !showOnboarding;
   useFirstUse(!initialLoading && Boolean(data?.supervisorConnected) && anyBot, () => setDeskPage('guide'));
   useEffect(() => desktopBus.on('open-guide', () => { setMaintenanceVisible(false); setDeskReturn(null); setDeskPage('guide'); }), []);
   // The phone's own AIs (inside the app) connect right in the guide.
@@ -1233,7 +1237,7 @@ function AppMain() {
       onCancelTask={cancelTask} onComplete={completeItem} onRoutines={() => openRoutines()} onGoals={() => openSubPage('goals', 'today')} onFeed={() => openSubPage('feed', 'today')} onIdeas={() => openSubPage('ideas', 'today')} onDraft={chiefCanDraft ? draftForChief : null} onOpenChat={() => { setDeskReturn(null); setDeskPage(null); goHome(); }}
       call={callNotes} feedVersion={feedVersion}
       onWeekly={async () => { await supervisor.current.call('chief.weekly', {}); await loadSupervisorState(); }}
-      error={loadError} onRetry={() => refresh().catch(error => setLoadError(error.message))} onLogs={openLogs} onConnection={checkConnection} />,
+      error={shownError} onRetry={() => refresh().catch(error => setLoadError(error.message))} onLogs={openLogs} onConnection={checkConnection} />,
     pc: <ComputerScreen onMenu={() => {}} call={(method, params) => supervisor.current.call(method, params)} reload={loadSupervisorState}
       remote={false} pcLink={currentLink()} pcVia={data?.via} setupBusy={setupBusy} setupError={setupError} pairPc={pairPc} forgetPc={forgetPc} useComputerOnly={useComputerOnly}
       onAsk={text => { if (!chiefId) return; setDeskPage(null); goHome(); setDraft(text); }} onOpenBot={id => { setDeskPage(null); openDesktopBot(id); }} onFileAction={fileAct} fileBusy={fileBusy} fileNote={fileNote} allowShare={false} />,
@@ -1294,7 +1298,7 @@ function AppMain() {
           onSetupPair={!desktop && backend !== 'pc' ? () => { supervisor.current.close(); backendRef.current = null; setBackend(null); setData(null); setSetup(true); } : null}
           onFinished={() => { setDeskPage(null); setDraft(''); navigate({ kind: 'home' }); }} />
       : desktop ? <DesktopShell key={data.reset || 'initial'} fileKey={fileSheet} onFile={openConversationFile} profileOpen={Boolean(profileId)} profilePanel={profileSheet} onProfileClose={() => { setCreateVisible(false); setProfileId(null); }} onBrowserControl={async (botId, who) => { await supervisor.current.call('browser.control', { botId, who }); await loadSupervisorState(); }} onSend={send} fileOpen={!inLibrary && Boolean(fileSheet)} onFileClose={() => { setFileSheet(null); setFileNote(''); }}
-          filePanel={fileSheet ? <FilePreview file={fileSheet} call={(method, params) => supervisor.current.call(method, params)} onClose={() => { setFileSheet(null); setFileNote(''); }} onAction={fileAct} busy={fileBusy} note={fileNote} /> : null} page={deskPage} onPage={nextPage => { if (nextPage === 'me') setMeVisit(value => value + 1); setRoutineId(null); setDeskReturn(null); setDeskPage(nextPage); }} pages={deskPages} data={data} error={loadError} selected={room ? null : selected} roomId={roomId} onConnection={checkConnection}
+          filePanel={fileSheet ? <FilePreview file={fileSheet} call={(method, params) => supervisor.current.call(method, params)} onClose={() => { setFileSheet(null); setFileNote(''); }} onAction={fileAct} busy={fileBusy} note={fileNote} /> : null} page={deskPage} onPage={nextPage => { if (nextPage === 'me') setMeVisit(value => value + 1); setRoutineId(null); setDeskReturn(null); setDeskPage(nextPage); }} pages={deskPages} data={data} starting={starting} error={shownError} selected={room ? null : selected} roomId={roomId} onConnection={checkConnection}
           onOpen={openDesktopBot} onRoom={openDesktopRoom} team={team} onTeam={openTeam} onCreateChief={canCreateChief ? startChief : null} onHome={goHome} onSearch={openSearch} onCreate={() => setCreateVisible(true)} onNewRoom={() => setRoomSheet({})} onNewSideChat={target => setSideCreateBot(target)} onSideMenu={target => setSideMenuRoom(target)}
           onProfile={(target, tab) => { setProfileTab(tab || null); setProfileId(target.id); }} onMaintenance={() => setMaintenanceVisible(true)} onWallet={nativeAvailable && !desktop && backend !== 'pc' ? () => setWalletVisible(true) : undefined} onRespond={respondApproval} approvalBusy={approvalBusy} onComplete={completeItem} call={callNotes}>
           {roomView || chatView || teamView}</DesktopShell>

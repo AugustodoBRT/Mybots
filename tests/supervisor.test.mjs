@@ -241,3 +241,24 @@ test('client reconnects with backoff and reads persisted state after server rest
   await until(() => client.authenticated);
   assert.equal((await client.call('state.get')).bots[0].id, bot.id);
 });
+
+test('um aviso de sem internet some sozinho quando ela volta, com o app aberto', async t => {
+  const path = await mkdtemp(join(tmpdir(), 'mybots-supervisor-')); let online = false, checks = 0;
+  const offline = { available: true, loggedIn: true, unknown: true, message: 'Este aparelho parece estar sem internet.' };
+  const app = await createSupervisor({ directory: path, port: 0, doubtMs: 10, codex: { ...codex, status: async () => { checks++; return online ? codex.status() : offline; } } });
+  const open = async () => { const client = new SupervisorClient({ WebSocketClass: WS }); await client.connect({ port: app.port, token: app.token }); return client; };
+  let client = await open();
+  t.after(async () => { client.close(); await app.close(); await rm(path, { recursive: true, force: true }); });
+  await until(async () => (await client.call('state.get')).connections.codex.unknown);
+  await until(() => checks >= 3);
+  client.close();
+  await new Promise(done => setTimeout(done, 80));
+  const away = checks; await new Promise(done => setTimeout(done, 80));
+  assert.equal(checks, away, 'com o app fechado, não gasta bateria conferindo');
+  client = await open();
+  await until(() => checks > away);
+  online = true;
+  await until(async () => (await client.call('state.get')).connections.codex.message === 'Conectado');
+  const settled = checks; await new Promise(done => setTimeout(done, 60));
+  assert.equal(checks, settled, 'sem dúvida, para de conferir');
+});

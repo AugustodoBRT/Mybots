@@ -481,3 +481,13 @@ test('conversa contínua no navegador real: abre na última mensagem, carrega an
   await runBrowser({ withHistory: true });
   await runBrowser({ withHistory: false });
 });
+
+test('um erro de conexão só diz que a mensagem não foi enviada quando há uma mensagem parada', () => {
+  const { chatMod, render } = loadChatHarness({ desktopMode: true });
+  const bot = { id: 'chief-1', name: 'Pipo', isChief: true, messageCount: 0, messages: [] };
+  const show = draft => render(chatMod.ChatView, { bot, draft, error: 'Sem conexão.', setDraft() {}, sending: false, saving: false, mode: 'phone', more: false, onSend: async () => true,
+    data: { bots: [bot], models: [], connections: {}, presence: {}, active: [], approvals: [], tasks: [], activity: [], browser: {} } });
+  assert.match(show(''), /Sem conexão\./);
+  assert.doesNotMatch(show(''), /não foi enviada/);
+  assert.match(show('Oi'), /não foi enviada/);
+});

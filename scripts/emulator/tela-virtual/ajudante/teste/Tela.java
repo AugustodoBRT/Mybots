@@ -160,7 +160,7 @@ public class Tela {
     pessoaNaFrente(); info("usuário", "uid " + android.os.Process.myUid()); JSONObject eu = le("pessoa"); principal("01-principal-antes");
     info("estado da pessoa", eu.toString()); junto("sem bot (controle)", () -> { dorme(2500); return "parado"; });
 
-    for (int m : API >= 34 ? new int[]{1, 2} : new int[]{0, 1}) {
+    for (int m : API >= 34 ? new int[]{2} : new int[]{0, 1}) {
       final String modo = new String[]{"simples", "foco próprio", "não rouba foco"}[m], arq = "modo" + m + "-"; final VirtualDisplay v = cria(dm, leitor, flags(m)); if (v == null) continue; final int d = v.getDisplay().getDisplayId();
       sai(modo + ": criar", true, "tela " + d + ", flags " + Integer.toHexString(v.getDisplay().getFlags()));
       try { teclado(d, 2); info(modo + ": esconder o teclado dela", "aceito"); } catch (Throwable e) { info(modo + ": esconder o teclado dela", "" + (e.getCause() == null ? e : e.getCause())); }

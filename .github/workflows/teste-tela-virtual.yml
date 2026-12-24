@@ -1,0 +1,45 @@
+name: Teste da tela virtual
+
+# Prova pequena (não faz parte do app): uma tela virtual só do bot, com a pessoa usando a tela principal. Ver scripts/emulator/tela-virtual/.
+on:
+  push:
+    branches: [teste/tela-virtual]
+
+permissions:
+  contents: read
+
+concurrency: { group: tela-virtual, cancel-in-progress: true }
+
+jobs:
+  tela:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        api: ['30', '33', '34', '35', '36', '37.0']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - name: Emulador e ferramentas
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          echo "$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$ANDROID_HOME/cmdline-tools/latest/bin" | tr ':' '\n' >> "$GITHUB_PATH"
+          sdk="$ANDROID_HOME/cmdline-tools/latest/bin"
+          "$sdk/sdkmanager" --list 2>/dev/null | grep -oE "system-images;android-${{ matrix.api }};[a-z0-9_]+;x86_64" | sort -u | tee imagens.txt
+          image=$(grep -m1 ';google_apis;' imagens.txt || grep -m1 ';google_apis' imagens.txt); echo "imagem: $image"
+          yes | "$sdk/sdkmanager" --install platform-tools emulator "$image" 'platforms;android-35' 'build-tools;35.0.0' > sdk.log || { tail -20 sdk.log; exit 1; }
+          echo no | "$sdk/avdmanager" create avd -n teste -k "$image" -d pixel_7
+      - name: Monta
+        run: scripts/emulator/tela-virtual/montar.sh "$ANDROID_HOME/platforms/android-35/android.jar" "$ANDROID_HOME/build-tools/35.0.0" "$RUNNER_TEMP/teste"
+      - name: Liga
+        run: |
+          nohup emulator -avd teste -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot -memory 3072 > emulator.log 2>&1 &
+          timeout 400 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'; sleep 10
+      - name: Teste
+        run: scripts/emulator/tela-virtual/roteiro.sh "$RUNNER_TEMP/teste" saida
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'tela-virtual-${{ matrix.api }}', path: saida/, retention-days: 7 }

@@ -105,19 +105,29 @@ public class Tela {
   interface Trabalho { String faz(); }
   /** Roda o trabalho do bot enquanto a pessoa digita e compara as letras dela com os toques. */
   static void junto(String nome, Trabalho t) {
-    pede("pessoa", "zerar", 0); JSONObject antes = le("pessoa"); Pessoa p = new Pessoa(antes.optInt("teclaX"), antes.optInt("teclaY")); p.start(); dorme(800);
+    boolean pronto = pessoaNaFrente(); pede("pessoa", "zerar", 0); JSONObject antes = le("pessoa"); if (!pronto) { System.out.println("CHECK|" + API + "|INVÁLIDO|" + nome + "|o teclado da pessoa não apareceu antes de começar"); } Pessoa p = new Pessoa(antes.optInt("teclaX"), antes.optInt("teclaY")); p.start(); dorme(800);
     String bot; try { bot = t.faz(); } catch (Throwable e) { bot = "ERRO " + e; }
     dorme(800); p.fim = true; try { p.join(); } catch (InterruptedException e) {} dorme(300);
     JSONObject d = le("pessoa"); int letras = d.optString("texto").length(), toques = p.toques.get(); String eventos = d.optString("eventos").trim();
     sai(nome + ": bot", !bot.contains("ERRO"), bot);
     sai(nome + ": pessoa", letras == toques && toques > 5 && !eventos.matches(".*(SEM_FOCO|SEM_TOPO|PAUSA|PAROU|SOME).*"), "letras " + letras + " de " + toques + "; foco=" + d.optBoolean("foco") + "; " + (eventos.isEmpty() ? "nada mudou" : eventos));
   }
-  static void pessoaNaFrente() { sh("cmd", "activity", "start-activity", "-W", "--display", "0", "-f", "0x10000000", "-n", "teste.pessoa/teste.Campo"); dorme(1200); }
+  /** Põe o app da pessoa na frente, com o teclado aberto: sem isso a medida não vale. */
+  static boolean pessoaNaFrente() {
+    for (int i = 0; i < 4; i++) {
+      sh("cmd", "activity", "start-activity", "-W", "--display", "0", "-f", "0x10000000", "-n", "teste.pessoa/teste.Campo"); dorme(500);
+      JSONObject o = le("pessoa"); if (!o.optBoolean("teclado") || !o.optBoolean("foco")) { toca(0, o.optInt("campoX"), o.optInt("campoY")); dorme(700); o = le("pessoa"); }
+      if (o.optBoolean("teclado") && o.optInt("teclaX") > 0) return true;
+    }
+    return false;
+  }
 
-  static int flags(boolean propria) {
+  static int flags(int modo) {                                                  // 0 simples, 1 foco próprio, 2 foco próprio e sem roubar o da pessoa
+    boolean propria = modo > 0;
     int f = 1 | 1 << 3 | 1 << 6 | 1 << 8;                                     // pública, só o conteúdo dela, com toque, apaga o conteúdo ao sair
     if (API >= 33) f |= 1 << 10 | 1 << 12 | 1 << 13 | (propria ? 1 << 11 : 0); // confiável, sempre desbloqueada, sem marca de toque, grupo próprio
     if (API >= 34 && propria) f |= 1 << 14;                                     // foco próprio
+    if (API >= 34 && modo == 2) f |= 1 << 16;                                  // nunca rouba o foco da tela principal
     return f;
   }
   static void teclado(int d, int politica) throws Exception {
@@ -150,20 +160,20 @@ public class Tela {
     pessoaNaFrente(); info("usuário", "uid " + android.os.Process.myUid()); JSONObject eu = le("pessoa"); principal("01-principal-antes");
     info("estado da pessoa", eu.toString()); junto("sem bot (controle)", () -> { dorme(2500); return "parado"; });
 
-    // Primeiro sem foco nem grupo próprios (o que resta nos Androids antigos), depois com eles.
-    for (boolean propria : API >= 34 ? new boolean[]{false, true} : new boolean[]{true}) {
-      String modo = propria ? "tela própria" : "tela simples"; final VirtualDisplay v = cria(dm, leitor, flags(propria)); if (v == null) continue; final int d = v.getDisplay().getDisplayId();
-      sai(modo + ": criar", true, "tela " + d);
-      final int alvo = d; junto(modo + ": abrir app", () -> { String r = abre(alvo, "-n", "teste.alvo/teste.Campo"); dorme(1000); return (le("alvo").optInt("display", -1) == alvo ? "" : "ERRO ") + "na tela " + le("alvo").optInt("display", -1) + " " + (r.contains("Error") ? r : ""); });
-      info(modo + ": ler por acessibilidade", pede("alvo", "listar", d)); info(modo + ": foto por acessibilidade", pede("alvo", "foto", d)); sh("cp", "/sdcard/Android/data/teste.alvo/files/foto.png", SAIDA + modo.replace(' ', '-') + "-foto-acessibilidade.png");
-      junto(modo + ": acessibilidade", () -> acessibilidade(d));
-      junto(modo + ": toque e teclas, teclado padrão", () -> toqueETeclas(d)); principal(modo.replace(' ', '-') + "-principal-teclado-padrao"); pessoaNaFrente();
+    for (int m : API >= 34 ? new int[]{1, 2} : new int[]{0, 1}) {
+      final String modo = new String[]{"simples", "foco próprio", "não rouba foco"}[m], arq = "modo" + m + "-"; final VirtualDisplay v = cria(dm, leitor, flags(m)); if (v == null) continue; final int d = v.getDisplay().getDisplayId();
+      sai(modo + ": criar", true, "tela " + d + ", flags " + Integer.toHexString(v.getDisplay().getFlags()));
       try { teclado(d, 2); info(modo + ": esconder o teclado dela", "aceito"); } catch (Throwable e) { info(modo + ": esconder o teclado dela", "" + (e.getCause() == null ? e : e.getCause())); }
-      junto(modo + ": toque e teclas, sem teclado", () -> toqueETeclas(d)); principal(modo.replace(' ', '-') + "-principal-sem-teclado"); String s = salva(modo.replace(' ', '-') + "-virtual"); sai(modo + ": print", s.contains("cores") && !s.startsWith("1 "), s);
-      if (propria || API < 34) extras(d);
+      junto(modo + ": abrir app", () -> { String r = abre(d, "-n", "teste.alvo/teste.Campo"); dorme(1000); return (le("alvo").optInt("display", -1) == d ? "" : "ERRO ") + "na tela " + le("alvo").optInt("display", -1) + " " + (r.contains("Error") ? r : ""); });
+      info(modo + ": ler por acessibilidade", pede("alvo", "listar", d)); info(modo + ": foto por acessibilidade", pede("alvo", "foto", d)); sh("cp", "/sdcard/Android/data/teste.alvo/files/foto.png", SAIDA + arq + "foto-acessibilidade.png");
+      junto(modo + ": acessibilidade", () -> acessibilidade(d));
+      junto(modo + ": só texto e clique por acessibilidade", () -> { pede("alvo", "zerar", 0); pede("alvo", "escrever", d); dorme(300); pede("alvo", "clicar", d); dorme(300); JSONObject f = le("alvo"); return (f.optInt("cliques") == 1 && f.optString("texto").startsWith("Olá") ? "" : "ERRO ") + f.optString("texto") + " " + f.optInt("cliques"); });
+      junto(modo + ": toque e teclas", () -> toqueETeclas(d)); principal(arq + "principal"); String s = salva(arq + "virtual"); sai(modo + ": print", s.contains("cores") && !s.startsWith("1 "), s);
+      if (m > 0) extras(d);
       v.release(); dorme(1200); String resta = sh("sh", "-c", "dumpsys activity activities | grep -c 'ActivityRecord.*teste.alvo'"); sai(modo + ": fechar a tela", aFrente(0).contains("teste.pessoa"), "à frente: " + aFrente(0) + "; registros do app do bot que restaram: " + resta);
     }
   }
+  static String energia() { return sh("sh", "-c", "dumpsys power | grep -iE 'wakefulness' | grep -viE 'changing|lock|reason' | tr -s ' \\n' ' '; dumpsys display | grep -oE 'mScreenState=[A-Z]+|mGlobalDisplayState=[A-Z]+' | tr '\\n' ' '"); }
   static void extras(int d) {
     // Um app de verdade, com a pessoa digitando.
     junto("app real (Ajustes)", () -> { abre(d, "-a", "android.settings.SETTINGS"); dorme(1500); String f = aFrente(d); return (f.contains("settings") ? "" : "ERRO ") + "à frente na virtual: " + f; }); salva("app-real-virtual");
@@ -172,8 +182,8 @@ public class Tela {
     abre(d, "-a", "android.settings.SETTINGS"); dorme(1200); sai("mesmo app nas duas telas", aFrente(0).contains("settings") && aFrente(d).contains("settings"), "principal antes: " + antes + "; principal: " + aFrente(0) + "; virtual: " + aFrente(d)); principal("mesmo-app-principal");
     // Celular apagado e depois com senha.
     abre(d, "-n", "teste.alvo/teste.Campo"); dorme(500);
-    sh("input", "keyevent", "223"); dorme(1500); String acordado = sh("sh", "-c", "dumpsys power | grep -m1 mWakefulness="); String r = toqueETeclas(d); String a = acessibilidade(d); sai("celular apagado: toque e teclas", !r.contains("ERRO"), acordado.trim() + "; " + r); sai("celular apagado: acessibilidade", !a.contains("ERRO"), a); info("celular apagado: print", salva("apagado-virtual"));
-    info("depois disso", sh("sh", "-c", "dumpsys power | grep -m1 mWakefulness=").trim());
+    sh("input", "keyevent", "223"); dorme(1500); String acordado = energia(); String r = toqueETeclas(d); String a = acessibilidade(d); sai("celular apagado: toque e teclas", !r.contains("ERRO"), acordado.trim() + "; " + r); sai("celular apagado: acessibilidade", !a.contains("ERRO"), a); info("celular apagado: print", salva("apagado-virtual"));
+    info("depois disso", energia());
     sh("input", "keyevent", "224"); sh("wm", "dismiss-keyguard"); dorme(500); sh("locksettings", "set-pin", "1234"); sh("input", "keyevent", "223"); dorme(1500);
     r = toqueETeclas(d); a = acessibilidade(d); sai("bloqueado com senha: toque e teclas", !r.contains("ERRO"), r); sai("bloqueado com senha: acessibilidade", !a.contains("ERRO"), a); info("bloqueado com senha: abrir app", abre(d, "-a", "android.settings.SETTINGS") + " → " + aFrente(d)); info("bloqueado com senha: print", salva("bloqueado-virtual"));
     sh("input", "keyevent", "224"); dorme(500); principal("bloqueado-principal"); info("tirar a senha", sh("locksettings", "clear", "--old", "1234")); sh("wm", "dismiss-keyguard"); dorme(800); pessoaNaFrente();

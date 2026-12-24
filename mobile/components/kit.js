@@ -118,8 +118,8 @@ export function Group({ rows, style, flat = false, setting = false }) {
   return <View style={[s.card, card, !shown.length && { backgroundColor: 'transparent' }]}><MotionRows rows={shown} render={render} /></View>;
 }
 
-export function Pill({ title, onPress, ghost, icon, disabled, style, color, textStyle }) {
-  return <Action accessibilityRole="button" accessibilityLabel={title} disabled={disabled} onPress={onPress} style={({ pressed }) => [s.pill, ghost && s.pillGhost, disabled && { opacity: 0.4 }, pressed && { opacity: 0.75 }, style]}>
+export function Pill({ title, label = title, onPress, ghost, icon, disabled, style, color, textStyle }) {
+  return <Action accessibilityRole="button" accessibilityLabel={label} disabled={disabled} onPress={onPress} style={({ pressed }) => [s.pill, ghost && s.pillGhost, disabled && { opacity: 0.4 }, pressed && { opacity: 0.75 }, style]}>
     {icon ? <Icon name={icon} size={18} color={ghost ? (color || C.text) : C.accentInk} stroke={2.2} /> : null}
     <Text style={[s.pillText, ghost && { color: color || C.text }, textStyle]}>{title}</Text>
   </Action>;

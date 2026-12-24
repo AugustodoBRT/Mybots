@@ -64,20 +64,58 @@ function nodeCommand(...args) {
     const run = spawn(process.execPath, [join(__dirname, '..', '..', 'pc', 'node.mjs'), ...args], { env: nodeEnvironment(), stdio: ['ignore', 'pipe', 'pipe'] });
     let out = '', err = ''; run.stdout.on('data', data => { out += data; }); run.stderr.on('data', data => { err += data; });
     const timer = setTimeout(() => { run.kill(); reject(new Error('Demorou demais.')); }, 60000);
-    run.on('exit', () => { clearTimeout(timer); try { resolve(JSON.parse(out.trim().split('\n').pop())); } catch { reject(new Error(err.trim().split('\n').pop() || 'Sem resposta.')); } });
+    run.on('error', error => { clearTimeout(timer); reject(error); });
+    run.on('close', code => {
+      clearTimeout(timer);
+      try {
+        if (code !== 0) throw new Error();
+        resolve(JSON.parse(out.trim().split('\n').pop()));
+      } catch { reject(new Error(err.trim().split('\n').pop() || 'Sem resposta.')); }
+    });
   });
 }
-// The in-app guide: which AIs are installed and logged in, and the "Instalar" / "Entrar" buttons. The interface only says
-// which AI; the command run is the doctor's own.
+// The renderer sends only the provider key. The doctor builds the whole command.
 function assistantHandlers() {
-  let report = null;
-  ipcMain.handle('assistant:check', async event => trusted(event) ? report = await nodeCommand('doctor') : null);
-  ipcMain.handle('assistant:run', (event, key, action) => {
+  let report = null, checking = null;
+  const attempts = new Map();
+  const phases = new Set(['installing', 'login', 'ready', 'installFailed', 'loginFailed']);
+  const update = attempt => {
+    if (attempt.finished) return attempt;
+    try {
+      const phase = readFileSync(attempt.file, 'utf8');
+      if (phases.has(phase) && phase !== attempt.phase) {
+        attempt.phase = phase;
+        attempt.at = Date.now();
+      }
+    } catch {}
+    const elapsed = Date.now() - attempt.at;
+    if (attempt.phase === 'opening' && elapsed > 15000) attempt.phase = 'openFailed';
+    else if (elapsed > 10 * 60000) attempt.phase = 'expired';
+    if (['ready', 'installFailed', 'loginFailed', 'openFailed', 'expired'].includes(attempt.phase)) {
+      attempt.finished = true;
+      try { unlinkSync(attempt.file); } catch {}
+    }
+    return attempt;
+  };
+  ipcMain.handle('assistant:check', async event => {
+    if (!trusted(event)) return null;
+    return checking ||= nodeCommand('doctor').then(value => report = value).finally(() => { checking = null; });
+  });
+  ipcMain.handle('assistant:progress', event => trusted(event)
+    ? Object.fromEntries([...attempts].map(([key, attempt]) => [key, update(attempt).phase])) : {});
+  ipcMain.handle('assistant:run', async (event, key) => {
     if (!trusted(event)) return false;
-    const item = report?.ais?.find(ai => ai.key === key); const command = action === 'install' ? item?.install : action === 'login' ? item?.login : null;
-    if (!command) return false;
+    const item = report?.ais?.find(ai => ai.key === key);
+    if (!item?.command || item.loggedIn) return false;
+    const previous = attempts.get(key);
+    if (previous && !update(previous).finished) return true;
+    const file = join(app.getPath('temp'), `mybots-connect-${randomBytes(16).toString('hex')}`);
+    const attempt = { file, phase: 'opening', at: Date.now() };
+    attempts.set(key, attempt);
     const { ELECTRON_RUN_AS_NODE, ...env } = process.env;
-    return require('./terminal').openTerminal(command, { env: { ...env, PATH: loginPath() } });
+    const opened = await require('./terminal').openTerminal(item.command, { statusFile: file, env: { ...env, PATH: loginPath() } });
+    if (!opened) { attempt.phase = 'openFailed'; attempt.finished = true; }
+    return opened;
   });
 }
 async function nodeAnswers() { try { return (await fetch(`${UI}/health`, { signal: AbortSignal.timeout(1500) })).ok; } catch { return false; } }

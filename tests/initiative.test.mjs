@@ -195,7 +195,7 @@ test('a morning summary missed because the device was off does not come at 1 am,
 
 test('a morning summary cut short by the connection leaves no error in the chat, keeps what had arrived and tries again', async t => {
   let down = true;
-  const f = await setup(t, () => { if (down) throw new Error('O Claude não conseguiu se conectar. Confira a internet e tente novamente.'); return 'Marina respondeu sobre a matrícula.'; });
+  const f = await setup(t, () => { if (down) throw new Error('O serviço do Claude está com problema. Tente novamente daqui a pouco.'); return 'Marina respondeu sobre a matrícula.'; });
   f.set(at('2026-12-07T19:30:00')); f.tick();
   f.email('Marina', 'Matrícula fecha sexta');
   f.set(at('2026-12-08T08:00:00')); f.tick();
@@ -214,12 +214,12 @@ test('a morning summary cut short by the connection leaves no error in the chat,
 });
 
 test('without connection all morning it gives up after two more tries; a used-up login stays visible', async t => {
-  let error = 'O Claude não conseguiu se conectar. Confira a internet e tente novamente.';
+  let error = 'O serviço do Claude está com problema. Tente novamente daqui a pouco.';
   const f = await setup(t, () => { throw new Error(error); });
   f.tick();
   for (const time of ['08:00', '08:11', '08:22', '08:33', '08:44']) { f.set(at(`2026-12-08T${time}:00`)); f.tick(); await f.idle(); await until(() => !Object.keys(f.app.initiative.local().runs || {}).length); }
   assert.equal(f.prompts.length, 3); assert.equal(f.chat().length, 0);
-  error = 'Entre no Claude pelo terminal com claude e o comando /login, depois tente novamente.';
+  error = 'Para entrar na sua conta, toque em Conectar em Ajustes → IAs e contas.';
   f.set(at('2026-12-09T08:00:00')); f.tick(); await f.idle();
   await until(() => f.chat().some(item => item.status === 'error'));
 });

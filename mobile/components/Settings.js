@@ -7,11 +7,12 @@ import { BackHandler, View, Text, Pressable, ScrollView, TextInput, useWindowDim
 import { styles } from '../styles';
 import { C, Icon, F, themed } from '../theme';
 import { embeddedEnabled, embeddedSupported, nativeAvailable, passwordsList } from '../native';
-import { desktop, desktopBus } from '../desktop';
+import { desktop, desktopBus, native } from '../desktop';
 import { Avatar, resetLabel, WINDOW_NAMES, PersonName, ComputerPanel, DesktopPair, WidgetRow, PhoneAccess, ScreenOff, UpdateCard, WalletPanel } from './shared';
 import { GoogleAccounts } from './GoogleAccounts';
 import { AiAccounts } from './AiAccounts';
 import { EmbeddedConnect } from './EmbeddedConnect';
+import { ComputerAis } from './Guide';
 import { AiRuntimes } from './AiRuntimes';
 import { RemotePanel } from './Setup';
 import { DesktopUpdate } from './DesktopUpdate';
@@ -234,6 +235,7 @@ function SavedApprovalPermissions({ items, bots, call, reload }) {
 }
 
 export function SettingsSheet({ visible, inline, onClose, a }) {
+  const [advancedAis, setAdvancedAis] = useState(false);
   const { data, mode } = a;
   const phone = mode === 'phone', remote = a.backend === 'pc', shownSheet = Boolean(visible || inline);
   const { width } = useWindowDimensions();
@@ -257,7 +259,7 @@ export function SettingsSheet({ visible, inline, onClose, a }) {
     { key: 'general', icon: 'user', title: 'Geral', summary: 'Seu nome e os perfis dos bots', keywords: ['equipe', 'novo bot', ...bots.map(bot => bot.name)] },
     { key: 'appearance', icon: 'sun', title: 'Aparência', summary: 'Tema claro, escuro ou do sistema', keywords: ['visual', 'cores'] },
     { key: 'initiative', icon: 'bell', title: 'Iniciativa e avisos', summary: 'Resumos, rondas e horário de silêncio', keywords: ['notificações', 'diário', 'vigiar'] },
-    ...(phone ? [{ key: 'ai', icon: 'spark', title: 'IAs e contas', summary: aiSummary(data?.aiAccounts), keywords: ['claude', 'codex', 'antigravity', 'opencode', 'assinatura', 'login', 'instaladas', 'atualizar'] }] : []),
+    ...(phone || native?.ai ? [{ key: 'ai', icon: 'spark', title: 'IAs e contas', summary: aiSummary(data?.aiAccounts), keywords: ['claude', 'codex', 'antigravity', 'opencode', 'assinatura', 'login', 'instaladas', 'atualizar'] }] : []),
     { key: 'connectors', icon: 'apps', title: 'Conectores', summary: 'Serviços e contas que os bots podem usar', keywords: ['gmail', 'agenda google', 'drive', 'e-mail', 'login'] },
     { key: 'browser', icon: 'globe', title: 'Navegador', summary: 'Contas Google e acesso aos sites', keywords: ['chrome', 'gmail', 'google', 'downloads'] },
     { key: 'permissions', icon: 'shield', title: 'Permissões', summary: 'Acesso dos bots, tabelas e limites', keywords: ['github', 'tela', 'comandos', 'orçamento', 'gastos'] },
@@ -307,8 +309,10 @@ export function SettingsSheet({ visible, inline, onClose, a }) {
     if (key === 'initiative') return <InitiativePage value={data?.initiative} memory={data?.memory} call={a.call} reload={a.reload}
       onOpenLibrary={a.openWatches ? () => { onClose(); a.openWatches(); } : null} />;
     if (key === 'ai') return <>
+      {native?.ai ? <ComputerAis onChanged={a.checkConnection || a.reload} /> : remote ? <Note>No MyBots do computador, abra Ajustes → IAs e contas e toque em Conectar.</Note> : null}
       {!remote && embeddedEnabled() ? <EmbeddedConnect connections={data?.connections} reload={a.reload} /> : null}
-      <AiAccounts aiAccounts={data?.aiAccounts} call={a.call} reload={a.reload} /><AiRuntimes call={a.call} />
+      {native?.ai ? <Pill ghost title="Contas extras e atualizações" icon={advancedAis ? 'down' : 'right'} onPress={() => setAdvancedAis(value => !value)} /> : null}
+      {!native?.ai || advancedAis ? <><AiAccounts aiAccounts={data?.aiAccounts} call={a.call} reload={a.reload} /><AiRuntimes call={a.call} /></> : null}
     </>;
     if (key === 'connectors') return <>
       <Heading>Serviços pelo navegador</Heading>
@@ -450,7 +454,7 @@ export function SettingsSheet({ visible, inline, onClose, a }) {
         ].filter(Boolean).join(' · ')}</Text>
         {limit ? <UsageMeter used={limit.used} /> : null}
       </View>) : <Note style={{ textAlign: 'left', paddingHorizontal: 0 }}>Nenhuma leitura de uso disponível.</Note>}
-      {phone ? <Pill title="IAs e contas" ghost onPress={() => setPage('ai')} /> : null}
+      {phone || native?.ai ? <Pill title="IAs e contas" ghost onPress={() => setPage('ai')} /> : null}
     </Card> : null}
     <View style={s.search}>
       <Icon name="search" size={18} color={C.muted} />

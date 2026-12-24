@@ -582,7 +582,7 @@ export async function createSupervisor({ directory = join(homedir(), '.mybots'),
         const extras = {};
         await Promise.all(Object.entries(defaults).flatMap(([key, [client]]) => client ? accounts.list(key).map(async item => {
           const own = new Make[key](client.binary, accounts.env(key, item.id));
-          (extras[key] ||= []).push({ item, client: own, status: await own.status().catch(() => ({ available: false, loggedIn: false })) });
+          (extras[key] ||= []).push({ item, client: own, status: await own.status().catch(() => ({ available: true, loggedIn: false, unknown: true })) });
         }) : []));
         const source = {}, listed = {};
         for (const [key, [client, status]] of Object.entries(defaults)) {
@@ -591,7 +591,7 @@ export async function createSupervisor({ directory = join(homedir(), '.mybots'),
           const ready = status.loggedIn ? { client } : more.find(row => row.status.loggedIn);
           source[key] = ready?.client || null;
           if (!status.loggedIn && ready) defaults[key][1] = { ...status, loggedIn: true, message: 'Conectado por uma conta extra' };
-          listed[key] = [{ id: DEFAULT_ACCOUNT, label: 'Conta principal', loggedIn: Boolean(status.loggedIn), default: true }, ...more.map(row => ({ id: row.item.id, label: row.item.label, loggedIn: Boolean(row.status.loggedIn) }))];
+          listed[key] = [{ id: DEFAULT_ACCOUNT, label: 'Conta principal', loggedIn: Boolean(status.loggedIn), ...(status.unknown ? { unknown: true } : {}), default: true }, ...more.map(row => ({ id: row.item.id, label: row.item.label, loggedIn: Boolean(row.status.loggedIn), ...(row.status.unknown ? { unknown: true } : {}) }))];
         }
         aiLocal = listed;
         connections.codex = defaults.codex[1]; if (claude) connections.claude = defaults.claude[1]; if (agy) connections.agy = defaults.agy[1]; if (opencode) connections.opencode = defaults.opencode[1];

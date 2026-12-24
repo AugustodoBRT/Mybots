@@ -38,7 +38,7 @@ export function AiAccounts({ aiAccounts, call, reload }) {
           <View style={styles.passwordRow}>
             <View style={styles.rowIcon}><Icon name="user" size={16} color={item.loggedIn ? C.accent : C.faint} /></View>
             <View style={{ flex: 1 }}><Text style={styles.limitName}>{item.label}</Text>
-              <Text style={styles.limitMeta}>{item.loggedIn ? 'Conectada' : item.default ? 'Sem login' : 'Aguardando o login'}</Text></View>
+              <Text style={styles.limitMeta}>{item.loggedIn ? 'Conectada' : item.unknown ? 'Verificação pendente' : item.default ? 'Sem login' : 'Aguardando o login'}</Text></View>
           </View>
           {item.default ? null : <View style={{ flexDirection: 'row', gap: 14, flexWrap: 'wrap', marginTop: 4 }}>
             {item.loggedIn ? null : <Pressable accessibilityRole="button" disabled={busy} onPress={async () => { const result = await run(() => act(where, 'command', { provider, id: item.id })); if (result?.command) setCommand({ where, provider, id: item.id, text: result.command }); }} style={styles.stopButton}><Icon name="bolt" size={13} color={C.accent} /><Text style={[styles.stopText, { color: C.accent }]}>Como entrar</Text></Pressable>}

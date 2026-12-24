@@ -87,7 +87,7 @@ const handoffKey = (botId, roomId) => 'session.handoff.' + (roomId ? roomId + '.
 export const HANDOFF_CHARS = 6000;
 // The answer the Chefe gives when one of its own rounds found nothing to tell (initiative.mjs SILENT).
 /** Errors that pass by themselves: the connection, the computer going away, a restart. */
-export const PASSING_FAILURE = /não conseguiu se conectar|desconectou durante|foi interrompido durante|Confira a internet/i;
+export const PASSING_FAILURE = /não conseguiu se conectar|desconectou durante|foi interrompido durante|Confira a internet|O serviço do .+ está com problema|Uma ferramenta local não respondeu|demorou para responder/i;
 const SILENT_REPLY = /^\s*\[NADA\]\s*\.?\s*$/i;
 const initiativeText = text => String(text || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
   .replace(/[^\p{L}\p{N}]+/gu, ' ').trim();

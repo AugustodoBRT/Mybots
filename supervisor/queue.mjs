@@ -10,7 +10,7 @@ import agyRunner from '../lib/agy-runner.cjs';
 import opencodeRunner from '../lib/opencode-runner.cjs';
 import { promptFor } from '../mobile/local.js';
 import { aiBinary } from '../lib/ai-runtimes.mjs';
-import { friendlyError } from '../lib/codex.mjs';
+import aiErrors from '../lib/ai-errors.cjs';
 import { PROVIDERS, PROVIDER_NAMES } from '../lib/models.mjs';
 import { now } from './database.mjs';
 import { processIdentity, stopOrphan } from './process.mjs';
@@ -26,7 +26,7 @@ export const runReply = (bot, prompt, options) => {
   return provider === 'claude' ? claudeRunner.runReply(bot, prompt, { ...withAccount, binary: aiBinary('claude') })
     : provider === 'agy' ? agyRunner.runReply(bot, prompt, { ...withAccount, binary: aiBinary('agy') })
     : provider === 'opencode' ? opencodeRunner.runReply(bot, prompt, { ...withAccount, binary: aiBinary('opencode') })
-    : runner.runReply(bot, prompt, { ...withAccount, binary: aiBinary('codex') });
+    : runner.runReply(bot, prompt, { ...withAccount, binary: aiBinary('codex') }).catch(async error => { throw await aiErrors.explain(error, 'ChatGPT'); });
 };
 
 // Why a running turn was stopped by the supervisor instead of the person, and what the conversation says.
@@ -41,9 +41,9 @@ const STEER_NOTE = 'A pessoa interrompeu a tarefa em andamento para corrigir o r
 
 // A subscription limit (or quota) ending, as the runners' errors and the raw CLI output say it.
 // The IA no longer has the session the app kept for the bot (its file was removed, or the run died before saving it).
-const SESSION_GONE = /no rollout found for thread|no conversation found with session id|abriu outra (conversa|sessão)|session not found/i;
+const SESSION_GONE = /no rollout found for thread|no conversation found with session id|abriu outra (conversa|sessão)|session not found|não encontrou a sessão anterior da conversa/i;
 // The IA lost its login on this device: it stops before doing anything, so another IA can take the turn.
-const NO_LOGIN = /not logged in|please run \/login|invalid authentication|oauth token has expired|Entre no Claude pelo terminal/i;
+const NO_LOGIN = /not logged in|please run \/login|invalid authentication|oauth token has expired|Para entrar na sua conta, toque em Conectar/i;
 const LIMIT = /usage.limit|limite de uso|rate.limit|limit reached|insufficient_quota|\bquota\b|\b429\b/i;
 
 // How much of a private chat a new IA session reads at most (promptFor keeps what fits in its size budget).
@@ -284,7 +284,7 @@ export class Queue extends EventEmitter {
         const stopped = controller.signal.aborted && STOPPED[controller.signal.reason];
         // The subscription ran out with no reserve left: the conversation shows which IA, so the app can offer another one or waiting.
         const limit = !controller.signal.aborted && LIMIT.test(`${error.output || ''}\n${error.message || ''}`) ? (PROVIDERS.includes(error.provider) ? error.provider : this.db.bot(task.bot_id)?.provider || 'codex') : null;
-        const detail = controller.signal.aborted ? stopped || (controller.signal.reason === 'steer' ? STEERED : 'Pedido cancelado.') : limit ? `O limite do ${PROVIDER_NAMES[limit] || 'Codex'} acabou.` : error.output ? friendlyError(error.output) : error.message;
+        const detail = controller.signal.aborted ? stopped || (controller.signal.reason === 'steer' ? STEERED : 'Pedido cancelado.') : limit ? `O limite do ${PROVIDER_NAMES[limit] || 'Codex'} acabou.` : error.output ? (await aiErrors.classify(error.output, PROVIDER_NAMES[error.provider || this.db.bot(task.bot_id)?.provider] || 'ChatGPT')).message : error.message;
         // Files already sent stay in the conversation even when the turn fails afterwards.
         this.db.finish(task.id, controller.signal.aborted && !stopped ? 'cancelled' : 'failed', { attachments: this.tools?.takeOutgoing(task.id) || [], ...(limit ? { limit } : {}) }, detail);
       } finally {

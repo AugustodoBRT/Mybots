@@ -80,7 +80,7 @@ test('agy: another conversation than the saved one, a failed turn and a bad id a
   const other = await fake(t, 'agy', `console.log(JSON.stringify({ event: 'init', conversation_id: '11111111-1111-4111-8111-111111111111', init: {} }));`);
   await assert.rejects(agyRunner.runReply({ model: 'm', codexSessionId: CONVERSATION }, 'oi', { binary: other.binary }), error => /abriu outra conversa/.test(error.message) && error.codexSessionId === CONVERSATION);
   const failing = await fake(t, 'agy', `console.log(JSON.stringify({ event: 'init', conversation_id: ${JSON.stringify(CONVERSATION)}, init: {} }));\nconsole.log(JSON.stringify({ event: 'result', result: { status: 'ERROR', response: '429 quota exceeded' } })); process.exit(1);`);
-  await assert.rejects(agyRunner.runReply({ model: 'm' }, 'oi', { binary: failing.binary }), /limite de uso do Antigravity/);
+  await assert.rejects(agyRunner.runReply({ model: 'm' }, 'oi', { binary: failing.binary }), /limite de uso do Gemini/);
   assert.throws(() => agyRunner.agyArguments({ model: 'm', codexSessionId: '../etc' }, 'x'), /inválido/);
   await assert.rejects(agyRunner.runReply({ model: 'm' }, 'oi', { binary: '/nao/existe/agy' }), /não foi encontrado/);
 });
@@ -195,8 +195,8 @@ test('every IA turn hides the logins of the other IAs and keeps its own', async 
 test('a wrapper that finds no agy or opencode (exit 127) reads as not installed, not as a login problem', async t => {
   const { Agy } = await import('../lib/agy.mjs'); const { Opencode } = await import('../lib/opencode.mjs');
   const missing = await fake(t, 'wrapper', 'process.exit(127);');
-  { const status = await new Agy(missing.binary).status(); assert.equal(status.available, false); assert.equal(status.loggedIn, false); assert.match(status.message, /Instale o Antigravity de linha de comando \(agy\): curl -fsSL https:\/\/antigravity.google\/cli\/install.sh/); }
-  assert.deepEqual(await new Opencode(missing.binary).status(), { available: false, loggedIn: false, message: 'Instale o opencode para usá-lo.' });
+  { const status = await new Agy(missing.binary).status(); assert.equal(status.available, false); assert.equal(status.loggedIn, false); assert.match(status.message, /Conecte o Gemini em Ajustes → IAs e contas/); }
+  assert.deepEqual(await new Opencode(missing.binary).status(), { available: false, loggedIn: false, message: 'Conecte o opencode em Ajustes → IAs e contas.' });
   await assert.rejects(agyRunner.runReply({ model: 'm' }, 'oi', { binary: missing.binary }), /não foi encontrado/);
   await assert.rejects(opencodeRunner.runReply({ model: 'a/b' }, 'oi', { binary: missing.binary }), /não foi encontrado/);
 });

@@ -1,3 +1,4 @@
+import aiErrors from '../lib/ai-errors.cjs';
 import { createRequire } from 'node:module';
 const { JobProcs } = createRequire(import.meta.url)('../lib/job-runner.cjs');
 import { personInput as cleanPersonInput } from '../supervisor/browser.mjs';
@@ -160,32 +161,40 @@ export function sandboxFor(provider, home = homedir(), bwrap = ['/usr/bin/bwrap'
     ...[...new Set([...hidden, ...desktop])].flatMap(path => ['--tmpfs', path]), ...[...new Set([...sockets, ...secretFiles])].flatMap(path => ['--ro-bind', '/dev/null', path]), ...folders, ...devices];
 }
 
-const local = { codex: new Codex(), claude: new Claude(process.env.CLAUDE_BIN || 'claude'), agy: new Agy(), opencode: new Opencode() };
-const clientFor = (provider, env) => provider === 'codex' ? new Codex(undefined, env) : provider === 'claude' ? new Claude(process.env.CLAUDE_BIN || 'claude', env) : provider === 'agy' ? new Agy(undefined, env) : new Opencode(undefined, env);
+const local = { codex: new Codex(), claude: new Claude(), agy: new Agy(), opencode: new Opencode() };
+const clientFor = (provider, env) => provider === 'codex' ? new Codex(undefined, env) : provider === 'claude' ? new Claude(undefined, env) : provider === 'agy' ? new Agy(undefined, env) : new Opencode(undefined, env);
 /**
  * Which IAs are logged in on this computer, and their models, for the phone to show and check. An IA counts as connected when any of
  * its accounts is (the IA's own login, or an extra one made in lib/accounts.mjs); `accounts` lists each one's state.
  */
-export async function localStatus() {
+export async function localStatus({ details = true } = {}) {
   const connections = {}, models = [], list = {};
   // All the IAs at once: one that is slow to answer (first run, antivirus) does not hold the others back.
   const checked = await Promise.all(Object.entries(local).map(async ([key, own]) => [key, await Promise.all([{ id: DEFAULT_ACCOUNT, label: 'Conta principal', client: own }, ...accounts.list(key).map(item => ({ id: item.id, label: item.label, client: clientFor(key, accounts.env(key, item.id)) }))]
-    .map(async row => ({ ...row, status: await row.client.status().catch(() => ({ available: false, loggedIn: false })) })))]));
+    .map(async row => {
+      const status = await row.client.status().catch(() => ({ available: true, loggedIn: false, unknown: true, message: 'Não consegui verificar a conta agora.' }));
+      const id = key + '/' + row.id;
+      if (!status.unknown) {
+        if (status.loggedIn) recentLogins.set(id, Date.now()); else recentLogins.delete(id);
+      } else if (Date.now() - recentLogins.get(id) < 300000) status.loggedIn = true;
+      return { ...row, status };
+    }))]));
   for (const [key, rows] of checked) {
     const first = rows.find(row => row.status.loggedIn);
     connections[key] = first ? { ...first.status, loggedIn: true } : rows[0].status;
-    list[key] = rows.map(row => ({ id: row.id, label: row.label, loggedIn: Boolean(row.status.loggedIn), ...(row.id === DEFAULT_ACCOUNT ? { default: true } : {}) }));
-    if (first) models.push(...(await first.client.models().catch(() => [])).map(item => ({ ...item, provider: key === 'codex' ? item.provider : key })));
+    list[key] = rows.map(row => ({ id: row.id, label: row.label, loggedIn: Boolean(row.status.loggedIn), ...(row.status.unknown ? { unknown: true } : {}), ...(row.id === DEFAULT_ACCOUNT ? { default: true } : {}) }));
+    if (first && details) models.push(...(await first.client.models().catch(() => [])).map(item => ({ ...item, provider: key === 'codex' ? item.provider : key })));
   }
   // Antigravity says its usage windows only when asked (agy -p /usage): read at most every 10 minutes, so the window shows them
   // before the first reply too. Codex and Claude bring theirs with each reply.
   const limits = {};
-  if (connections.agy?.loggedIn && Date.now() - agyLimits.at > 600000) {
+  if (details && connections.agy?.loggedIn && Date.now() - agyLimits.at > 600000) {
     agyLimits.at = Date.now(); agyLimits.value = await local.agy.limits().catch(() => agyLimits.value);
   }
   if (connections.agy?.loggedIn && agyLimits.value) limits.agy = agyLimits.value;
   return { connections, models, accounts: list, ...(Object.keys(limits).length ? { limits } : {}) };
 }
+const recentLogins = new Map();
 const agyLimits = { at: 0, value: null };
 
 const FILE_TYPES = { pdf: 'application/pdf', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', txt: 'text/plain', csv: 'text/csv', json: 'application/json', html: 'text/html', zip: 'application/zip', mp3: 'audio/mpeg', mp4: 'video/mp4', doc: 'application/msword', xls: 'application/vnd.ms-excel', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation' };
@@ -569,7 +578,9 @@ export async function createNode({ directory = dataDirectory(), port = DEFAULT_P
         // Antigravity brings no usage with its replies: the status (which reads it at most every 10 minutes) goes again after one.
         if (bot.provider === 'agy') refresh().catch(() => {});
       } catch (error) {
-        send({ type: 'failed', id: message.id, error: controller.signal.reason === 'panic' ? 'Resposta interrompida pela tecla de pânico no computador.' : error.message, ...(error.output ? { output: String(error.output).slice(-20000) } : {}), ...(error.codexSessionId ? { codexSessionId: error.codexSessionId } : {}) });
+        if (error.output) await aiErrors.explain(error, { codex: 'ChatGPT', claude: 'Claude', agy: 'Gemini', opencode: 'opencode' }[run.bot.provider] || 'ChatGPT');
+        if (error.kind) log(`Falha da IA (${error.kind}): ${error.diagnostic || 'sem detalhe reconhecido'}`);
+        send({ type: 'failed', id: message.id, error: controller.signal.reason === 'panic' ? 'Resposta interrompida pela tecla de pânico no computador.' : error.message, ...(error.codexSessionId ? { codexSessionId: error.codexSessionId } : {}) });
       } finally {
         if (message.mold === true && run.workspace) rmSync(join(run.workspace, '.mybots-molde.png'), { force: true });
         runs.delete(message.id); controls.delete(run); if (owner === run) owner = null;

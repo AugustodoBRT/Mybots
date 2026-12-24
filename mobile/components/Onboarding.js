@@ -346,14 +346,14 @@ export function Onboarding({ data, remote = false, call, reload, onCheckConnecti
 
         {step === 2 ? <View style={{ flex: 1 }}>
           <ScrollView style={{ flex: 1 }} contentContainerStyle={s.body} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-            {anyAiConnected ? <View style={s.readyCard}>
+            {anyAiConnected && !native?.ai ? <View style={s.readyCard}>
               <Icon name="check" size={20} color={C.accent} stroke={2.4} />
               <Text style={s.readyText}>Pronto: {connectedProviders.map(key => PROVIDER_NAMES[key] || key).join(', ')} conectado.</Text>
             </View> : null}
             {nativeAvailable && !desktop && !remote && embeddedEnabled()
               ? <EmbeddedConnect connections={data?.connections} reload={reload} />
               : desktop && native?.ai
-                ? <ComputerAis onChanged={reload} />
+                ? <ComputerAis onChanged={onCheckConnection || reload} />
                 : <Card>
                     {providerList.map((key, index) => {
                       const [title, sub, badgeBg, letter] = providerDetails[key];
@@ -371,7 +371,7 @@ export function Onboarding({ data, remote = false, call, reload, onCheckConnecti
                       </View>;
                     })}
                   </Card>}
-            {!anyAiConnected && remote ? <Note>As IAs ficam no seu computador. Conecte uma por lá quando quiser conversar.</Note> : null}
+            {!anyAiConnected && remote ? <Note>No MyBots do computador, abra Ajustes → IAs e contas e toque em Conectar.</Note> : null}
             {!anyAiConnected && onCheckConnection ? <Pill ghost icon="refresh" title="Verificar novamente" onPress={onCheckConnection} /> : null}
           </ScrollView>
           <View style={s.footer}>

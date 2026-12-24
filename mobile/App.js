@@ -1056,7 +1056,7 @@ function AppMain() {
     try { await supervisor.current.call('google.login', { botId, account }); await loadSupervisorState(); }
     catch (error) { setLoadError(error.message); throw error; }
   };
-  const settingsContext = { data, mode, googleLogin, resetApp, call: (method, params) => supervisor.current.call(method, params), reload: loadSupervisorState,
+  const settingsContext = { data, mode, googleLogin, resetApp, call: (method, params) => supervisor.current.call(method, params), reload: loadSupervisorState, checkConnection,
       busy: maintenanceBusy, text: maintenanceText, setText: setMaintenanceText, backupNames, setBackupNames, maintenance, saveBackup, restoreBackup, update, checkUpdate, installUpdate,
       openProfile: (bot, tab) => { setProfileTab(tab || null); setProfileId(bot.id); }, openChief: goHome,
       openWatches: () => setDeskPage('library-watches'), onCreate: () => setCreateVisible(true), openWallet: () => setWalletVisible(true), readDeviceInfo, copyText: copyLogText,

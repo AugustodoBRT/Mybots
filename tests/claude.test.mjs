@@ -89,7 +89,7 @@ test('Claude conversation keeps one session, resumes it, and switching IA starts
   assert.equal(failed.provider, 'claude');
   const sent = await app.rpc('chat.send', { botId: bot.id, requestId: randomUUID(), text: 'FALHE agora' });
   await until(() => ['done', 'failed'].includes(app.db.task(sent.taskId).state));
-  assert.match(app.db.task(sent.taskId).error, /\/login/);
+  assert.match(app.db.task(sent.taskId).error, /Conectar em Ajustes → IAs e contas/);
   // The CLI confirmed the new session before failing, so the next message resumes it.
   const last = (await fake.calls()).at(-1).args; assert.equal(app.db.bot(bot.id).codexSessionId, last[last.indexOf('--session-id') + 1]);
 });
@@ -99,10 +99,10 @@ test('a different session from Claude is refused, a missing CLI is explained, an
   await assert.rejects(claudeRunner.runReply({ model: 'opus' }, 'Oi', { binary: fake.binary }), /outra sessão/);
   await assert.rejects(claudeRunner.runReply({ model: 'opus' }, 'Oi', { binary: join(tmpdir(), 'nao-existe-' + randomUUID()) }), /não foi encontrado/);
   const directory = await mkdtemp(join(tmpdir(), 'mybots-claude-out-'));
-  const app = await createSupervisor({ directory, port: 0, codex, claude: { status: async () => ({ available: true, loggedIn: false, message: 'Entre no Claude pelo terminal com claude e /login.' }), models: claude.models } });
+  const app = await createSupervisor({ directory, port: 0, codex, claude: { status: async () => ({ available: true, loggedIn: false, message: 'Para entrar na sua conta, toque em Conectar em Ajustes → IAs e contas.' }), models: claude.models } });
   t.after(async () => { await app.close(); await rm(directory, { recursive: true, force: true }); });
   const bot = await app.rpc('bot.create', { name: 'Sol', provider: 'claude', model: 'haiku' });
-  await assert.rejects(app.rpc('chat.send', { botId: bot.id, requestId: randomUUID(), text: 'Oi' }), /\/login/);
+  await assert.rejects(app.rpc('chat.send', { botId: bot.id, requestId: randomUUID(), text: 'Oi' }), /Conectar em Ajustes → IAs e contas/);
   assert.equal(app.state().connection.message, 'Codex conectado');
   assert.equal(app.state().connections.claude.loggedIn, false);
 });

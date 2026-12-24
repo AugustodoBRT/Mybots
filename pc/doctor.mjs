@@ -1,37 +1,107 @@
-import { existsSync } from 'node:fs';
-import { join } from 'node:path';
 import { homedir } from 'node:os';
-import { execFile } from 'node:child_process';
 import { localStatus } from './server.mjs';
 import { findChrome } from './chrome.mjs';
 import { aiBinary } from '../lib/ai-runtimes.mjs';
 import cli from '../lib/cli-bin.cjs';
 
-// What the first-run assistant shows: which AIs are installed and logged in on this computer, and whether Chrome is there.
-export const AIS = [
-  // On Windows a new PowerShell refuses npm's .ps1 launchers (scripts are disabled by default); the .cmd one always runs.
-  { key: 'claude', name: 'Claude Code', install: process.platform === 'win32' ? 'irm https://claude.ai/install.ps1 | iex' : 'npm install -g @anthropic-ai/claude-code', login: 'claude auth login', link: 'https://claude.com/claude-code' },
-  { key: 'codex', name: 'Codex (ChatGPT)', install: 'npm install -g @openai/codex', login: process.platform === 'win32' ? 'codex.cmd login' : 'codex login', link: 'https://github.com/openai/codex' },
-  // The command-line Antigravity (agy), not the Antigravity app: the official installer of each system (antigravity.google/docs/getting-started).
-  { key: 'agy', name: 'Antigravity (agy)', install: process.platform === 'win32' ? 'irm https://antigravity.google/cli/install.ps1 | iex' : 'curl -fsSL https://antigravity.google/cli/install.sh | bash', login: 'agy', link: 'https://antigravity.google/docs/getting-started' },
-  { key: 'opencode', name: 'opencode', install: 'npm install -g opencode-ai', login: process.platform === 'win32' ? 'opencode.cmd auth login' : 'opencode auth login', link: 'https://opencode.ai' }
-];
+export const AGY_LOGIN_NOTE = 'Na janela que abriu, selecione a primeira opção, para entrar com a conta Google, e pressione Enter. Escolha seu plano se a janela pedir. Termine no navegador. Quando o cartão mostrar Pronto, pode fechar esta janela.';
+
+const shellQuote = value => "'" + String(value).replaceAll("'", "'\\''") + "'";
+const psQuote = value => "'" + String(value).replaceAll("'", "''") + "'";
+
+export function assistants(platform = process.platform) {
+  const windows = platform === 'win32';
+  return [
+    { key: 'codex', name: 'ChatGPT', program: 'Codex', install: windows ? "$env:CODEX_NON_INTERACTIVE='1'; irm https://chatgpt.com/codex/install.ps1 | iex" : 'script=$(curl -fsSL https://chatgpt.com/codex/install.sh) && printf "%s\\n" "$script" | CODEX_NON_INTERACTIVE=1 sh', login: 'codex login', link: 'https://github.com/openai/codex' },
+    { key: 'claude', name: 'Claude', program: 'Claude Code', install: windows ? 'irm https://claude.ai/install.ps1 | iex' : 'npm install -g @anthropic-ai/claude-code', login: 'claude auth login', link: 'https://claude.com/claude-code' },
+    { key: 'agy', name: 'Gemini', program: 'Antigravity', install: windows ? 'irm https://antigravity.google/cli/install.ps1 | iex' : 'script=$(curl -fsSL https://antigravity.google/cli/install.sh) && printf "%s\\n" "$script" | bash', login: 'agy', link: 'https://antigravity.google/docs/getting-started', loginNote: AGY_LOGIN_NOTE },
+    { key: 'opencode', name: 'opencode', install: windows ? 'npm.cmd install -g opencode-ai' : 'npm install -g opencode-ai', login: 'opencode auth login', loginNote: 'Na janela que abriu, escolha o serviço da sua conta e siga as instruções para entrar.', link: 'https://opencode.ai' }
+  ];
+}
+
+export const AIS = assistants();
+
+export function connectCommand(item, { platform = process.platform, binary = item.key, folders = [] } = {}) {
+  const install = `O MyBots está instalando o ${item.name}. Não feche esta janela.`;
+  const login = item.loginNote || 'Agora entre na sua conta na página que abriu no navegador.';
+  const ready = 'Tudo certo. Pode fechar esta janela.';
+  const installError = `Não consegui instalar ${item.name}. Volte ao MyBots e toque em Tentar de novo.`;
+  const loginError = 'A conexão da conta não foi concluída. Volte ao MyBots e toque em Tentar de novo.';
+  const args = item.login.split(' ').slice(1).join(' ');
+  const verify = { codex: 'login status', claude: 'auth status', agy: 'models' }[item.key];
+  if (platform === 'win32') {
+    const installer = psQuote("$ErrorActionPreference = 'Stop'; " + item.install + "; if (-not $? -or $LASTEXITCODE) { exit 1 }");
+    const find = /[\\/]/.test(binary) ? `$program = ${psQuote(binary)}` : `
+      $program = Get-Command -Name ${psQuote(binary + '.exe')}, ${psQuote(binary + '.cmd')} -CommandType Application -ErrorAction SilentlyContinue |
+        Where-Object { $_.Source -notmatch '\\\\WindowsApps\\\\' } | Select-Object -First 1 -ExpandProperty Source`;
+    return `
+function etapa($state, $text) {
+  if ($env:MYBOTS_CONNECT_STATUS) { [IO.File]::WriteAllText($env:MYBOTS_CONNECT_STATUS, $state) }
+  Write-Host $text
+}
+$ErrorActionPreference = 'Stop'
+try {
+  ${find}
+  if (${item.available ? '$false' : '$true'} -and -not $program) {
+    etapa installing ${psQuote(install)}
+    $LASTEXITCODE = 0
+    & powershell.exe -NoProfile -ExecutionPolicy Bypass -Command ${installer}
+    if (-not $? -or $LASTEXITCODE -ne 0) { throw 'install' }
+    $env:Path = (@($env:Path, [Environment]::GetEnvironmentVariable('Path', 'User')) + @(${folders.map(psQuote).join(', ')})) -join ';'
+    ${find}
+  }
+  if (-not $program -or -not (Test-Path -LiteralPath $program)) { throw 'install' }
+} catch { etapa installFailed ${psQuote(installError)}; return }
+try {
+  etapa login ${psQuote(login)}
+  $ErrorActionPreference = 'Continue'
+  $LASTEXITCODE = 0
+  & $program ${args}
+  if (-not $? -or $LASTEXITCODE -ne 0) { throw 'login' }
+  ${verify ? `& $program ${verify} 2>&1 | Out-Null; if ($LASTEXITCODE -ne 0) { throw 'login' }` : ''}
+  etapa ready ${psQuote(ready)}
+} catch { etapa loginFailed ${psQuote(loginError)} }
+`.trim();
+  }
+  return `sh -c ${shellQuote(`
+step() {
+  if [ -n "$MYBOTS_CONNECT_STATUS" ]; then printf '%s' "$1" > "$MYBOTS_CONNECT_STATUS"; fi
+  printf '%s\\n' "$2"
+}
+PATH="$PATH:\${CODEX_INSTALL_DIR:-$HOME/.local/bin}:$HOME/.local/bin:$HOME/.agy/bin"
+export PATH
+if ! command -v ${shellQuote(binary)} >/dev/null 2>&1; then
+  ${item.available ? `step installFailed ${shellQuote(installError)}; exit 1` : `
+  step installing ${shellQuote(install)}
+  if ! ( ${item.install} ) || ! command -v ${shellQuote(binary)} >/dev/null 2>&1; then
+    step installFailed ${shellQuote(installError)}
+    exit 1
+  fi`}
+fi
+step login ${shellQuote(login)}
+if ${shellQuote(binary)} ${args}${verify ? ` && ${shellQuote(binary)} ${verify} >/dev/null 2>&1` : ''}; then
+  step ready ${shellQuote(ready)}
+else
+  step loginFailed ${shellQuote(loginError)}
+  exit 1
+fi`.trim())}`;
+}
 
 export { findChrome };
 
-function windowsLogin(item) {
-  if (process.platform !== 'win32') return {};
-  const file = cli.locateCommand(aiBinary(item.key)); if (!file) return {};
-  const [, ...rest] = item.login.replace(/^(\S+)\.cmd/, '$1').split(' ');
-  return { login: ['&', `"${file}"`, ...rest].join(' ') };
-}
-
 export async function doctor() {
-  const { connections } = await localStatus();
+  const { connections } = await localStatus({ details: false });
   return {
     platform: process.platform, home: homedir(),
-    // On Windows the login goes by the full path: installers often leave their folder out of the PATH of a new terminal.
-    ais: AIS.map(item => ({ ...item, ...windowsLogin(item), available: connections[item.key]?.available === true, loggedIn: connections[item.key]?.loggedIn === true, message: connections[item.key]?.message || '' })),
+    ais: AIS.map(item => {
+      const state = connections[item.key];
+      const binary = aiBinary(item.key);
+      const windows = process.platform === 'win32';
+      const located = windows && cli.locateCommand(binary);
+      const row = { ...item, ...state };
+      const command = connectCommand(row, { binary: located || (row.available ? binary : item.key), folders: windows ? cli.knownFolders(process.env).slice(0, 5) : [] });
+      return { ...row, command };
+    }),
     chrome: findChrome()
   };
 }

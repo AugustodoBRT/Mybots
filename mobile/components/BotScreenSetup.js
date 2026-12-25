@@ -15,21 +15,21 @@ export function botScreenStep(status, error = '') {
     action: 'stop', button: 'Desligar',
     detail: 'Quando o celular reiniciar, a tela volta ao se conectar a uma rede Wi-Fi já permitida.',
   };
-  if (!status.developer) return {
+  if (!status.developer) return { part: 1,
     text: status.xiaomi ? 'Toque sete vezes em “Versão do HyperOS” ou “Versão do MIUI”.' : 'Toque sete vezes em “Número da versão” para liberar as Opções do desenvolvedor.',
     action: 'about', button: 'Abrir informações do celular',
   };
-  if (!status.wifi) return { text: 'Conecte o celular a uma rede Wi-Fi.', action: 'wifi', button: 'Abrir Wi-Fi' };
-  if (!status.wireless) return {
+  if (!status.wifi) return { part: 2, text: 'Conecte o celular a uma rede Wi-Fi.', action: 'wifi', button: 'Abrir Wi-Fi' };
+  if (!status.wireless) return { part: 2,
     text: 'Ligue a Depuração sem fio e marque “Sempre permitir nesta rede”.',
     action: 'developer', button: 'Abrir Opções do desenvolvedor',
   };
-  if (status.pairing) return { text: PAIR_INSTRUCTIONS, action: 'developer', button: 'Voltar à Depuração sem fio' };
+  if (status.pairing) return { part: 3, text: PAIR_INSTRUCTIONS, action: 'developer', button: 'Voltar à Depuração sem fio' };
   if (status.paired && !/recusou a chave/.test(error || status.message || '')) {
     return { text: 'Pareamento salvo. Ligue a tela dos bots quando quiser.', action: 'start', button: 'Ligar' };
   }
-  if (!status.notices) return { text: 'Libere as notificações do MyBots para responder com o código do Android.', action: 'notices', button: 'Liberar notificações' };
-  return { text: PAIR_INSTRUCTIONS, action: 'pair', button: 'Parear' };
+  if (!status.notices) return { part: 3, text: 'Libere as notificações do MyBots para responder com o código do Android.', action: 'notices', button: 'Liberar notificações' };
+  return { part: 3, text: PAIR_INSTRUCTIONS, action: 'pair', button: 'Parear' };
 }
 
 export default function BotScreenSetup() {
@@ -94,6 +94,7 @@ export default function BotScreenSetup() {
           <RoundButton icon="close" label="Fechar" onPress={() => setVisible(false)} />
         </View>
         {!status?.running ? <Text style={{ color: C.muted, fontFamily: F.m, lineHeight: 20 }}>O bot trabalha numa tela separada e você continua usando o celular. A tela usa um recurso de desenvolvedor do Android que você pode desligar quando quiser.</Text> : null}
+        {step.part ? <Text style={{ color: C.muted, fontFamily: F.s, fontSize: 13 }}>Passo {step.part} de 3</Text> : null}
         <Text accessibilityLiveRegion="polite" style={{ color: C.text, fontFamily: F.s, fontSize: 16, lineHeight: 23 }}>{step.text}</Text>
         {notice ? <Text accessibilityRole="alert" style={{ color: C.red, fontFamily: F.m }}>{notice}</Text> : null}
         {step.action ? <Pill title={busy ? 'Aguarde…' : step.button} onPress={act} disabled={busy} /> : null}

@@ -2690,6 +2690,7 @@ Plano em `docs/planos/paridade-muse-duet.md`. Rodada 1 com os dois agentes no PC
   - `renderKey` ia para a conversa guardada (`conversationCache`) e o contador `stream:N` recomeça a cada abertura: a chave repetida deixava uma cópia da resposta presa no fim. `cachedConversations` agora a descarta na leitura.
   - O PowerShell 5 lê UTF-8 como ANSI ("CafÃ©"): `terminalGuidance` ensina o bot a ler e gravar com UTF-8 no Windows.
   - Passos com caminho do PowerShell ou nome técnico: `stepText` (runner) e `stepLabel` (supervisor).
+- Aviso "Fulano terminou" (pedido do dono): era um bloco fixo no fim da conversa do Chefe. Virou linha da conversa na hora em que o bot terminou (`finishedTeam`/`withTeam`, com `endedAt` vindo do supervisor); embaixo fica só quem ainda trabalha.
 - `App.js`: até 30 s antes da primeira conexão a janela do computador está ligando (`starting`), não com erro. Antes, toda abertura mostrava "Atenção", "Conectar uma IA" e "A mensagem não foi enviada" por alguns segundos.
 - Conferido na conversa do app no Windows 11: as três respondem; sem rede, ChatGPT e Gemini mostram "sem internet" com "Tentar de novo", e o Claude avisa e responde sozinho quando a rede volta.
 - Tela só dos bots no Android (ramo `teste/tela-virtual`, fora do app): em Android 14, 15 e 16 a tela virtual com `STEAL_TOP_FOCUS_DISABLED` (1 << 16) deixa o bot abrir app, tocar, digitar e fotografar sem a pessoa perder uma letra, também com o celular apagado ou com senha. Em 11 e 13 essa opção não existe e o teclado da pessoa pisca a cada ação.

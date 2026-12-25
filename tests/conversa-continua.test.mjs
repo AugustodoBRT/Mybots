@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { finishedTeam, withTeam } from '../mobile/state/chief-home.js';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { existsSync, readFileSync, statSync } from 'node:fs';
@@ -120,7 +121,8 @@ function loadChatHarness({ desktopMode = false, homeData = { bots: [{ id: 'chief
   });
   const chatMod = loadFile('screens/Chat.js', {
     react: React, 'react/jsx-runtime': require('react/jsx-runtime'), 'react-native': rn,
-    '../components/ChiefTeam': { ChiefStatus: () => null, DelegationCards: () => null },
+    '../components/ChiefTeam': { ChiefStatus: () => null, DelegationCards: () => null, DirectDelegationCards: () => null, DirectDelegationCard: ({ group }) => React.createElement('p', null, group.summary) },
+    '../state/chief-home': { finishedTeam, withTeam },
     '../components/ChiefHero': chiefHeroMod,
     '../state/sessions': sessionsMod,
     '../mascot-state': mascotStateMod,
@@ -490,4 +492,19 @@ test('um erro de conexão só diz que a mensagem não foi enviada quando há uma
   assert.match(show(''), /Sem conexão\./);
   assert.doesNotMatch(show(''), /não foi enviada/);
   assert.match(show('Oi'), /não foi enviada/);
+});
+
+test('o aviso de bot que terminou fica na hora em que terminou e sobe com a conversa', () => {
+  const at = minute => `2026-12-24T12:${String(minute).padStart(2, '0')}:00.000Z`;
+  const bots = [{ id: 'chief-1', name: 'Pipo', isChief: true }, { id: 'l', name: 'Luna' }, { id: 'c', name: 'Caio' }];
+  const delegations = [{ id: 't3', turnId: 'r3', botId: 'c', state: 'running', at: at(6) }, { id: 't2', turnId: 'r2', botId: 'l', state: 'done', at: at(2), endedAt: at(4) }, { id: 't1', turnId: 'r1', botId: 'c', state: 'done', at: at(-0), endedAt: '2026-12-24T11:00:00.000Z' }];
+  const homeData = { bots, delegations, pendingItems: [], chiefReady: true, supervisorConnected: true, active: [], approvals: [], person: {} };
+  const { chatMod, rendered, render } = loadChatHarness({ homeData });
+  const say = (id, role, minute) => ({ id, role, text: id, status: 'complete', createdAt: at(minute) });
+  const bot = { ...bots[0], messageCount: 3, messages: [say('pedido', 'user', 1), say('passei', 'assistant', 3), say('resumo', 'assistant', 5)] };
+  render(chatMod.ChatView, { bot, draft: '', setDraft() {}, sending: false, saving: false, mode: 'phone', more: true, onSend: async () => true, onTeamBot() {},
+    data: { bots, models: [], connections: {}, presence: {}, active: [], approvals: [], tasks: [], activity: [], browser: {} } });
+  assert.deepEqual(rendered.flatLists.at(-1).data.filter(row => row.role !== 'day').map(row => row.id), ['resumo', 'team:r2', 'passei', 'pedido']);
+  const again = finishedTeam({ data: { ...homeData, delegations: [{ ...delegations[0], step: 'Lendo' }, ...delegations.slice(1)] } });
+  assert.equal(again, finishedTeam({ data: homeData }), 'um passo de quem trabalha não redesenha a conversa');
 });

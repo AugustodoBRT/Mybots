@@ -5,7 +5,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { createdByLine, directDelegations } from '../mobile/state/chief-home.js';
+import { createdByLine, directDelegations, finishedTeam } from '../mobile/state/chief-home.js';
 import { createStore, selectConversation } from '../mobile/state/store.js';
 import { createSupervisor } from '../supervisor/index.mjs';
 
@@ -41,6 +41,7 @@ test('um turno reúne os auxiliares em um cartão e mostra só o estado do auxil
   app.db.finish(b, 'failed', null, 'Arquivo ausente.');
   snapshot();
   assert.equal(cards()[0].finished, true);
+  assert.equal(finishedTeam(store.getSnapshot())[0].createdAt, app.db.task(b).updated_at, 'a linha fica na hora em que o último terminou');
   assert.equal(cards()[0].tasks.find(item => item.id === b).status, 'Não conseguiu');
   assert.match(cards()[0].summary, /terminaram com pendências/);
   assert.equal(createdByLine({ createdBy: chief.id }, [chief]), 'criado por Lia');

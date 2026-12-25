@@ -48,14 +48,14 @@ export function DelegationCards({ onRoom, since = '' }) {
 
 export function DirectDelegationCards({ onBot }) {
   const groups = useStore(directDelegations);
+  // Only who is still working stays at the end; who finished is a row of the conversation (finishedTeam) and goes up with it.
   const pending = groups.filter(group => !group.finished);
-  const finished = groups.filter(group => group.finished).slice(0, 3);
-  if (!pending.length && !finished.length) return null;
-  return <View style={{ gap: 6 }}>{[...pending, ...finished].map(group =>
+  if (!pending.length) return null;
+  return <View style={{ gap: 6 }}>{pending.map(group =>
     <DirectDelegationCard key={group.id} group={group} onBot={onBot} />)}</View>;
 }
 
-function DirectDelegationCard({ group, onBot }) {
+export function DirectDelegationCard({ group, onBot }) {
   const [expanded, setExpanded] = useState(false);
   useEffect(() => { if (group.finished) setExpanded(false); }, [group.finished]);
   if (group.finished && !expanded) return <Pressable accessibilityRole="button" accessibilityState={{ expanded: false }}

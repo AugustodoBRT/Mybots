@@ -1,5 +1,6 @@
 import { memoryMenu, useConversationMemory } from '../state/conversation-memory';
-import { ChiefStatus, DelegationCards, DirectDelegationCards } from '../components/ChiefTeam';
+import { ChiefStatus, DelegationCards, DirectDelegationCard, DirectDelegationCards } from '../components/ChiefTeam';
+import { finishedTeam, withTeam } from '../state/chief-home';
 import { ChiefHero } from '../components/ChiefHero';
 import { botStateInfo } from '../mascot-state';
 import { inTime, openedLine, internalTeamPrompt } from '../state/sessions';
@@ -58,7 +59,9 @@ export function ChatView({ tourTip, onNewRoutine, onDeliveryStep, memoryVersion,
   const messages = useMemo(() => inTime(bot.messages.filter(item => !item.feedOnly && !openedLine(item) && !internalTeamPrompt(item))).reverse(), [bot.messages]);
   const liveText = drafts?.[bot.id];
   const liveId = draftKeys?.[bot.id] || (liveText ? 'draft:' + bot.id : null);
-  const rows = useMemo(() => liveId ? [{ id: liveId, role: 'assistant', status: 'complete', streaming: true, createdAt: draftTime }, ...messages] : messages, [messages, liveId, draftTime]);
+  const team = useStore(finishedTeam);
+  const timeline = useMemo(() => bot.isChief && onTeamBot ? withTeam(messages, team) : messages, [messages, team, bot.isChief, Boolean(onTeamBot)]);
+  const rows = useMemo(() => liveId ? [{ id: liveId, role: 'assistant', status: 'complete', streaming: true, createdAt: draftTime }, ...timeline] : timeline, [timeline, liveId, draftTime]);
   const dated = useMemo(() => withDays(rows), [rows]);
   const shown = useUnreadLine(dated, bot.firstUnreadId);
   const visibility = useVisibleMessages(onVisibleMessages, bot.firstUnreadId);
@@ -251,6 +254,7 @@ export function ChatView({ tourTip, onNewRoutine, onDeliveryStep, memoryVersion,
       </View>}
       renderItem={({ item }) => {
         if (item.role === 'day') return <DayLine text={item.text} unread={item.id.startsWith('unread:')} />;
+        if (item.role === 'team') return <DirectDelegationCard group={item} onBot={onTeamBot} />;
         if (item.role === 'system') return <Text style={[styles.roomGone, highlightedId === item.id && { color: C.accent }]}>{item.text}</Text>;
         // Being written, just sent or saved: always the same elements, or the row would be rebuilt (and blink) when it settles.
         const settling = item.streaming || item.optimistic, message = item.streaming && liveText ? { ...item, text: liveText } : item;

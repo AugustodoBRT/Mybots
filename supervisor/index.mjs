@@ -266,8 +266,8 @@ export async function createSupervisor({ directory = join(homedir(), '.mybots'),
     tools.team.changed = publishTeamChange;
     const delegationsOf = (active, chief) => {
       if (!chief) return [];
-      const recent = db.all(`SELECT t.id, t.bot_id, t.state, t.created_at, m.body
-        FROM (SELECT id, bot_id, state, created_at, message_id FROM tasks ORDER BY created_at DESC, rowid DESC LIMIT 80) t
+      const recent = db.all(`SELECT t.id, t.bot_id, t.state, t.created_at, t.updated_at, m.body
+        FROM (SELECT id, bot_id, state, created_at, updated_at, message_id FROM tasks ORDER BY created_at DESC, rowid DESC LIMIT 80) t
         JOIN messages m ON m.id=t.message_id WHERE json_extract(m.body,'$.via')='chief'`);
       const rows = new Map(recent.map(({ body, ...task }) => [task.id, { task, message: JSON.parse(body) }]));
       for (const task of active) {
@@ -276,7 +276,7 @@ export async function createSupervisor({ directory = join(homedir(), '.mybots'),
       return [...rows.values()].flatMap(({ task, message }) => {
         if (message?.via !== 'chief' || (message.delegatedBy && message.delegatedBy !== chief.id)) return [];
         return [{ id: task.id, turnId: message.chiefTurnId || task.id, botId: task.bot_id, state: task.state,
-          text: String(message.text || '').replace(/\s+/g, ' ').slice(0, 160), at: task.created_at, step: queue.steps.get(task.id) }];
+          text: String(message.text || '').replace(/\s+/g, ' ').slice(0, 160), at: task.created_at, ...(['done', 'failed', 'cancelled'].includes(task.state) ? { endedAt: task.updated_at } : {}), step: queue.steps.get(task.id) }];
       });
     };
     // The computer: turns of its bots wait while it is off and start as soon as it connects.

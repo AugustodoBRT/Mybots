@@ -102,6 +102,28 @@ export function directDelegations({ data }) {
   });
 }
 
+let finishedRows = { key: '[]', rows: [] };
+/** The bots that finished, as rows of the Chefe's conversation at the hour they did. The same list while nothing changed, so a step of a working bot never redraws the chat. */
+export function finishedTeam(state) {
+  const rows = directDelegations(state).filter(group => group.finished).map(group => ({ id: 'team:' + group.id, role: 'team', summary: group.summary, finished: true, tasks: group.tasks,
+    createdAt: group.tasks.map(task => task.endedAt || task.at || '').sort().at(-1) }));
+  const key = JSON.stringify(rows);
+  if (key !== finishedRows.key) finishedRows = { key, rows };
+  return finishedRows.rows;
+}
+
+/** Puts those rows among the loaded messages (newest first). What is older than the oldest loaded message waits for its page. */
+export function withTeam(messages, team) {
+  if (!messages.length || !team.length) return messages;
+  const oldest = messages.at(-1).createdAt || '';
+  const out = [...messages];
+  for (const row of team) if (row.createdAt >= oldest) {
+    const index = out.findIndex(item => (item.createdAt || '') <= row.createdAt);
+    out.splice(index < 0 ? out.length : index, 0, row);
+  }
+  return out;
+}
+
 export function createdByLine(bot, bots) {
   const creator = bot.createdBy && bots?.find(item => item.id === bot.createdBy);
   return creator ? 'criado por ' + creator.name : '';

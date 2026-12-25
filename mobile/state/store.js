@@ -158,7 +158,7 @@ export function createStore() {
       else if (event === 'task.settled' && state.data) {
         const tasks = (state.data.tasks || []).map(task => task.id === payload.taskId ? { ...task, state: payload.state, step: undefined } : task);
         const active = tasks.filter(task => ['queued', 'running', 'waiting_approval'].includes(task.state));
-        update({ data: { ...state.data, tasks, delegations: state.data.delegations?.map(item => item.id === payload.taskId ? { ...item, state: payload.state, step: undefined } : item), active: state.data.active?.filter(id => id !== payload.botId || active.some(task => task.bot_id === id)),
+        update({ data: { ...state.data, tasks, delegations: state.data.delegations?.map(item => item.id === payload.taskId ? { ...item, state: payload.state, endedAt: item.endedAt || new Date().toISOString(), step: undefined } : item), active: state.data.active?.filter(id => id !== payload.botId || active.some(task => task.bot_id === id)),
           rooms: state.data.rooms?.map(room => room.id !== payload.roomId ? room : { ...room, activeTasks: room.activeTasks?.filter(id => id !== payload.taskId), active: room.active?.filter(id => id !== payload.botId || active.some(task => task.bot_id === id && room.activeTasks?.includes(task.id))) }) } });
       }
       else if (event === 'bot.updated') {

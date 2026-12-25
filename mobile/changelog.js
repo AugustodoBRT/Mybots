@@ -9,6 +9,7 @@ export const CHANGELOG = [
     ['correcao', 'Se a internet cair, a conta que você já conectou continua como Pronto, sem pedir para entrar de novo.'],
     ['melhoria', 'Se a internet cair no meio de uma resposta, o bot avisa e continua quando ela volta.'],
     ['correcao', 'No Windows, a página de login do Claude abre também quando o MyBots iniciou junto com o computador.'],
+    ['correcao', 'O aviso de que um bot terminou agora fica no lugar certo da conversa e sobe com ela, em vez de ficar preso embaixo.'],
     ['correcao', 'O Chefe sempre volta com o resultado, mesmo quando a tarefa passa várias vezes entre os bots.'],
     ['correcao', 'Depois de fechar e abrir o app, uma resposta antiga não fica mais repetida no fim da conversa.'],
     ['correcao', 'No Windows, os bots leem os seus arquivos com os acentos certos.'],

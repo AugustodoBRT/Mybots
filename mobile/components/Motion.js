@@ -170,7 +170,7 @@ export function useVisibleMessages(onVisible, firstUnreadId) {
   const visible = useRef([]);
   const callback = useRef(onVisible); callback.current = onVisible;
   const onViewableItemsChanged = useRef(({ viewableItems }) => {
-    visible.current = viewableItems.filter(({ item }) => item.role !== 'day' && !item.streaming && !item.progress && !item.feedOnly).map(({ item }) => item.id);
+    visible.current = viewableItems.filter(({ item }) => item.role !== 'day' && item.role !== 'team' && !item.streaming && !item.progress && !item.feedOnly).map(({ item }) => item.id);
     callback.current?.(visible.current);
   }).current;
   useEffect(() => {

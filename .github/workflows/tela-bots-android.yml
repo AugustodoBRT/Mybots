@@ -1,0 +1,72 @@
+name: Tela dos bots no Android
+
+# A tela só dos bots com o APK de verdade, no Android 14, 15 e 16 emulados (scripts/emulator/tela-bots/). Rode ao mexer no controle do
+# celular. Não publica nada e usa um APK só de teste.
+on:
+  workflow_dispatch:
+  push:
+    branches: [teste/tela-bots]
+
+permissions:
+  contents: read
+
+concurrency: { group: 'tela-bots-${{ github.ref }}', cancel-in-progress: true }
+
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 26 }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Dependências
+        run: npm ci --no-audit --no-fund --prefix supervisor && npm ci --no-audit --no-fund --prefix mobile
+      - name: APK de teste (x86_64) e apps de teste
+        run: |
+          mkdir -p .build-tools/gradle/jdks && ln -s "$ANDROID_HOME" .build-tools/android-sdk
+          # A chave de teste desta execução: este APK nunca sai daqui.
+          [ -f mobile/android/app/debug.keystore ] || keytool -genkeypair -keystore mobile/android/app/debug.keystore -storepass android -keypass android -alias androiddebugkey -keyalg RSA -validity 2 -dname CN=teste
+          MYBOTS_ONLINE=1 scripts/emulator/install.sh --build
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'platforms;android-35' 'build-tools;35.0.0' > /dev/null
+          scripts/emulator/tela-bots/montar.sh "$ANDROID_HOME/platforms/android-35/android.jar" "$ANDROID_HOME/build-tools/35.0.0" mobile/android/app/debug.keystore apks
+          cp mobile/android/app/build/outputs/apk/release/app-release.apk apks/mybots.apk
+      - uses: actions/upload-artifact@v4
+        with: { name: apks, path: apks/*.apk, retention-days: 3 }
+
+  tela:
+    needs: apk
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env: { ANDROID_AVD_HOME: '${{ github.workspace }}/.avd' }
+    strategy:
+      fail-fast: false
+      matrix: { api: ['34', '35', '36'] }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 26 }
+      - uses: actions/download-artifact@v4
+        with: { name: apks, path: apks }
+      - name: Emulador
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          echo "$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator" | tr ':' '\n' >> "$GITHUB_PATH"
+          sdk="$ANDROID_HOME/cmdline-tools/latest/bin"; mkdir -p "$ANDROID_AVD_HOME"; image='system-images;android-${{ matrix.api }};google_apis;x86_64'
+          yes | "$sdk/sdkmanager" --install platform-tools emulator "$image" > sdk.log || { tail -20 sdk.log; exit 1; }
+          echo no | "$sdk/avdmanager" create avd -n teste -k "$image" -d pixel_7
+      - name: Liga
+        run: |
+          nohup emulator -avd teste -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot -memory 3072 -partition-size 6000 > emulator.log 2>&1 &
+          sleep 10; kill -0 $! || { cat emulator.log; exit 1; }
+          timeout 240 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done' || { tail -40 emulator.log; exit 1; }
+          for i in $(seq 40); do adb shell 'settings get global device_provisioned; ime list -s; pm path android' 2>&1 | grep -qE "find service|rror|xception" && n=0 || n=$((n+1)); [ "$n" -ge 4 ] && break; sleep 3; done
+      - name: Teste
+        run: node scripts/emulator/tela-bots/roteiro.mjs apks saida
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'tela-bots-${{ matrix.api }}', path: saida/, retention-days: 7 }

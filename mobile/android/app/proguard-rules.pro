@@ -12,3 +12,6 @@
 -keep class com.facebook.react.turbomodule.** { *; }
 
 # Add any project specific keep options here:
+
+# Started by name from outside the app (BotScreen.kt runs it with app_process).
+-keep class expo.modules.termuxbridge.ScreenHelper { public static void main(java.lang.String[]); }

@@ -1127,6 +1127,7 @@ export async function createSupervisor({ directory = join(homedir(), '.mybots'),
           return browser.view(params.botId, 'act', args);
         }
         case 'phone.status': return phone.status();
+        case 'phone.frame': return phone.frame();
         case 'phone.stop': return phone.stop(params.source === 'computer' ? 'computer' : 'app');
         case 'phone.control': return phoneControl(params.who, 'app');
         case 'activity.timeline': return activityTimeline(db);

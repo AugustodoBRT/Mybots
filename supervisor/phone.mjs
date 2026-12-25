@@ -28,9 +28,9 @@ export class Phone {
   constructor(browser, { changed = () => {}, cancel = async () => {}, record = () => {} } = {}) {
     // A turn may end while the supervisor shuts down: the record is best effort, never a reason to fail the close.
     Object.assign(this, { browser, changed, cancel, record: (...args) => { try { record(...args); } catch {} } });
-    this.controller = null; this.control = 'bot'; this.caption = ''; this.help = new Map(); this.waiters = new Set();
+    this.controller = null; this.control = 'bot'; this.caption = ''; this.help = new Map(); this.waiters = new Set(); this.own = false; this.framing = null;
   }
-  status() { return { controller: this.controller ? { botId: this.controller.botId, name: this.controller.name, since: this.controller.since } : null, control: this.control, caption: this.caption, help: Object.fromEntries(this.help) }; }
+  status() { return { controller: this.controller ? { botId: this.controller.botId, name: this.controller.name, since: this.controller.since } : null, control: this.control, caption: this.caption, own: this.own, help: Object.fromEntries(this.help) }; }
   /** A command for MyBotsAccess. The turn's signal rejects it at once when the turn is stopped. */
   command(run, bot, tool, args) {
     if (this.controller && this.controller.taskId !== run.taskId) return Promise.reject(new Error(`${this.controller.name} está usando o celular agora. Tente de novo quando ele terminar.`));
@@ -42,7 +42,20 @@ export class Phone {
     }
     // The person took over: the bot's step waits here (Parar still cancels it) and goes on when they tap "Devolver ao bot".
     const queue = () => this.browser.queue({ botId: null, op: PHONE_OPS[tool], args: { ...args, taskId: run.taskId, botId: bot.id, botName: bot.name, phoneControl: bot.phoneControl === true }, signal: run.signal });
-    return this.control === 'person' ? this.untilReturned(run.signal).then(queue) : queue();
+    const seen = value => { this.where(Boolean(value?.ownScreen)); return value; };
+    return (this.control === 'person' ? this.untilReturned(run.signal).then(queue) : queue()).then(seen);
+  }
+  /** Whether the bot works on the bots' own screen (BotScreen.kt) or, as before, on the person's. */
+  where(own) { if (own !== this.own) { this.own = own; this.changed('phone.changed', this.status()); } }
+  /** The bots' screen as it is now, for the person's live view. One picture at a time, whoever asks. */
+  frame() {
+    const empty = { image: null, width: 0, height: 0, app: '', own: false, lent: false };
+    if (!this.own || !this.browser.available()) return Promise.resolve(empty);
+    this.framing ??= this.browser.queue({ botId: null, op: 'phoneFrame', args: { maxWidth: 540 } }).then(value => {
+      const image = typeof value?.image === 'string' && value.image.length < 1_500_000 ? value.image : null;
+      return { ...empty, image, width: Number(value?.width) || 0, height: Number(value?.height) || 0, app: String(value?.app || '').slice(0, 80), own: value?.own === true, lent: value?.lent === true };
+    }).finally(() => { this.framing = null; });
+    return this.framing;
   }
   untilReturned(signal) {
     return new Promise((resolve, reject) => {

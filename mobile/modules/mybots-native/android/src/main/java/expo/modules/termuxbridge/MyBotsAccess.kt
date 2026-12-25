@@ -29,10 +29,12 @@ import android.provider.Settings
 import android.util.Base64
 import android.view.Display
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.View
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityWindowInfo
 import android.widget.LinearLayout
 import android.widget.TextView
 import org.json.JSONArray
@@ -255,6 +257,8 @@ internal object PhoneControl {
     "camera" to "camera", "arquivos" to "files", "fotos" to "photos", "galeria" to "photos", "calendario" to "calendar", "agenda" to "calendar", "calculadora" to "calculator", "loja" to "play store")
 
   @Volatile private var task: String? = null
+  /** This turn works on the bots' own screen (BotScreen), not on the person's. */
+  @Volatile private var own = false
   @Volatile private var botName = ""
   @Volatile private var caption = ""
   @Volatile var person = false
@@ -288,7 +292,10 @@ internal object PhoneControl {
       "phoneOpenApp" -> openApp(context, service, args)
       "phoneBack" -> {
         check(taskId)
-        editorAction { service.performGlobalAction(if (args.optBoolean("home")) AccessibilityService.GLOBAL_ACTION_HOME else AccessibilityService.GLOBAL_ACTION_BACK) }
+        if (own && args.optBoolean("home")) throw IllegalStateException("A tela dos bots não tem tela inicial. Abra direto o app que precisa com phone_open_app.")
+        // Android's own back button would act on the person's screen.
+        if (own) editorAction { BotScreen.key(KeyEvent.KEYCODE_BACK) }
+        else editorAction { service.performGlobalAction(if (args.optBoolean("home")) AccessibilityService.GLOBAL_ACTION_HOME else AccessibilityService.GLOBAL_ACTION_BACK) }
         pause(taskId, 600); after(service, JSONObject())
       }
       "phoneFillCode" -> fillCode(context, service, args)
@@ -304,7 +311,10 @@ internal object PhoneControl {
     when (command.getString("op")) {
       "phoneStop" -> { args.optString("taskId").takeIf { it.isNotEmpty() && it != "null" }?.let { stopped.add(it) } ?: task?.let { stopped.add(it) }; finish(context) }
       "phoneEnd" -> if (task == args.optString("taskId")) finish(context)
-      "phoneControl" -> { person = args.optBoolean("person"); refresh(context) }
+      "phoneControl" -> { person = args.optBoolean("person"); BotScreen.lend(person); if (task == null && !person) BotScreen.leave(); refresh(context) }
+      // The live view, for the person only: the bots' screen as it is now. The person's own screen is never sent this way.
+      "phoneFrame" -> return ((if (BotScreen.display > 0 && !BotScreen.lent) BotScreen.frame(args.optInt("maxWidth", 540), 60) else null) ?: JSONObject())
+        .put("own", BotScreen.display > 0).put("lent", BotScreen.lent).put("app", BotScreen.front().let { if (it.isEmpty()) "" else appLabel(context, it) })
     }
     return JSONObject().put("ok", true)
   }
@@ -318,6 +328,7 @@ internal object PhoneControl {
 
   fun takeHere(context: Context, take: Boolean) {
     person = take; refresh(context)
+    sender.execute { BotScreen.lend(take) }
     post(context, JSONObject().put("event", if (take) "take" else "return"))
   }
 
@@ -350,13 +361,16 @@ internal object PhoneControl {
 
   private fun begin(context: Context, service: MyBotsAccess, taskId: String, name: String) {
     if (task == taskId) return
+    own = BotScreen.take(context)
     task = taskId; botName = name; caption = "Olhando a tela"; person = false
-    main.post { showOverlay(service) }
+    // On the bots' own screen nothing covers the person's: the notice keeps Parar and Assumir.
+    if (!own) main.post { showOverlay(service) }
     notice(context)
   }
 
   private fun finish(context: Context) {
-    task = null; caption = ""; person = false; nodes.clear()
+    if (own) BotScreen.leave()
+    task = null; own = false; caption = ""; person = false; nodes.clear()
     main.post { removeOverlay() }
     (context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).cancel(NOTICE_ID)
   }
@@ -376,7 +390,7 @@ internal object PhoneControl {
     val action = { name: String, code: Int -> PendingIntent.getBroadcast(context, code, Intent(name).setPackage(context.packageName), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE) }
     @Suppress("DEPRECATION")
     val builder = (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) Notification.Builder(context, CHANNEL) else Notification.Builder(context))
-      .setSmallIcon(R.drawable.mybots_notification).setContentTitle(if (person) "Você assumiu o celular" else "$botName está controlando o celular")
+      .setSmallIcon(R.drawable.mybots_notification).setContentTitle(if (person) "Você assumiu o celular" else if (own) "$botName está usando a tela dos bots" else "$botName está controlando o celular")
       .setContentText(if (person) "Toque em Devolver quando terminar." else caption).setOngoing(true).setOnlyAlertOnce(true).setShowWhen(false).setColor(0xFF9ED8B9.toInt())
       .addAction(Notification.Action.Builder(null, "Parar", action(ACTION_STOP, 1)).build())
       .addAction(Notification.Action.Builder(null, if (person) "Devolver" else "Assumir", action(if (person) ACTION_RETURN else ACTION_TAKE, 2)).build())
@@ -427,7 +441,7 @@ internal object PhoneControl {
     caption = words
     main.post { label?.text = text(); mark?.show(rect) }
     MyBotsAccess.instance?.let { notice(it.applicationContext) }
-    if (rect != null) pause(taskId, 350)
+    if (rect != null && !own) pause(taskId, 350) else check(taskId)
   }
 
   private class MarkView(context: Context) : View(context) {
@@ -443,9 +457,15 @@ internal object PhoneControl {
   }
 
   private fun root(service: MyBotsAccess): AccessibilityNodeInfo? {
-    repeat(6) { service.rootInActiveWindow?.let { return it }; Thread.sleep(150) }
+    repeat(6) { active(service)?.let { return it }; Thread.sleep(150) }
     return null
   }
+  /** The window in front: the person's active one or, on the bots' screen, the topmost of an app (a dialog comes before its page). */
+  private fun active(service: MyBotsAccess): AccessibilityNodeInfo? {
+    if (!own) return service.rootInActiveWindow
+    return service.windowsOnAllDisplays.get(BotScreen.display).orEmpty().filter { it.type == AccessibilityWindowInfo.TYPE_APPLICATION }.sortedByDescending { it.layer }.firstNotNullOfOrNull { it.root }
+  }
+  private fun size(service: MyBotsAccess): Pair<Int, Int> = if (own) BotScreen.width to BotScreen.height else service.resources.displayMetrics.let { it.widthPixels to it.heightPixels }
 
   private fun appLabel(context: Context, packageName: String): String = try {
     context.packageManager.getApplicationLabel(context.packageManager.getApplicationInfo(packageName, 0)).toString()
@@ -456,8 +476,10 @@ internal object PhoneControl {
     val root = root(service)
     val packageName = root?.packageName?.toString().orEmpty()
     val result = JSONObject().put("package", packageName).put("app", if (packageName.isEmpty()) "" else appLabel(service, packageName))
-    val metrics = service.resources.displayMetrics
-    result.put("width", metrics.widthPixels).put("height", metrics.heightPixels)
+    val (wide, tall) = size(service)
+    result.put("width", wide).put("height", tall)
+    if (own) result.put("ownScreen", true)
+    if (own && root == null) return result.put("elements", JSONArray()).put("empty", true).put("message", "A sua tela está vazia. Abra o app com phone_open_app.")
     nodes.clear()
     val elements = JSONArray(); val boxes = mutableListOf<Pair<Int, Rect>>(); val secret = mutableListOf<Rect>()
     fun visit(node: AccessibilityNodeInfo?, depth: Int) {
@@ -564,7 +586,8 @@ internal object PhoneControl {
     if (!editorAction { node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, bundle) }) throw IllegalStateException("O app não aceitou o texto neste campo.")
     if (args.optBoolean("submit")) {
       check(taskId)
-      if (Build.VERSION.SDK_INT >= 30) editorAction { node.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id) }
+      val sent = Build.VERSION.SDK_INT >= 30 && editorAction { node.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id) }
+      if (!sent && own) editorAction { BotScreen.key(KeyEvent.KEYCODE_ENTER) }
     }
     pause(taskId, 500)
     return after(service, JSONObject().put("target", JSONObject().put("label", name)))
@@ -586,8 +609,8 @@ internal object PhoneControl {
     val done = editorAction { target != null && (target.performAction(actionId) || target.performAction(if (direction == "up" || direction == "left") AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD else AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)) }
     if (!done) {
       // A swipe in the middle of the screen (or of the list): content moves the opposite way of the finger.
-      val metrics = service.resources.displayMetrics
-      val box = Rect(0, 0, metrics.widthPixels, metrics.heightPixels).also { area -> node?.getBoundsInScreen(area) }
+      val (wide, tall) = size(service)
+      val box = Rect(0, 0, wide, tall).also { area -> node?.getBoundsInScreen(area) }
       val cx = box.exactCenterX(); val cy = box.exactCenterY(); val dx = box.width() * 0.3f; val dy = box.height() * 0.3f
       when (direction) {
         "down" -> gesture(service, taskId, cx, cy + dy, cx to cy - dy, 350)
@@ -616,9 +639,10 @@ internal object PhoneControl {
     show(taskId, "Abrindo $name", null)
     val intent = manager.getLaunchIntentForPackage(packageName) ?: Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setClassName(packageName, match.activityInfo.name)
     // An enabled accessibility service may start activities from the background.
-    editorAction { service.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)) }
+    if (own) editorAction { BotScreen.open(packageName, intent.component?.className ?: match.activityInfo.name) }
+    else editorAction { service.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)) }
     val until = System.currentTimeMillis() + 8000
-    while (System.currentTimeMillis() < until && service.rootInActiveWindow?.packageName?.toString() != packageName) pause(taskId, 150)
+    while (System.currentTimeMillis() < until && active(service)?.packageName?.toString() != packageName) pause(taskId, 150)
     pause(taskId, 500)
     return after(service, JSONObject().put("target", JSONObject().put("app", name)))
   }
@@ -672,7 +696,7 @@ internal object PhoneControl {
     main.post {
       try {
         val started = WalletEditorGate.action(token) {
-          service.dispatchGesture(GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path, 0, duration)).build(), object : AccessibilityService.GestureResultCallback() {
+          service.dispatchGesture(GestureDescription.Builder().apply { if (own) setDisplayId(BotScreen.display) }.addStroke(GestureDescription.StrokeDescription(path, 0, duration)).build(), object : AccessibilityService.GestureResultCallback() {
             override fun onCompleted(gestureDescription: GestureDescription?) { ok.set(true); finishGesture() }
             override fun onCancelled(gestureDescription: GestureDescription?) { finishGesture() }
           }, main)
@@ -682,13 +706,16 @@ internal object PhoneControl {
     }
     done.await(duration + 3000, TimeUnit.MILLISECONDS)
     main.post { bar?.let { view -> (view.layoutParams as? WindowManager.LayoutParams)?.let { it.flags = it.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv(); try { (service.getSystemService(Context.WINDOW_SERVICE) as WindowManager).updateViewLayout(view, it) } catch (_: Exception) {} } } }
+    // Some phones refuse accessibility gestures away from the main screen: the helper's touch does the same.
+    if (!ok.get() && own) { check(taskId); WalletEditorGate.beginGesture(token); try { BotScreen.touch(x, y, to, duration); return } finally { WalletEditorGate.endGesture() } }
     if (!ok.get()) throw IllegalStateException("O Android não completou o toque. Veja a tela de novo com phone_screen.")
   }
 
   /** What every action returns: the app now in front and a small picture for the timeline and the live view. */
   private fun after(service: MyBotsAccess, result: JSONObject): JSONObject {
     nodes.clear()
-    val packageName = service.rootInActiveWindow?.packageName?.toString().orEmpty()
+    val packageName = active(service)?.packageName?.toString().orEmpty()
+    if (own) result.put("ownScreen", true)
     result.put("app", if (packageName.isEmpty()) "" else appLabel(service, packageName)).put("package", packageName)
       .put("next", result.optString("next").ifEmpty { "Veja a tela com phone_screen antes da próxima ação." })
     capture(service, 480f, 60, emptyList(), secretBoxes(service))?.let { result.put("thumb", it) }
@@ -703,7 +730,7 @@ internal object PhoneControl {
       if (node.isPassword || CardProtection.sensitive(node) || VerificationCodes.hide(words) != words) boxes.add(Rect().also { node.getBoundsInScreen(it) })
       for (index in 0 until node.childCount) visit(node.getChild(index), depth + 1)
     }
-    visit(service.rootInActiveWindow, 0)
+    visit(active(service), 0)
     return boxes
   }
 
@@ -712,7 +739,7 @@ internal object PhoneControl {
     if (Build.VERSION.SDK_INT < 30) return null
     repeat(3) {
       val done = CountDownLatch(1); val shot = AtomicReference<Bitmap?>(); val code = AtomicReference(0)
-      service.takeScreenshot(Display.DEFAULT_DISPLAY, service.mainExecutor, object : AccessibilityService.TakeScreenshotCallback {
+      service.takeScreenshot(if (own) BotScreen.display else Display.DEFAULT_DISPLAY, service.mainExecutor, object : AccessibilityService.TakeScreenshotCallback {
         override fun onSuccess(screenshot: AccessibilityService.ScreenshotResult) {
           try { val buffer = screenshot.hardwareBuffer; shot.set(Bitmap.wrapHardwareBuffer(buffer, screenshot.colorSpace)?.copy(Bitmap.Config.ARGB_8888, true)); buffer.close() } catch (_: Exception) {}
           done.countDown()

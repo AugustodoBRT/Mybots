@@ -18,10 +18,11 @@ const codex = { status: async () => ({ available: true, loggedIn: true }), model
 async function until(check) { for (let i = 0; i < 400; i++) { if (await check()) return; await new Promise(r => setTimeout(r, 5)); } assert.fail('Estado esperado não chegou.'); }
 
 // The app side of MyBotsAccess: long-polls /device/browser like BotBrowser.kt and answers the phone commands.
-function fakePhone(app, { hold = null } = {}) {
+function fakePhone(app, { hold = null, own = {} } = {}) {
   const seen = []; let stopped = false;
   const handle = ({ op, args }) => {
-    if (op === 'phoneScreen') return { package: 'com.android.settings', app: 'Configurações', elements: [{ id: 1, kind: 'botão', text: 'Rede e Internet' }, { id: 2, kind: 'campo', password: true, text: '••••' }] };
+    if (op === 'phoneFrame') return { image: Buffer.from('ao vivo').toString('base64'), width: 4, height: 8, app: 'Relógio', own: true, lent: false };
+    if (op === 'phoneScreen') return { ...(own.on ? { ownScreen: true } : {}), package: 'com.android.settings', app: 'Configurações', elements: [{ id: 1, kind: 'botão', text: 'Rede e Internet' }, { id: 2, kind: 'campo', password: true, text: '••••' }] };
     if (op === 'phoneFillCode') return args.confirmed || args.from === 'iFood' ? { filled: true, sender: args.from, target: { label: 'iFood' } } : { needsPerson: true, sender: args.from, target: 'Loja Estranha' };
     if (op === 'phoneOpenApp') return { app: args.app, package: 'com.android.settings', target: { app: args.app }, thumb: { image: Buffer.from('jpeg').toString('base64'), width: 4, height: 8 } };
     return { ok: true, app: 'Configurações' };
@@ -149,6 +150,21 @@ test('phone commands reach the app with the turn and bot, steps go to the timeli
   run.close();
   assert.equal(f.app.state().phone.controller, null);
   await until(() => f.phone.seen.some(command => command.op === 'phoneEnd' && command.args.taskId === run.task.id));
+});
+
+test('the bots\' own screen: the state says where the bot works and the live view asks for one picture at a time', async t => {
+  const own = { on: false };
+  const f = await setup(t, 'free', { own }); const run = f.open();
+  await run.call('phone_screen', {});
+  assert.equal(f.app.state().phone.own, false);
+  // On the person's own screen nothing is sent to the live view.
+  assert.deepEqual(await f.app.rpc('phone.frame', {}), { image: null, width: 0, height: 0, app: '', own: false, lent: false });
+  assert.ok(!f.phone.seen.some(item => item.op === 'phoneFrame'));
+  own.on = true; await run.call('phone_screen', {});
+  assert.equal(f.app.state().phone.own, true);
+  const frames = await Promise.all([1, 2, 3].map(() => f.app.rpc('phone.frame', {})));
+  assert.equal(frames[2].app, 'Relógio'); assert.equal(Buffer.from(frames[0].image, 'base64').toString(), 'ao vivo');
+  assert.equal(f.phone.seen.filter(item => item.op === 'phoneFrame').length, 1);
 });
 
 test('Parar stops the bot in the middle of a step: the app is told at once and the turn is cancelled', async t => {

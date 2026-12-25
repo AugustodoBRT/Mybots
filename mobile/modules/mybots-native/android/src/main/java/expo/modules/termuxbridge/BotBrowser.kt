@@ -101,6 +101,7 @@ internal object BotBrowser {
   fun start(context: Context) {
     if (thread?.isAlive == true) return
     val app = context.applicationContext
+    BotScreen.resume(app)
     thread = Thread({ loop(app) }, "mybots-browser").apply { isDaemon = true; start() }
   }
 
@@ -132,7 +133,7 @@ internal object BotBrowser {
           // One bot's commands keep their order; different bots (and PDF work) never wait for each other.
           // The phone's other apps have their own lane; Parar, Assumir and the end of a turn never wait behind it.
           val op = command.optString("op")
-          lane(if (op in PHONE_NOW) "phone-now" else if (op.startsWith("phone")) "phone" else if (op == "deviceApi") "device-api" else command.optString("botId").takeIf { it.isNotEmpty() && it != "null" } ?: "device").execute { respond(context, port, token, command) }
+          lane(if (op == "phoneFrame") "phone-frame" else if (op in PHONE_NOW) "phone-now" else if (op.startsWith("phone")) "phone" else if (op == "deviceApi") "device-api" else command.optString("botId").takeIf { it.isNotEmpty() && it != "null" } ?: "device").execute { respond(context, port, token, command) }
         }
       } catch (_: InterruptedException) { return }
       catch (_: Exception) { try { Thread.sleep(5000) } catch (_: InterruptedException) { return } }
@@ -288,7 +289,7 @@ internal object BotBrowser {
     JSONObject().put("url", tab.web.url ?: "about:blank").put("title", tab.web.title ?: "").put("loading", tab.loading).put("isolated", isolated)
   }
 
-  private val PHONE_NOW = setOf("phoneStop", "phoneEnd", "phoneControl")
+  private val PHONE_NOW = setOf("phoneStop", "phoneEnd", "phoneControl", "phoneFrame")
 
   private fun run(context: Context, command: JSONObject): JSONObject {
     val op = command.getString("op")

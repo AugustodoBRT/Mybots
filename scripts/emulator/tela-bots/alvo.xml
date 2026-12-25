@@ -1,0 +1,7 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="teste.alvo">
+  <uses-sdk android:minSdkVersion="30" android:targetSdkVersion="34" />
+  <application android:label="Teste alvo" android:theme="@android:style/Theme.DeviceDefault.Light.NoActionBar">
+    <activity android:name="teste.Campo" android:exported="true" android:resizeableActivity="true" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|keyboard|keyboardHidden|uiMode|navigation|touchscreen"><intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter></activity>
+    <receiver android:name="teste.Estado" android:exported="true" />
+  </application>
+</manifest>

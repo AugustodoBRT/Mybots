@@ -1,0 +1,5 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="teste.ponte">
+  <uses-sdk android:minSdkVersion="34" android:targetSdkVersion="34" />
+  <instrumentation android:name="teste.Ponte" android:targetPackage="com.mybots.app" android:label="Ponte de teste" />
+  <application android:hasCode="true" />
+</manifest>

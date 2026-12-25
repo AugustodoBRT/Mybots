@@ -12,14 +12,20 @@ const pairing = async op => { const answer = await ask({ parear: op }); if (answ
 
 /** As configurações do Android até a janela com os seis números. */
 async function code() {
-  sh('am start -W -a android.settings.APPLICATION_DEVELOPMENT_SETTINGS --activity-clear-task --es :settings:fragment_args_key toggle_adb_wireless'); await wait(1500);
+  // Ligadas pelo adb, as Opções do desenvolvedor só aparecem no Android 14 depois de abrir a tela inicial das configurações.
+  const opened = await until(async () => { const said = sh('am start -W -a android.settings.APPLICATION_DEVELOPMENT_SETTINGS --activity-clear-task 2>&1'); await wait(1500); return /Development/.test(sh('dumpsys activity activities | grep -m1 topResumedActivity')) || (console.log(said), sh('am start -W -a android.settings.SETTINGS'), await wait(1500), false); }, 40);
+  if (!opened) throw new Error('as Opções do desenvolvedor não abriram');
   for (let i = 0; i < 8 && !await look(/^Wireless debugging$/, 1); i++) sh('input swipe 540 1700 540 700 300');
   await tap(/^Wireless debugging$/); await tap(/^Pair device with pairing code$/);
   return (await until(() => nodes().find(node => /^\d{6}$/.test(node.text)), 10))?.text;
 }
 /** Desce o painel e responde à notificação, por cima da janela do código. */
 async function type(digits) {
-  sh('cmd statusbar expand-notifications'); await tap(/^Digitar código$/i, 15); sh(`input text ${digits}`); await wait(800); picture(`p-digitou-${digits === '000000' ? 'errado' : 'certo'}`);
+  sh('cmd statusbar expand-notifications');
+  // Recolhido, o aviso esconde o botão: abre pela setinha dele, como a pessoa.
+  if (!await look(/^Digitar código$/i, 4)) { const all = nodes(); const title = all.find(node => /^Digite aqui o código/.test(node.text)); if (!title) throw new Error('o aviso do código não apareceu');
+    const arrow = all.filter(node => /^Expand$/i.test(node.about)).sort((a, b) => Math.abs(a.y - title.y) - Math.abs(b.y - title.y))[0]; sh(`input tap ${arrow.x} ${arrow.y}`); await wait(800); }
+  await tap(/^Digitar código$/i, 6); sh(`input text ${digits}`); await wait(800); picture(`p-digitou-${digits === '000000' ? 'errado' : 'certo'}`);
   const send = nodes().find(node => /remote_input_send/.test(node.id)); if (send) sh(`input tap ${send.x} ${send.y}`); else sh('input keyevent ENTER'); await wait(500);
 }
 

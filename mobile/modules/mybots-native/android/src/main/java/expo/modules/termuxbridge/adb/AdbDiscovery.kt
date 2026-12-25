@@ -5,7 +5,9 @@ import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
 import android.os.SystemClock
 import java.net.InetAddress
+import java.net.InetSocketAddress
 import java.net.NetworkInterface
+import java.net.ServerSocket
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
@@ -13,7 +15,27 @@ import java.util.concurrent.TimeoutException
 
 @Suppress("DEPRECATION")
 internal object AdbDiscovery {
+    /**
+     * Android answers first with what it has kept, such as a code window that was already closed, and does not always
+     * report the next one: the search starts over every few seconds until onPort accepts a port.
+     */
     fun find(context: Context, type: String, timeoutMs: Long, onPort: (Int) -> Boolean): Boolean {
+        val end = SystemClock.elapsedRealtime() + timeoutMs
+        while (true) {
+            val left = end - SystemClock.elapsedRealtime()
+            if (left <= 0) return false
+            if (round(context, type, minOf(left, 3_000), onPort)) return true
+            Thread.sleep(200)
+        }
+    }
+
+    /** Whether something on this phone is listening on the port. Never connects: Android counts pairing attempts. */
+    fun listening(port: Int): Boolean = try {
+        ServerSocket().use { it.reuseAddress = true; it.bind(InetSocketAddress(AdbHosts.LOOPBACK, port)) }
+        false
+    } catch (_: java.io.IOException) { true }
+
+    private fun round(context: Context, type: String, timeoutMs: Long, onPort: (Int) -> Boolean): Boolean {
         val manager = context.getSystemService(NsdManager::class.java) ?: return false
         val queue = LinkedBlockingQueue<NsdServiceInfo>(64)
         val deadline = SystemClock.elapsedRealtime() + timeoutMs

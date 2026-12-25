@@ -92,8 +92,8 @@ internal object BotScreenPairing {
         val action = Notification.Action.Builder(android.graphics.drawable.Icon.createWithResource(context, android.R.drawable.ic_menu_edit), "Digitar código", reply)
             .addRemoteInput(RemoteInput.Builder(REPLY).setLabel("Código de 6 números").build())
             .setAllowGeneratedReplies(false).build()
-        manager(context).notify(NOTICE_ID, notification(context, text)
-            .setContentText("Use o código que está na tela de configurações do Android.")
+        manager(context).notify(active.id, NOTICE_ID, notification(context, text)
+            .setContentText("Toque em Digitar código (ou na setinha)")
             .setOngoing(true).setTimeoutAfter((active.deadline - SystemClock.elapsedRealtime()).coerceAtLeast(1))
             .addAction(action).build())
     }
@@ -101,7 +101,7 @@ internal object BotScreenPairing {
     fun waitNotice(context: Context): Notification {
         manager(context).createNotificationChannel(NotificationChannel(WAIT_CHANNEL, "Preparação da tela dos bots", NotificationManager.IMPORTANCE_LOW))
         return Notification.Builder(context, WAIT_CHANNEL).setSmallIcon(android.R.drawable.stat_notify_more)
-            .setContentTitle("Preparando a tela dos bots").setOngoing(true).setVisibility(Notification.VISIBILITY_PRIVATE).build()
+            .setContentTitle("Abra a janela do código").setContentText("Em Depuração sem fio, toque em Parear o dispositivo com um código.").setOngoing(true).setVisibility(Notification.VISIBILITY_PRIVATE).build()
     }
 
     fun begin(context: Context) {
@@ -133,14 +133,19 @@ internal object BotScreenPairing {
             if (active.search != null) return true
             active.search = discovery.submit {
                 try {
-                    val found = AdbDiscovery.find(app, AdbServiceTypes.PAIRING, active.deadline - SystemClock.elapsedRealtime()) { port ->
-                        synchronized(stateLock) {
-                            if (session === active) {
-                                active.port = port
-                                prompt(app, active, "Digite aqui o código de 6 números")
+                    var found = true
+                    // The person may close the window and open another code: the same notice then answers the new one.
+                    while (found && synchronized(stateLock) { session === active && !active.submitted }) {
+                        if (active.port == 0 || !AdbDiscovery.listening(active.port)) {
+                            found = AdbDiscovery.find(app, AdbServiceTypes.PAIRING, active.deadline - SystemClock.elapsedRealtime()) { port ->
+                                AdbDiscovery.listening(port) && synchronized(stateLock) {
+                                    val first = active.port == 0
+                                    active.port = port
+                                    if (first && session === active) prompt(app, active, "Digite aqui o código de 6 números")
+                                    true
+                                }
                             }
-                        }
-                        true
+                        } else Thread.sleep(700)
                     }
                     if (!found) finish(app, active, NO_CODE, waitingOnly = true)
                 } catch (_: InterruptedException) {
@@ -172,7 +177,7 @@ internal object BotScreenPairing {
             }
             active.submitted = true
             active.reply?.cancel()
-            manager(app).notify(NOTICE_ID, notification(app, "Pareando a tela dos bots…").setOngoing(true)
+            manager(app).notify(active.id, NOTICE_ID, notification(app, "Pareando a tela dos bots…").setOngoing(true)
                 .setTimeoutAfter(30_000).build())
             worker.execute {
                 try {
@@ -196,7 +201,8 @@ internal object BotScreenPairing {
         active.timeout?.cancel(false)
         active.search?.cancel(true)
         active.reply?.cancel()
-        manager(context).cancel(NOTICE_ID)
+        // A tag of its own: Android keeps an answered notice on screen for a while and would show the old text in the next one.
+        manager(context).cancel(active.id, NOTICE_ID)
         context.stopService(Intent(context, BotScreenPairingService::class.java))
     }
 

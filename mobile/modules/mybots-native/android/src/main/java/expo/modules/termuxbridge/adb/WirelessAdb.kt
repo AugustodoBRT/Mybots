@@ -193,7 +193,7 @@ internal object WirelessAdb {
         tryPort(prefs(context).getInt(LAST_PORT, 0))?.let { return it }
         tryPort(propertyPort())?.let { return it }
         var discovered: AdbConnection? = null
-        AdbDiscovery.find(context, AdbServiceTypes.CONNECT, 4_000) { port ->
+        AdbDiscovery.find(context, AdbServiceTypes.CONNECT, 10_000) { port ->
             discovered = tryPort(port)
             discovered != null
         }

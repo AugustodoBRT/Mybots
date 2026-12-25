@@ -42,6 +42,12 @@ place 'botão do menu' '^Abrir o menu$' top
 place 'aba Conversa' '^Conversa$' bottom
 tap '^Mais opções' && { shot 04-mais-opcoes; "$ADB" shell input keyevent BACK; sleep 1; }
 tap '^Abrir o menu$' && { shot 05-menu; "$ADB" shell input keyevent BACK; sleep 1; }
+# The bot's panel (0.94.56): one sheet with Atividade, Aprovações and Perfil; back closes one layer at a time, and the keyboard leaves the field in sight.
+if tap '^Abrir perfil de ' && bounds '^Aprovações$' >/dev/null && shot 05-perfil && tap '^Nome e função' && tap '^O que ele faz$'; then
+  shot 05-perfil-teclado 3; "$ADB" shell input keyevent BACK; sleep 1; "$ADB" shell input keyevent BACK
+  bounds '^Aprovações$' >/dev/null || { echo 'FALHA: voltar da página não abriu o perfil'; failed=1; }
+  "$ADB" shell input keyevent BACK; sleep 1; bounds '^Conversa$' >/dev/null || failed=1
+else echo 'FALHA: o painel do bot não abriu'; failed=1; fi
 for page in Hoje Computador 'Meu bot'; do
   tap "^$page\$" || { failed=1; continue; }
   shot "06-${page// /-}" 3; place "botão do menu em $page" '^Abrir o menu$' top

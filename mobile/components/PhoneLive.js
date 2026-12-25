@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { AppState, Image, Platform, Text, View } from 'react-native';
+import { AppState, Image, Text, View } from 'react-native';
 import { C, F, themed } from '../theme';
 import { BottomSheet } from './BottomSheet';
 import { Note, Pill, RoundButton } from './kit';
@@ -83,16 +83,12 @@ export default function PhoneLive({ bot, visible, phone, call, onClose, onStop, 
     let state = AppState.currentState;
     const sync = () => poll.current(visible && Boolean(phone.own) && (state === 'active' || state == null) && !doc?.hidden);
     const app = AppState.addEventListener('change', next => { state = next; sync(); });
-    // Opening the Android notification shade does not change AppState.
-    const blur = Platform.OS === 'android' ? AppState.addEventListener('blur', () => poll.current(false)) : null;
-    const focus = Platform.OS === 'android' ? AppState.addEventListener('focus', sync) : null;
+    // Not 'blur': on Android this very sheet is a window of its own, so opening it takes the focus from the app and the view stayed empty.
     doc?.addEventListener('visibilitychange', sync);
     sync();
     return () => {
       poll.current(false);
       app?.remove();
-      blur?.remove();
-      focus?.remove();
       doc?.removeEventListener('visibilitychange', sync);
     };
   }, [visible, phone.own, bot.id]);

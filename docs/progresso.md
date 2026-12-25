@@ -2707,3 +2707,4 @@ Desenho, regras e limites em `docs/planos/tela-dos-bots.md`.
 - Teste: `tela-bots-android.yml`, com uma instrumentação dentro do processo do app (`scripts/emulator/tela-bots/`).
 - Campo de mensagem: `rows={1}` no React Native do Android vira o máximo de linhas; o campo ficava com uma linha só. `telas.sh` agora escreve uma mensagem longa e mede a altura.
 - Com "Controlar o celular" desligado, o bot recebia silêncio e sugeria adb; agora sabe dizer onde ligar (`phoneGuidance(false)`).
+- Visor "Ver a tela do bot" vazio no Xiaomi do dono: `AppState` 'blur' dispara quando um `Modal` abre no Android (janela própria), e o visor parava ali. Não usar 'blur' para pausar algo que vive dentro de um `Modal`.

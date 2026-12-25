@@ -52,7 +52,12 @@ if tap '^Meu bot$' && sleep 2 && for i in 1 2 3 4; do bounds '^Ajustes($|\.)' 1 
   shot 07-permissoes 1; tap '^Tela só dos bots($|\.)' 3 && shot 07-tela-dos-bots || failed=1
   "$ADB" shell am force-stop $APP; "$ADB" shell am start -n $APP/.MainActivity >/dev/null; "$here/wait-supervisor.sh"; bounds '^Conversa$' 30 >/dev/null
 else failed=1; fi
-tap '^Conversa$' && tap '^(Peça qualquer coisa|Mensagem)' && { shot 07-teclado 3; "$ADB" shell input keyevent BACK; }
+tap '^Conversa$' && tap '^(Peça qualquer coisa|Mensagem)' && { shot 07-teclado 3
+  # The field follows a long message instead of hiding what was written (0.94.55).
+  tall() { local b; b=$(bounds "$1") || { echo 0; return; }; set -- $b; echo $(($4 - $2)); }
+  short=$(tall '^(Peça qualquer coisa|Mensagem)'); "$ADB" shell input text 'esta%smensagem%se%scomprida%spara%socupar%svarias%slinhas%sdo%scampo%se%scontinuar%stoda%sa%svista%sde%squem%sescreve%sfim'
+  shot 07-mensagem-longa 3; long=$(tall 'mensagem e comprida.*fim$'); echo "campo: $short -> $long"; [ "$long" -gt $((short * 2)) ] || { echo "FALHA: o campo não cresceu com a mensagem"; failed=1; }
+  "$ADB" shell input keyevent BACK; }
 motion 1; "$ADB" shell am force-stop $APP; "$ADB" shell am start -n $APP/.MainActivity >/dev/null; shot 08-com-animacao 12
 "$ADB" logcat -d -b crash > "$out/crash.txt" 2>/dev/null; "$ADB" logcat -d ReactNativeJS:V '*:S' | tail -200 > "$out/js.txt"
 exit $failed

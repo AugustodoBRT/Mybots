@@ -2705,3 +2705,5 @@ Desenho, regras e limites em `docs/planos/tela-dos-bots.md`.
 - Sem "Sempre permitir nesta rede", o Android desliga a depuração sem fio sozinho e a tela não volta depois de reiniciar.
 - `clearCache()` antes de ler a tela: no Android 14 a leitura depois de rolar trazia os elementos de antes. No Android 16 uma captura às vezes se perde sem resposta: pede de novo.
 - Teste: `tela-bots-android.yml`, com uma instrumentação dentro do processo do app (`scripts/emulator/tela-bots/`).
+- Campo de mensagem: `rows={1}` no React Native do Android vira o máximo de linhas; o campo ficava com uma linha só. `telas.sh` agora escreve uma mensagem longa e mede a altura.
+- Com "Controlar o celular" desligado, o bot recebia silêncio e sugeria adb; agora sabe dizer onde ligar (`phoneGuidance(false)`).

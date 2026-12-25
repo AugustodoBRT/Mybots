@@ -5,7 +5,9 @@ export const CHANGELOG = [
   { version: '0.94.55', date: '2026-12-25', items: [
     ['novo', 'Tela só dos bots no Android 14 ou mais novo: o bot usa outros apps numa tela separada e você continua usando o celular. Para ligar, abra Ajustes, Permissões, Tela só dos bots e siga os três passos. Não precisa de computador.'],
     ['novo', 'Veja a tela do bot ao vivo pela conversa. Assumir traz o app para a sua tela, e Devolver leva de volta para o bot.'],
-    ['correcao', 'O bot lê a tela como ela está agora, mesmo logo depois de rolar uma lista.']
+    ['correcao', 'O bot lê a tela como ela está agora, mesmo logo depois de rolar uma lista.'],
+    ['correcao', 'O campo de escrever cresce com a mensagem, para você ler tudo antes de enviar.'],
+    ['correcao', 'Quando o controle do celular está desligado, o bot explica onde ligar em vez de sugerir cabo e programas.']
   ] },
   { version: '0.94.54', date: '2026-12-24', items: [
     ['melhoria', 'Conectar uma IA no computador ficou com um botão só: toque em Conectar e entre na sua conta. O MyBots instala o que falta, sem precisar do Node.js, e mostra em que passo está.'],

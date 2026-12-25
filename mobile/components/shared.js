@@ -8,7 +8,7 @@ import { selectHome, selectBots, selectShareTargets } from '../state/store';
 import { C, F, Icon, HUES, hueOf } from '../theme';
 import { stillOf } from '../../lib/mimo.mjs';
 import BotAvatar from '../BotAvatar';
-import { PermissionsAndroid, Pressable, Text, Animated, Easing, View, ActivityIndicator, Modal, ScrollView, useWindowDimensions, TextInput, AppState, Linking, Alert, StyleSheet, Image } from 'react-native';
+import { PermissionsAndroid, Pressable, Text, Animated, Easing, View, ActivityIndicator, Modal, ScrollView, useWindowDimensions, TextInput, AppState, Linking, Alert, StyleSheet, Image, Platform } from 'react-native';
 import { styles } from '../styles';
 import { useRef, useState, useEffect, useCallback } from 'react';
 import { formatSize, RichText, FileChip } from '../RichMessage';
@@ -968,6 +968,8 @@ export function Composer({ value, setValue, onSend, onStop, canSend, placeholder
   const [compact, setCompact] = useState(false);
   const dictation = useDictation({ phone, call, value, setValue, onSend, onError });
   const { voice } = dictation;
+  // In the browser a text field keeps its size unless told to follow what is written.
+  useEffect(() => { if (Platform.OS === 'web') inputRef?.current?.style?.setProperty?.('field-sizing', 'content'); });
   const lastVoiceTrigger = useRef(0);
   useEffect(() => {
     if (!voiceTrigger || voiceTrigger === lastVoiceTrigger.current) return;
@@ -978,7 +980,7 @@ export function Composer({ value, setValue, onSend, onStop, canSend, placeholder
   const commands = voice ? [] : commandsFor(value || '');
   const complete = commands.length && !commands.some(item => [item.name, ...item.aliases].includes((value || '').toLowerCase()));
   const field = <TextInput ref={inputRef} accessibilityLabel={accessibilityLabel} value={value} onChangeText={setValue} editable={editable}
-      placeholder={placeholder} placeholderTextColor={C.faint} multiline rows={1} maxLength={8000} textAlignVertical="top" style={[styles.composerInput, !desktop && styles.composerInline]} selectionColor={C.accent}
+      placeholder={placeholder} placeholderTextColor={C.faint} multiline rows={Platform.OS === 'web' ? 1 : undefined /* on Android it is a ceiling: the field stayed one line tall */} maxLength={8000} textAlignVertical="top" style={[styles.composerInput, !desktop && styles.composerInline]} selectionColor={C.accent}
       // On the computer, Enter sends and Shift+Enter breaks the line.
       onKeyPress={desktop ? event => { if ((event.nativeEvent.key === 'Enter' || event.nativeEvent.key === 'Tab') && !event.nativeEvent.shiftKey && complete) { event.preventDefault(); setValue(commands[0].name); } else if (event.nativeEvent.key === 'Enter' && !event.nativeEvent.shiftKey) { event.preventDefault(); if (canSend) onSend(); } } : undefined} />;
   // One line on the phone; the computer's window uses it too when it is wide enough.

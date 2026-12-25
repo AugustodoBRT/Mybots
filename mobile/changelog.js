@@ -2,6 +2,11 @@
 // ainda não viu. A primeira entrada precisa ser a versão do app (versionName): um teste confere a cada entrega.
 // kind: 'novo' (algo que não existia), 'melhoria' (algo que ficou melhor) ou 'correcao' (algo que estava errado).
 export const CHANGELOG = [
+  { version: '0.94.55', date: '2026-12-25', items: [
+    ['novo', 'Tela só dos bots no Android 14 ou mais novo: o bot usa outros apps numa tela separada e você continua usando o celular. Para ligar, abra Ajustes, Permissões, Tela só dos bots e siga os três passos. Não precisa de computador.'],
+    ['novo', 'Veja a tela do bot ao vivo pela conversa. Assumir traz o app para a sua tela, e Devolver leva de volta para o bot.'],
+    ['correcao', 'O bot lê a tela como ela está agora, mesmo logo depois de rolar uma lista.']
+  ] },
   { version: '0.94.54', date: '2026-12-24', items: [
     ['melhoria', 'Conectar uma IA no computador ficou com um botão só: toque em Conectar e entre na sua conta. O MyBots instala o que falta, sem precisar do Node.js, e mostra em que passo está.'],
     ['melhoria', 'Fechou a página de login sem querer? O botão "Abrir de novo" abre outra.'],

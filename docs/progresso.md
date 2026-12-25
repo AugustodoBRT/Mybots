@@ -2694,3 +2694,14 @@ Plano em `docs/planos/paridade-muse-duet.md`. Rodada 1 com os dois agentes no PC
 - `App.js`: até 30 s antes da primeira conexão a janela do computador está ligando (`starting`), não com erro. Antes, toda abertura mostrava "Atenção", "Conectar uma IA" e "A mensagem não foi enviada" por alguns segundos.
 - Conferido na conversa do app no Windows 11: as três respondem; sem rede, ChatGPT e Gemini mostram "sem internet" com "Tentar de novo", e o Claude avisa e responde sozinho quando a rede volta.
 - Tela só dos bots no Android (ramo `teste/tela-virtual`, fora do app): em Android 14, 15 e 16 a tela virtual com `STEAL_TOP_FOCUS_DISABLED` (1 << 16) deixa o bot abrir app, tocar, digitar e fotografar sem a pessoa perder uma letra, também com o celular apagado ou com senha. Em 11 e 13 essa opção não existe e o teclado da pessoa pisca a cada ação.
+
+## 0.94.55 (25/12/2026): tela só dos bots no Android
+
+Desenho, regras e limites em `docs/planos/tela-dos-bots.md`.
+
+- Ligar pelo próprio celular: Opções do desenvolvedor, depuração sem fio e o código de seis números digitado na notificação do MyBots. Cliente ADB aproveitado do Mika (Apache 2.0).
+- O Android entrega primeiro a janela do código que tinha guardada, mesmo já fechada: `AdbDiscovery.listening` confere a porta tentando ocupá-la, sem conectar (o Android conta as tentativas de pareamento).
+- Um aviso só durante todo o pareamento: com vários, o Android agrupa e esconde o botão de responder.
+- Sem "Sempre permitir nesta rede", o Android desliga a depuração sem fio sozinho e a tela não volta depois de reiniciar.
+- `clearCache()` antes de ler a tela: no Android 14 a leitura depois de rolar trazia os elementos de antes. No Android 16 uma captura às vezes se perde sem resposta: pede de novo.
+- Teste: `tela-bots-android.yml`, com uma instrumentação dentro do processo do app (`scripts/emulator/tela-bots/`).

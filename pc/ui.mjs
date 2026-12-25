@@ -25,11 +25,16 @@ const STARTING = 'O MyBots deste computador ainda está iniciando. Tente de novo
  * restarts); the WebSocket speaks the supervisor's protocol
  * and each request goes to the phone over the link, which answers only the window's list of methods.
  */
-export function createUi({ port = DEFAULT_UI_PORT, root = fileURLToPath(new URL('./ui/', import.meta.url)), phone, local: own = () => null, sync: syncOf = () => null, link: linkOf = () => null, apps: appsOf = () => [], forgetApp = () => {}, sourceFile = null, downloads = join(homedir(), 'Downloads'), tokenFile = null, pairing = null, phones = () => [], browser = null, dictation = null, log = () => {} }) {
+export function createUi({ port = DEFAULT_UI_PORT, statusDelay = 1500, root = fileURLToPath(new URL('./ui/', import.meta.url)), phone, local: own = () => null, sync: syncOf = () => null, link: linkOf = () => null, apps: appsOf = () => [], forgetApp = () => {}, sourceFile = null, downloads = join(homedir(), 'Downloads'), tokenFile = null, pairing = null, phones = () => [], browser = null, dictation = null, log = () => {} }) {
   let token = null;
   try { token = tokenFile && /^[0-9a-f]{64}$/.test(readFileSync(tokenFile, 'utf8').trim()) ? readFileSync(tokenFile, 'utf8').trim() : null; } catch {}
   if (!token) { token = randomBytes(32).toString('hex'); if (tokenFile) { writeFileSync(tokenFile, token, { mode: 0o600 }); chmodSync(tokenFile, 0o600); } }
   const clients = new Set(); let offlineSince = Date.now();
+  // What a bot is doing on the paired phone. This computer has no phone of its own to control, so its window shows the phone's,
+  // even when the rest of the window comes from the computer's own MyBots.
+  let onPhone = null, asking = null;
+  const showsPhone = ws => ws.source === 'local' && !ws.remote;
+  const phoneNow = state => { onPhone = state; for (const ws of clients) if (ws.readyState === 1 && showsPhone(ws)) ws.send(JSON.stringify({ event: 'phone.changed', data: state || {} })); };
   // Where the window's data comes from: the paired phone (as before) or this computer's own supervisor. A person who
   // never paired a phone starts on the computer's own; the choice is kept and applies to every window.
   const saved = () => { try { const value = JSON.parse(readFileSync(sourceFile, 'utf8')).source; return value === 'phone' || value === 'local' ? value : null; } catch { return null; } };
@@ -89,6 +94,7 @@ export function createUi({ port = DEFAULT_UI_PORT, root = fileURLToPath(new URL(
         if (/^sync\./.test(method)) throw new Error('Isto só pode ser feito pelo MyBots.');
         if (ws.source !== 'local') { if (!phone.online()) throw new Error(OFFLINE); return phone.call(method, params); }
         if (!ws.session || ws.session.closed) throw new Error(STARTING);
+        if (showsPhone(ws) && ['phone.status', 'phone.frame', 'phone.stop'].includes(method) && phone?.online()) return phone.call(method, params);
         // The same list the phone gives the window; the Livre level is chosen on the phone, with its warning.
         if (!DESKTOP_METHODS.includes(method)) throw new Error('Isto só pode ser feito no celular.');
         if (['bot.create', 'bot.update'].includes(method) && params?.access === 'free') throw new Error('O nível Livre só se escolhe no app do celular.');
@@ -171,7 +177,7 @@ export function createUi({ port = DEFAULT_UI_PORT, root = fileURLToPath(new URL(
         else {
           if (method.startsWith('notes.') && params !== undefined && (!params || typeof params !== 'object' || Array.isArray(params))) throw new Error('Parâmetros de notas inválidos.');
           const result = await backend(method, params || {});
-          reply(id, { result: method === 'state.get' && result && typeof result === 'object' ? { ...result, source: ws.source, localAvailable: Boolean(own()) } : result });
+          reply(id, { result: method === 'state.get' && result && typeof result === 'object' ? { ...result, ...(onPhone && showsPhone(ws) ? { phone: onPhone } : {}), source: ws.source, localAvailable: Boolean(own()) } : result });
         }
       } catch (error) { reply(id, { error: error.message }); }
     });
@@ -195,13 +201,22 @@ export function createUi({ port = DEFAULT_UI_PORT, root = fileURLToPath(new URL(
   return {
     listen: () => new Promise((resolve, reject) => { server.once('error', reject); server.listen(port, '127.0.0.1', () => resolve(server.address().port)); }),
     /** An event from the phone, or a change of the link itself, for every open window. */
-    broadcast(event, data = {}) { if (event === 'desktop.phone') offlineSince = data.online ? null : Date.now(); for (const ws of clients) if (ws.readyState === 1 && (ws.source !== 'local' || event.startsWith('desktop.'))) ws.send(JSON.stringify({ event, data })); },
+    broadcast(event, data = {}) {
+      if (event === 'phone.changed') phoneNow(data);
+      if (event === 'desktop.phone') {
+        offlineSince = data.online ? null : Date.now(); clearTimeout(asking);
+        // A bot may already be at work there when the phone connects; asked a moment later, once the link is ready on its side.
+        if (data.online) { asking = setTimeout(() => { if (phone.online()) phone.call('phone.status', {}).then(state => { if (state?.controller || Object.keys(state?.help || {}).length) phoneNow(state); }).catch(() => {}); }, statusDelay); asking.unref?.(); }
+        else if (onPhone) phoneNow(null);
+      }
+      for (const ws of clients) if (ws.readyState === 1 && (ws.source !== 'local' || event.startsWith('desktop.'))) ws.send(JSON.stringify({ event, data }));
+    },
     source: sourceNow,
     /** A phone app that already proved itself on the secure channel (see app-channel.mjs). */
     serve,
     /** Cuts off every connection of one phone app. */
     dropApp(id) { for (const ws of clients) if (ws.device?.id === id) ws.terminate(); },
-    close: () => { for (const ws of clients) ws.terminate(); return new Promise(resolve => server.close(resolve)); }
+    close: () => { clearTimeout(asking); for (const ws of clients) ws.terminate(); return new Promise(resolve => server.close(resolve)); }
   };
 }
 

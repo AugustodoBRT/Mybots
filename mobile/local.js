@@ -239,7 +239,8 @@ export function cachedState(saved, { data, chats }) {
   };
 }
 
+// The row's on-screen key (`renderKey`) belongs to the run that made it: the counter starts over, and a repeated key leaves a stuck copy of the row.
 export function cachedConversations(store) {
   return Object.fromEntries([...(store?.bots || []), ...(store?.rooms || [])].filter(item => !item.deletedAt && item.messages?.length)
-    .map(item => [item.id, { messages: item.messages.slice(-40), before: null, more: false }]));
+    .map(item => [item.id, { messages: item.messages.slice(-40).map(({ renderKey, ...message }) => message), before: null, more: false }]));
 }

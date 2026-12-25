@@ -6,13 +6,32 @@ import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { createSupervisor } from '../supervisor/index.mjs';
+import { stepLabel } from '../supervisor/tool-policy.mjs';
 
 const require = createRequire(import.meta.url);
-const { progressTracker } = require('../lib/codex-runner.cjs');
+const { progressTracker, terminalGuidance } = require('../lib/codex-runner.cjs');
 const claude = require('../lib/claude-runner.cjs');
 const selection = { model: 'test', reasoningEffort: 'low' };
 const codex = { status: async () => ({ available: true, loggedIn: true }), models: async () => [{ ...selection, displayName: 'Test', isDefault: true, efforts: ['low'], defaultEffort: 'low' }] };
 async function until(check, ms = 5000) { const end = Date.now() + ms; while (Date.now() < end) { if (await check()) return; await new Promise(r => setTimeout(r, 10)); } assert.fail('Estado esperado não chegou.'); }
+
+test('no Windows o passo mostra o comando, não o caminho do PowerShell', () => {
+  const seen = []; const tracker = progressTracker(event => seen.push(event.step));
+  tracker.step('Rodando C:\\\\WINDOWS\\\\System32\\\\WindowsPowerShell\\\\v1.0\\\\powershell.exe" -Command "Get-Content conteudo.json');
+  tracker.step('Rodando "C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0\\powershell.exe" -NoProfile -Command \'Get-Content "a b.json"\'');
+  tracker.step('Rodando "C:\\Program Files\\PowerShell\\7\\pwsh.exe" -Command ls');
+  tracker.step('Rodando powershell -File limpar.ps1'); tracker.step('Rodando ls -la'); tracker.step('Usando Glob');
+  assert.deepEqual(seen, ['Rodando Get-Content conteudo.json', 'Rodando Get-Content "a b.json"', 'Rodando ls', 'Rodando powershell -File limpar.ps1', 'Rodando ls -la', 'Procurando nos arquivos']);
+});
+
+test('o passo usa o nome que a pessoa conhece, e só no Windows o bot aprende a ler acentos no PowerShell', () => {
+  assert.equal(stepLabel('Usando delivery_write'), 'Registrar entrega');
+  assert.equal(stepLabel('Usando browser_read'), 'Usando navegador');
+  assert.equal(stepLabel('Usando person_memory_read'), 'Ler tópicos de memória');
+  assert.equal(stepLabel('Usando algo_de_fora'), 'Usando algo_de_fora');
+  assert.equal(stepLabel('Rodando ls'), 'Rodando ls');
+  assert.match(terminalGuidance('win32'), /-Encoding UTF8/); assert.equal(terminalGuidance('linux'), '');
+});
 
 test('what the IA says before moving on is shown as it goes; its last words are the reply', () => {
   const seen = []; const tracker = progressTracker(item => seen.push(item));

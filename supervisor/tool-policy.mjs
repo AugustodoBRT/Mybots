@@ -128,6 +128,13 @@ export const DESKTOP_TOOLS = ['desktop.screenshot', 'desktop.windows', 'desktop.
 export const PHONE_TOOLS = ['phone.screen', 'phone.tap', 'phone.type', 'phone.scroll', 'phone.open_app', 'phone.back', 'phone.fill_code', 'phone.ask_user'];
 /** The permission a tool is decided by: every browser tool shares the "browser" switch. */
 export const grantOf = tool => BROWSER_TOOLS.includes(tool) ? 'browser' : DESKTOP_TOOLS.includes(tool) ? 'desktop' : TEAM_TOOLS.includes(tool) ? 'team' : PHONE_TOOLS.includes(tool) ? 'phone' : tool;
+/** "Usando delivery_write" as the person knows it: the tool's own label (or its family's), never its technical name. */
+export function stepLabel(step) {
+  const name = /^Usando ([a-z]+(?:_[a-z]+)+)$/.exec(step)?.[1]; if (!name) return step;
+  const find = id => TOOL_DEFINITIONS.find(tool => tool.name.replace('.', '_') === id)?.label;
+  const family = find(name.split('_')[0]);
+  return find(name) || (family ? `Usando ${family[0].toLowerCase() + family.slice(1)}` : step);
+}
 export const AVATARS = ['orbit', 'pixel', 'cat', 'spark'];
 // Pouco acesso, médio (pergunta na primeira vez), acesso total e livre (nada pergunta, salvo a lista "sempre perguntar"
 // e os limites duros). Bots without a level keep their switches.

@@ -178,3 +178,13 @@ test('a state.get behind the events already applied does not make the next event
   store.sequence(null); store.catchUp(2);
   assert.deepEqual(store.event('task.progress', { seq: 3, taskId: 't', step: 'depois de reiniciar' }), {});
 });
+
+test('a conversa guardada não traz a chave da linha: a primeira resposta depois de reabrir não repete a de uma antiga', () => {
+  const answer = (store, id) => { store.draft({ botId: 'a', text: 'Oi' }); store.event('message.added', { botId: 'a', message: message(id) }); };
+  const first = createStore(); first.setData(initial()); first.page('a', { messages: [] }); answer(first, 'antiga');
+  const { data, chats } = first.getSnapshot();
+  const reopened = createStore(); reopened.setData(initial()); reopened.setChats(cachedConversations(JSON.parse(JSON.stringify(conversationCache(null, data, chats)))));
+  reopened.page('a', { messages: [message('antiga')] }); answer(reopened, 'nova');
+  const keys = reopened.getSnapshot().chats.a.messages.map(item => item.renderKey || item.id);
+  assert.equal(keys.length, 2); assert.equal(new Set(keys).size, 2, keys.join(' '));
+});

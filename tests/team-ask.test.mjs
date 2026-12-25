@@ -8,7 +8,7 @@ import { randomUUID } from 'node:crypto';
 import { Database } from '../supervisor/database.mjs';
 import { Queue } from '../supervisor/queue.mjs';
 import { Rooms } from '../supervisor/rooms.mjs';
-import { Team } from '../supervisor/team.mjs';
+import { Team, LIMITS } from '../supervisor/team.mjs';
 import { Tools } from '../supervisor/tools.mjs';
 
 const selection = { model: 'test', reasoningEffort: 'low' };
@@ -88,6 +88,48 @@ test('the Chefe is woken when the bots it called finish, and reports back to the
     assert.equal(db.latest(chief.id, 'user').origin, 'team');
     assert.equal(prompts.filter(item => item.includes('[Retorno automático da equipe]')).length, 1);
   } finally { await queue.close(); }
+});
+
+/** A chief and one worker with scripted turns: `chiefTurn(n, prompt, ask)` answers the chief's nth turn. */
+function crew(t, chiefTurn, workerTurn = async () => 'Feito.') {
+  const dir = mkdtempSync(join(tmpdir(), 'mybots-rounds-'));
+  const db = new Database(dir), tools = new Tools(db);
+  const chief = db.create({ name: 'Lua', isChief: true }, selection); db.create({ name: 'Sol' }, selection);
+  let turn = 0; const prompts = [];
+  const queue = new Queue(db, async (bot, prompt, options) => {
+    if (!bot.isChief) return { text: await workerTurn() };
+    const bridgeId = randomUUID(); tools.context(options.tools.token, bridgeId, true); prompts.push(prompt);
+    const ask = async () => { try { const result = await tools.callMcp(options.tools.token, { name: 'team_ask', args: { bot: 'Sol', text: 'Continue.' }, bridgeId, callId: randomUUID() }); return result?.isError ? JSON.stringify(result) : null; } catch (error) { return error.message; } };
+    return { text: await chiefTurn(++turn, prompt, ask) };
+  }, tools);
+  const rooms = new Rooms(db, { schedule: () => queue.schedule() });
+  queue.rooms = rooms; tools.team = new Team(db, { rooms, schedule: () => queue.schedule() });
+  queue.on('changed', change => { if (change?.event === 'task.done') tools.team.settled(change.taskId); });
+  t.after(async () => { await queue.close(); db.close(); rmSync(dir, { recursive: true, force: true }); });
+  db.enqueue(chief.id, randomUUID(), 'Faça um site.', selection); queue.schedule();
+  const said = async text => { for (let n = 0; n < 400 && db.latest(chief.id, 'assistant')?.text !== text; n++) await new Promise(resolve => setTimeout(resolve, 25)); assert.equal(db.latest(chief.id, 'assistant')?.text, text); };
+  return { db, chief, prompts, said };
+}
+
+test('escrever, montar, revisar, corrigir e conferir: o Chefe volta com o resumo mesmo depois de várias idas e voltas', async t => {
+  const f = crew(t, async (n, prompt, ask) => { if (n <= 6) { assert.equal(await ask(), null); return `Etapa ${n}.`; } return 'Resumo final.'; });
+  await f.said('Resumo final.');
+});
+
+test('uma equipe que não para de se chamar termina com o Chefe entregando, nunca em silêncio', async t => {
+  let refused = null;
+  const f = crew(t, async (n, prompt, ask) => { const no = await ask(); if (no) { refused = no; return 'Entrego o que ficou pronto.'; } return `Etapa ${n}.`; });
+  await f.said('Entrego o que ficou pronto.');
+  assert.match(refused, /última volta/); assert.match(f.prompts.at(-1), /última volta/);
+  assert.equal(f.prompts.length, LIMITS.followDepth + 2);
+  await new Promise(resolve => setTimeout(resolve, 400)); assert.equal(f.prompts.length, LIMITS.followDepth + 2);
+});
+
+test('um bot que passa do tempo de espera: o Chefe avisa e volta de novo quando ele termina', async t => {
+  const wait = LIMITS.followMs; LIMITS.followMs = 40; t.after(() => { LIMITS.followMs = wait; });
+  let finish; const gate = new Promise(resolve => { finish = resolve; });
+  const f = crew(t, async (n, prompt, ask) => { if (n === 1) { await ask(); return 'Pedi ao Sol.'; } return prompt.includes('- Sol: Feito.') ? 'O Sol terminou.' : 'O Sol ainda está fazendo.'; }, async () => { await gate; return 'Feito.'; });
+  await f.said('O Sol ainda está fazendo.'); finish(); await f.said('O Sol terminou.');
 });
 
 test('quantos turnos rodam juntos no computador: pela memória e pelos núcleos, de 4 a 10, ou o valor escolhido', async () => {

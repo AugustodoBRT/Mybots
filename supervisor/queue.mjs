@@ -15,7 +15,7 @@ import { PROVIDERS, PROVIDER_NAMES } from '../lib/models.mjs';
 import { now } from './database.mjs';
 import { processIdentity, stopOrphan } from './process.mjs';
 import { browserAccountGuidance } from '../mobile/local.js';
-import { browserMode } from './tool-policy.mjs';
+import { browserMode, stepLabel } from './tool-policy.mjs';
 import { fileURLToPath } from 'node:url';
 import { accounts } from '../lib/accounts.mjs';
 
@@ -240,7 +240,7 @@ export class Queue extends EventEmitter {
             if (controller.signal.aborted || quiet || feedOnly) return;
             // A step is only an event: the conversation is not written for it.
             if (!source?.initiative && typeof say === 'string' && say.trim()) { this.db.progressMessage(task.id, say); this.steps.delete(task.id); draftOf(''); }
-            else if (typeof step === 'string' && step.trim()) this.steps.set(task.id, step.trim().slice(0, 160));
+            else if (typeof step === 'string' && step.trim()) this.steps.set(task.id, stepLabel(step.trim()).slice(0, 160));
             else return;
             this.emit('changed', { event: 'task.progress', taskId: task.id, botId: task.bot_id, step: this.steps.get(task.id) || null });
           },

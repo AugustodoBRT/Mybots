@@ -47,9 +47,9 @@ for page in Hoje Computador 'Meu bot'; do
   shot "06-${page// /-}" 3; place "botão do menu em $page" '^Abrir o menu$' top
 done
 # The bots' own screen: Meu bot → Ajustes → Permissões, down to its row, then the first step.
-if tap '^Meu bot$' && sleep 2 && for i in 1 2 3 4; do bounds '^Ajustes$' 1 >/dev/null && break; "$ADB" shell input swipe 540 1700 540 900 300; sleep 1; done && tap '^Ajustes$' && tap '^Permissões$'; then
-  for i in 1 2 3 4 5; do bounds '^Tela só dos bots$' 1 >/dev/null && break; "$ADB" shell input swipe 540 1700 540 800 300; sleep 1; done
-  shot 07-permissoes 1; tap '^Tela só dos bots$' 3 && shot 07-tela-dos-bots || failed=1
+if tap '^Meu bot$' && sleep 2 && for i in 1 2 3 4; do bounds '^Ajustes($|\.)' 1 >/dev/null && break; "$ADB" shell input swipe 540 1700 540 900 300; sleep 1; done && tap '^Ajustes($|\.)' && tap '^Permissões($|\.)'; then
+  for i in 1 2 3 4 5; do bounds '^Tela só dos bots($|\.)' 1 >/dev/null && break; "$ADB" shell input swipe 540 1700 540 800 300; sleep 1; done
+  shot 07-permissoes 1; tap '^Tela só dos bots($|\.)' 3 && shot 07-tela-dos-bots || failed=1
   "$ADB" shell am force-stop $APP; "$ADB" shell am start -n $APP/.MainActivity >/dev/null; "$here/wait-supervisor.sh"; bounds '^Conversa$' 30 >/dev/null
 else failed=1; fi
 tap '^Conversa$' && tap '^(Peça qualquer coisa|Mensagem)' && { shot 07-teclado 3; "$ADB" shell input keyevent BACK; }

@@ -1,25 +1,10 @@
 // Uso: node roteiro.mjs <pasta com os APKs> <saída>. A tela só dos bots com o código de verdade do app: o bot trabalha na tela dele e a
 // pessoa continua usando a dela. O adb faz o papel da depuração sem fio (o pareamento tem o teste dele).
-import { execFileSync, spawn } from 'node:child_process';
-import { connect } from 'node:net';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { spawn } from 'node:child_process';
+import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { adb, apks, ask, bridge, finish, out, picture, say, screen, sh, until, wait } from './base.mjs';
 
-const [apks, out] = process.argv.slice(2); mkdirSync(out, { recursive: true });
-const adb = (...args) => execFileSync('adb', args, { encoding: 'utf8', timeout: 90000, maxBuffer: 1 << 26, stdio: ['ignore', 'pipe', 'pipe'] }).trim();
-const sh = text => { try { return adb('shell', text); } catch (error) { return String(error.stdout || '').trim(); } };
-const wait = ms => new Promise(done => setTimeout(done, ms));
-const until = async (check, seconds = 15) => { const end = Date.now() + seconds * 1000; for (;;) { const value = await check(); if (value || Date.now() > end) return value; await wait(300); } };
-const results = []; const say = (ok, name, detail = '') => { results.push({ ok: Boolean(ok), name, detail }); console.log(`${ok ? 'ok    ' : 'FALHOU'} ${name}${detail ? ` · ${detail}` : ''}`); };
-const picture = name => { try { writeFileSync(join(out, `${name}.png`), execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 1 << 26, timeout: 30000 })); } catch {} };
-
-/** Um pedido à ponte dentro do MyBots. */
-const ask = body => new Promise((resolve, reject) => {
-  const socket = connect(43301, '127.0.0.1'); let text = ''; socket.setTimeout(60000, () => socket.destroy(new Error('sem resposta')));
-  socket.on('connect', () => socket.write(JSON.stringify(body) + '\n')); socket.on('data', part => { text += part; }); socket.on('error', reject);
-  socket.on('close', () => { try { resolve(JSON.parse(text)); } catch { reject(new Error('ponte fechada')); } });
-});
-const screen = async op => { const answer = await ask({ tela: op }); if (answer.erro) throw new Error(answer.erro); return answer.valor; };
 let task = 'tarefa-1';
 const phone = (op, args = {}) => ask({ celular: { op, args: { taskId: task, botId: 'b', botName: 'Pipo', phoneControl: true, ...args } } });
 const read = app => { const said = sh(`am broadcast -n teste.${app}/teste.Estado --es op ler`); const at = said.indexOf('data="'); return at < 0 ? {} : JSON.parse(said.slice(at + 6, said.lastIndexOf('"'))); };
@@ -27,16 +12,11 @@ const clear = app => sh(`am broadcast -n teste.${app}/teste.Estado --es op zerar
 const find = (view, word) => (view.valor?.elements || []).find(item => [item.text, item.description].some(text => text?.toLowerCase().includes(word)));
 const save = (name, answer) => { const image = answer?.valor?.image || answer?.valor?.thumb?.image; if (image) writeFileSync(join(out, `${name}.jpg`), Buffer.from(image, 'base64')); return Boolean(image); };
 
-async function bridge() {
-  spawn('adb', ['shell', 'am instrument -w teste.ponte/teste.Ponte'], { stdio: 'ignore' });
-  adb('forward', 'tcp:43301', 'tcp:43301');
-  if (!await until(() => ask({ tela: 'estado' }).then(answer => answer.valor, () => null), 60)) throw new Error('a ponte não abriu dentro do MyBots');
-}
 /** O que o cliente da depuração sem fio faz no celular: roda o comando como shell e entrega o segredo pela entrada. */
 async function helper() {
   const { comando, segredo } = await screen('comando');
   const shell = spawn('adb', ['shell', comando], { stdio: ['pipe', 'inherit', 'inherit'] }); shell.stdin.write(segredo + '\n');
-  await screen('liga'); shell.stdin.end('\n');
+  await until(async () => (await screen('estado')).ligada, 25); shell.stdin.end('\n'); await screen('liga');
 }
 
 for (const name of ['mybots', 'pessoa', 'alvo', 'ponte']) adb('install', '-r', '-g', join(apks, `${name}.apk`));
@@ -75,8 +55,8 @@ try {
   const frame = await phone('phoneFrame'); say(save('5-ao-vivo', frame) && frame.valor.own && frame.valor.app === 'Teste alvo', 'a tela do bot ao vivo', frame.valor?.app);
 
   const settings = await phone('phoneOpenApp', { app: 'Configurações' }); say(/settings/.test(settings.valor?.package), 'o bot abre um app de verdade (Ajustes)', settings.erro || settings.valor?.package);
-  view = await phone('phoneScreen'); const before = JSON.stringify(view.valor?.elements?.map(item => item.text)); const rolled = await phone('phoneScroll', { direction: 'down' }); save('6-ajustes-rolou', rolled);
-  view = await phone('phoneScreen'); say(!rolled.erro && JSON.stringify(view.valor?.elements?.map(item => item.text)) !== before, 'o bot rola a lista', rolled.erro);
+  view = await phone('phoneScreen'); const texts = seen => (seen.valor?.elements || []).map(item => item.text).filter(Boolean).join(' | '); const before = texts(view); const rolled = await phone('phoneScroll', { direction: 'down' }); save('6-ajustes-rolou', rolled);
+  view = await phone('phoneScreen'); say(!rolled.erro && texts(view) !== before, 'o bot rola a lista e lê o que apareceu', rolled.erro || (texts(view) === before ? `igual: ${before.slice(0, 200)}` : ''));
   const back = await phone('phoneBack'); say(!back.erro && read('pessoa').foco, 'voltar mexe só na tela do bot', back.erro || back.valor?.package);
   say(/tela inicial/.test((await phone('phoneBack', { home: true })).erro), 'a tela inicial é recusada com explicação');
   say(/usando esse app agora/.test((await phone('phoneOpenApp', { app: 'Teste pessoa' })).erro) && read('pessoa').display === 0, 'o app que a pessoa está usando não é tirado dela');
@@ -86,7 +66,7 @@ try {
   await phone('phoneControl', { person: true }); await wait(1500); picture('7-assumiu'); say(read('alvo').display === 0, 'Assumir traz o app para a tela da pessoa', `tela ${read('alvo').display}`);
   say(/assumiu/.test((await phone('phoneScreen')).erro), 'o bot espera enquanto a pessoa está no controle');
   await phone('phoneControl', { person: false }); await wait(1500); say(read('alvo').display === number, 'Devolver leva o app de volta', `tela ${read('alvo').display}`);
-  view = await phone('phoneScreen'); say(find(view, 'enviar'), 'o bot continua de onde parou', view.erro);
+  view = await phone('phoneScreen'); say(find(view, 'enviado'), 'o bot continua de onde parou', view.erro || view.valor?.message);
 
   // Um app já aberto em segundo plano vai para a tela do bot sem abrir outra cópia por cima da pessoa.
   sh('input -d 0 keyevent HOME'); await wait(1000); const moved = await phone('phoneOpenApp', { app: 'Teste pessoa' }); await wait(500);
@@ -100,12 +80,11 @@ try {
   task = 'tarefa-2'; view = await phone('phoneScreen'); say(view.valor?.ownScreen, 'o próximo pedido volta à tela do bot', view.erro); await phone('phoneEnd');
 
   // O Android fecha o MyBots: o ajudante espera e reencontra o app.
-  sh('am force-stop com.mybots.app'); await wait(1000); await bridge(); await screen('comando');
+  sh('am force-stop com.mybots.app'); await wait(1000); await bridge(); await screen('volta');
   say(await until(async () => (await screen('estado')).ligada, 35), 'o ajudante reencontra o MyBots que foi fechado');
 
   await screen('desliga'); say(await until(() => sh('pgrep -f "^com.mybots.app:tela"') === '', 10), 'desligar encerra o ajudante');
   sh('settings put secure enabled_accessibility_services com.mybots.app/expo.modules.termuxbridge.MyBotsAccess; settings put secure accessibility_enabled 1'); await wait(3000);
   task = 'tarefa-3'; view = await until(async () => { const seen = await phone('phoneScreen'); return seen.valor ? seen : null; }, 15); say(view?.valor && !view.valor.ownScreen, 'sem o ajudante, tudo segue como antes, na tela da pessoa'); await phone('phoneEnd');
 } catch (error) { say(false, 'o roteiro parou no meio', error.message); picture('erro'); }
-writeFileSync(join(out, 'logcat.txt'), adb('logcat', '-d')); writeFileSync(join(out, 'resultado.json'), JSON.stringify(results, null, 1));
-const failed = results.filter(item => !item.ok).length; console.log(`\n${results.length - failed} certos, ${failed} com falha`); process.exit(failed ? 1 : 0);
+finish('tela');

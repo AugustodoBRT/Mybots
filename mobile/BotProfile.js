@@ -1,3 +1,4 @@
+import BotScreenSetup from './components/BotScreenSetup';
 import React, { useEffect, useRef, useState } from 'react';
 import { View, Text, TextInput, Pressable, ScrollView, Keyboard, StyleSheet } from 'react-native';
 import { BottomSheet } from './components/BottomSheet';
@@ -111,7 +112,7 @@ export default function BotProfile({ chiefName, chiefStyle, onChiefStyle, initia
             <View style={s.permissionCopy}><Text style={s.itemTitle}>Controlar o celular</Text><Text style={s.hint}>Permite ver a tela e usar os outros apps do celular. Você pode interromper pelo botão Parar.</Text></View>
             {toggle(bot?.phoneControl === true, on => act(() => onPhoneControl(on)), 'Controlar o celular')}
           </View></View>
-          {bot?.phoneControl && PhoneControl ? <PhoneControl /> : null}
+          {bot?.phoneControl && PhoneControl ? <><PhoneControl /><BotScreenSetup /></> : null}
           {bot && onGithub ? <View style={[s.group, { marginTop: 10 }]}><View style={[s.permission, { borderBottomWidth: 0 }]}>
             <View style={s.permissionCopy}><Text style={s.itemTitle}>Usar o seu GitHub</Text><Text style={s.hint}>No computador, o bot usa o gh e o git com a sua conta: vê seus repositórios, cria projetos, faz commit e push. Desligado, sua conta fica escondida dele.</Text></View>
             {toggle(grants.some(item => item.name === 'github' && item.allowed), on => act(() => onGithub(on)), 'Usar o seu GitHub')}

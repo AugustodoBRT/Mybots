@@ -1,6 +1,7 @@
 import { CompletionButton } from './CompletionButton';
 import { MotionRows } from './MotionRows';
 import { BottomSheet } from './BottomSheet';
+import BotScreenSetup from './BotScreenSetup';
 import { internalTeamPrompt } from '../state/sessions';
 import { useStore } from '../state/useStore';
 import { selectHome, selectBots, selectShareTargets } from '../state/store';
@@ -394,6 +395,7 @@ export function PhoneAccess({ stats, lastPoll }) {
     <BotNoticeStatus lastPoll={lastPoll} />
     <PhonePermissions />
     <PhoneControlAccess />
+    <BotScreenSetup />
   </View>;
 }
 

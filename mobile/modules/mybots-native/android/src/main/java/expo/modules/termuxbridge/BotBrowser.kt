@@ -101,7 +101,7 @@ internal object BotBrowser {
   fun start(context: Context) {
     if (thread?.isAlive == true) return
     val app = context.applicationContext
-    BotScreen.resume(app)
+    BotScreenPairing.restore(app)
     thread = Thread({ loop(app) }, "mybots-browser").apply { isDaemon = true; start() }
   }
 

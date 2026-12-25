@@ -212,7 +212,7 @@ export const selectConversation = (key, isRoom = false) => ({ data, chats, outgo
     bots, nodes: data.nodes, presence: pick(data.presence), active, tasks,
     approvals: data.approvals?.filter(approval => isRoom ? approval.roomId === key || !approval.roomId && room?.activeTasks?.includes(approval.taskId) : approval.botId === key && !approval.roomId),
     activity: data.activity?.filter(activity => ids.has(activity.bot_id)), usage: data.usage?.limits && { limits: data.usage.limits },
-    browser: Object.fromEntries(['pages', 'help', 'control'].map(name => [name, pick(data.browser?.[name])])) };
+    phone: data.phone, browser: Object.fromEntries(['pages', 'help', 'control'].map(name => [name, pick(data.browser?.[name])])) };
   return { draftKeys: Object.fromEntries(Object.entries(draftKeys).filter(([id]) => id === key || id.startsWith(key + ':'))), [isRoom ? 'room' : 'bot']: item && { ...item, messages }, data: context, more: Boolean(chat?.more) && !Array.isArray(item?.messages) };
 };
 

@@ -268,6 +268,7 @@ class KeepAliveService : Service() {
     handler.removeCallbacks(periodic)
     KeepAlive.wakeBriefly(this, 30_000)
     worker.execute {
+      BotScreenPairing.restore(applicationContext)
       val result = try { KeepAlive.check(applicationContext, reason) } catch (_: Exception) { KeepAlive.Check(false, false, null, "Não consegui verificar o supervisor.") }
       if (result.ok) NotificationForwarder.flush(applicationContext)
       handler.post { checking = false; apply(result) }

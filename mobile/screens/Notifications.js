@@ -72,7 +72,7 @@ const NOTICES_SHOWN = 8;
  * Sino único (maquete 25 + Aprovações + Atividade):
  * "Precisa de você" (aprovações e decisões) primeiro, depois "Avisos" e "O que foi feito".
  */
-export function NotificationsScreen({ data = {}, call, version = 0, onBack, onOpenBot, onOpenNotice, onRespond, approvalBusy = null, onOrigin, initialItems = null, initialFilter = null }) {
+export function NotificationsScreen({ data = {}, call, version = 0, onBack, onOpenBot, onOpenNotice, onRespond, approvalBusy = null, onOrigin, phoneCard, initialItems = null, initialFilter = null }) {
   const [items, setItems] = useState(() => initialItems || []);
   const [loading, setLoading] = useState(!initialItems && Boolean(call));
   const [filter, setFilter] = useState(initialFilter);
@@ -362,10 +362,11 @@ export function NotificationsScreen({ data = {}, call, version = 0, onBack, onOp
         {!allNotices && noticeList.length > NOTICES_SHOWN ? <Pill ghost title={`Ver os ${noticeList.length} avisos`} onPress={() => setAllNotices(true)} /> : null}
       </> : null}
 
+      {phoneCard}
       {!initialItems && call ? <ActivityFeed call={call} revision={data?.activity?.[0]?.id} onOrigin={onOrigin}
         filterBotId={filter || ''} emptyNote={false} heading="O que foi feito"
-        empty={!loading && !hasWaiting && !noticeList.length ? emptyCard : null} />
-        : (!loading && !hasWaiting && !noticeList.length ? emptyCard : null)}
+        empty={!loading && !hasWaiting && !noticeList.length && !phoneCard ? emptyCard : null} />
+        : (!loading && !hasWaiting && !noticeList.length && !phoneCard ? emptyCard : null)}
       {answered.length ? <ApprovalHistory heading="Aprovações respondidas" items={answered} bots={bots} onOrigin={onOrigin} /> : null}
     </Page>
   </View>;

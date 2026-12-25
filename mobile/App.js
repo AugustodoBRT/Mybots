@@ -36,7 +36,7 @@ import { emptyLocalStore, createId, validateBackup, conversationCache, cachedSta
 import { embeddedEnabled, embeddedSupported, setEmbedded, nativeAvailable, passwordOffer, onPasswordOffer, runNative, readLocalStore, writeLocalStore, readSecretsKey, notificationPermission, readConnectorBundle, flushNotifications, startKeepAlive, showBotNotification, readPairing, supervisorParts, savePairing, fileStage, fileAction, resetBotCache, copyLogText, takeLaunchBot, takeLaunchIntent, onOpenBot, takeShare, onShare, updateCheck, onUpdate, updateCanInstall, updateInstall, passwordOfferAnswer, readDeviceInfo, phoneStopNow } from './native';
 import { SupervisorClient } from './supervisor-client';
 import { localSupervisorRecovery, localSupervisorAlive } from './local-supervisor';
-import { browserFrames, browserEvents } from './BotBrowserPanel';
+import { browserFrames, browserEvents, PhoneLiveCard } from './BotBrowserPanel';
 import { decodeWindowFrame } from './window-frame';
 import { setImageReader } from './attachment-images';
 import { RoomScreen } from './screens/Room';
@@ -1046,6 +1046,17 @@ function AppMain() {
           onCancel={botId => { const task = data.tasks?.find(item => room.activeTasks?.includes(item.id) && item.bot_id === botId); if (task) cancelTask(task.id); }} /> : null;
   const chiefCanDraft = canDraftWithChief(data);
   const bellCount = countBell(data || {});
+  const phoneCall = (method, params) => supervisor.current.call(method, params);
+  const stopPhone = async () => {
+    await Promise.resolve().then(phoneStopNow).catch(() => {});
+    await phoneCall('phone.stop', {});
+    await loadSupervisorState();
+  };
+  // Assumir brings the bot's app to the phone's own screen: only for who is holding it.
+  const controlPhone = !desktop ? async who => {
+    await phoneCall('phone.control', { who });
+    await loadSupervisorState();
+  } : null;
   const chatView = data && bot && !room ? <ChatScreen tourTip={bot.isChief && data.tour ? <TourTip key={`${backend}:${data.reset || ''}:${chiefId}`} tour={data.tour} call={callNotes} onShow={showFeature}
           available={data.supervisorConnected && !deskPage && !menuOpen && !profileId && !maintenanceVisible && !createVisible && !searchVisible && !roomSheet && !sideCreateBot && !sideMenuRoom && !sideRenameRoom &&
             !confirm && !fileSheet && !data.approvals?.length && !data.decisions?.length && !data.active?.includes(chiefId) && !draft.trim()} /> : null} onNewRoutine={chiefId ? () => draftRoutine(NEW_ROUTINE) : null} connectionBusy={connectionBusy || starting} savedFiles={botFiles} onPin={pinMessage} onReact={reactMessage} onDeleteMessage={deleteMessage} focusMessage={focusMessage} onVisibleMessages={markVisible} voiceTrigger={bot.isChief || !selected ? voiceTrigger : 0} onQueuePause={async (botId, paused) => { await supervisor.current.call('queue.pause', { botId, paused }); await loadSupervisorState(); }} onSteer={async (botId, text) => { await supervisor.current.call('task.steer', { botId, requestId: createId(), text }); await loadSupervisorState(); }} onCancelTask={cancelTask} bot={mode === 'phone' ? { ...bot, messages: chatsRef.current[bot.id]?.messages || [] } : bot} data={data}
@@ -1055,8 +1066,7 @@ function AppMain() {
           onFile={openConversationFile} fileBusy={fileBusy} onDeliveryStep={deliveryStep} incoming={incoming?.botId === bot.id ? incoming : null} onIncoming={() => setIncoming(null)}
           passwordAsk={passwordAsk} onPasswordAnswer={async scope => { await passwordOfferAnswer(scope).catch(error => setLoadError(nativeMessage(error))); setPasswordAsk(null); }}
           onBrowserControl={async who => { await supervisor.current.call('browser.control', { botId: bot.id, who }); await loadSupervisorState(); }} browserCall={(method, params) => supervisor.current.call(method, params)} onCancel={() => { const task = data.tasks?.find(item => item.bot_id === bot.id && ['queued','running','waiting_approval'].includes(item.state)); if (task) cancelTask(task.id); }}
-          onPhoneStop={async () => { await Promise.resolve(phoneStopNow()).catch(() => {}); await supervisor.current.call('phone.stop', {}); await loadSupervisorState(); }}
-          onPhoneControl={desktop ? null : async who => { await supervisor.current.call('phone.control', { who }); await loadSupervisorState(); }} /> : null;
+          onPhoneStop={stopPhone} onPhoneControl={controlPhone} /> : null;
   const googleLogin = async (botId, account) => {
     setProfileId(null); setMaintenanceVisible(false); setDeskPage(null); setRoomId(null); setSelected(botId);
     try { await supervisor.current.call('google.login', { botId, account }); await loadSupervisorState(); }
@@ -1203,9 +1213,12 @@ function AppMain() {
   const memoryView = deskPage === 'memory' && <PersonMemoryScreen key={memoryTopic || 'all'} initialArea={memoryTopic} call={callNotes} version={notesVersion} onClose={() => { setMemoryTopic(null); closeDeskPage(); }} onOpenChief={id => {
     setMemoryTopic(null); setDeskReturn(null); setDeskPage(null); if (desktop) openDesktopBot(id); else { setRoomId(null); setSelected(id); }
   }} />;
+  const phoneOwnerId = data?.phone?.controller?.botId || Object.keys(data?.phone?.help || {})[0];
+  const phoneOwner = data?.phone?.own && data.bots.find(item => item.id === phoneOwnerId && !item.deletedAt);
   const notificationsView = deskPage === 'notifications' && data && <NotificationsScreen data={data} call={callNotes} version={noticesVersion}
     onBack={desktop && !deskReturn ? null : closeDeskPage} onRespond={respondApproval} approvalBusy={approvalBusy} onOrigin={openActivityOrigin}
-    onOpenNotice={openNotice} />;
+    onOpenNotice={openNotice} phoneCard={phoneOwner ? <PhoneLiveCard bot={phoneOwner} phone={data.phone}
+      call={phoneCall} onStop={stopPhone} onControl={controlPhone} /> : null} />;
   // Once it started it stays through a dropped connection: what was typed is not lost and nothing else opens on top.
   const anyBot = (data?.bots || []).some(item => !item.deletedAt), onboarding = useRef(false);
   const showOnboarding = Boolean(data) && !anyBot && (Boolean(data.supervisorConnected) || onboarding.current);

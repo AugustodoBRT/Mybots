@@ -153,3 +153,10 @@ export const runNative = (operation, payload = {}) => {
 export const browserPresentation = on => native?.browserPresentation(on);
 
 export const browserInput = (botId, input) => native?.browserInput(botId, input);
+
+export const botScreenStatus = async () => native?.botScreenStatus?.() ?? { supported: false };
+export const botScreenPair = () => native.botScreenPair();
+export const botScreenStart = () => native.botScreenStart();
+export const botScreenStop = () => native.botScreenStop();
+export const botScreenForget = () => native.botScreenForget();
+export const botScreenOpen = target => native.botScreenOpen(target);

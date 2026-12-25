@@ -1,4 +1,5 @@
 import { BottomSheet } from './components/BottomSheet';
+import PhoneLive from './components/PhoneLive';
 import { desktop as desktopWindow } from './desktop';
 import { textEdit, protectEdit } from './browser-input';
 import { touchPoint, zoomAt } from './browser-coordinates';
@@ -172,6 +173,23 @@ function StepImage({ step, call, style }) {
  * (always) and Assumir/Devolver. On the phone itself the same bar floats over the other apps (MyBotsAccess).
  */
 export function PhoneLiveCard({ bot, phone, call, onStop, onControl }) {
+  if (phone?.own === true) return <OwnPhoneCard key={bot.id} {...{ bot, phone, call, onStop, onControl }} />;
+  return <PhysicalPhoneCard {...{ bot, phone, call, onStop, onControl }} />;
+}
+
+function OwnPhoneCard({ bot, phone, call, onStop, onControl }) {
+  const [visible, setVisible] = useState(false);
+  const help = phone.help?.[bot.id];
+  return <View style={styles.helpCard}>
+    <View style={styles.helpHead}><View style={styles.helpIcon}><Icon name="phone" size={18} color={C.sky} /></View><Text style={styles.helpEyebrow}>Tela do bot</Text></View>
+    <Text style={styles.helpTitle}>{phone.control === 'person' ? 'Você assumiu a tela do bot' : help ? `${bot.name} precisa de você` : `${bot.name} está usando o celular`}</Text>
+    {help?.reason || phone.caption ? <Text style={styles.helpBody}>{help?.reason || phone.caption}</Text> : null}
+    <Pressable accessibilityRole="button" onPress={() => setVisible(true)} style={styles.helpButton}><Text style={styles.helpButtonText}>Ver a tela do bot</Text></Pressable>
+    <PhoneLive bot={bot} phone={phone} call={call} visible={visible} onClose={() => setVisible(false)} onStop={onStop} onControl={onControl} />
+  </View>;
+}
+
+function PhysicalPhoneCard({ bot, phone, call, onStop, onControl }) {
   const [step, setStep] = useState(null); const [busy, setBusy] = useState(''); const [error, setError] = useState('');
   const mine = phone?.controller?.botId === bot.id, help = phone?.help?.[bot.id], person = phone?.control === 'person';
   useEffect(() => {

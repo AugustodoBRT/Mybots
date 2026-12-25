@@ -67,6 +67,9 @@ jobs:
           for i in $(seq 40); do adb shell 'settings get global device_provisioned; ime list -s; pm path android' 2>&1 | grep -qE "find service|rror|xception" && n=0 || n=$((n+1)); [ "$n" -ge 4 ] && break; sleep 3; done
       - name: Teste
         run: node scripts/emulator/tela-bots/roteiro.mjs apks saida
+      - name: Pareamento sem computador
+        if: success() || failure()
+        run: node scripts/emulator/tela-bots/pareamento.mjs apks saida
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: 'tela-bots-${{ matrix.api }}', path: saida/, retention-days: 7 }

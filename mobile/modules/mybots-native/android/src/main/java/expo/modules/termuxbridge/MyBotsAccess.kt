@@ -311,7 +311,7 @@ internal object PhoneControl {
     when (command.getString("op")) {
       "phoneStop" -> { args.optString("taskId").takeIf { it.isNotEmpty() && it != "null" }?.let { stopped.add(it) } ?: task?.let { stopped.add(it) }; finish(context) }
       "phoneEnd" -> if (task == args.optString("taskId")) finish(context)
-      "phoneControl" -> { person = args.optBoolean("person"); BotScreen.lend(person); if (task == null && !person) BotScreen.leave(); refresh(context) }
+      "phoneControl" -> { person = args.optBoolean("person"); BotScreen.lend(context, person); if (task == null && !person) BotScreen.leave(); refresh(context) }
       // The live view, for the person only: the bots' screen as it is now. The person's own screen is never sent this way.
       "phoneFrame" -> return ((if (BotScreen.display > 0 && !BotScreen.lent) BotScreen.frame(args.optInt("maxWidth", 540), 60) else null) ?: JSONObject())
         .put("own", BotScreen.display > 0).put("lent", BotScreen.lent).put("app", BotScreen.front().let { if (it.isEmpty()) "" else appLabel(context, it) })
@@ -328,7 +328,7 @@ internal object PhoneControl {
 
   fun takeHere(context: Context, take: Boolean) {
     person = take; refresh(context)
-    sender.execute { BotScreen.lend(take) }
+    sender.execute { BotScreen.lend(context, take); if (task == null) refresh(context) }
     post(context, JSONObject().put("event", if (take) "take" else "return"))
   }
 
@@ -376,7 +376,8 @@ internal object PhoneControl {
   }
 
   private fun refresh(context: Context) {
-    if (task == null) return
+    // Helping a bot whose turn already ended: its app is on the person's screen and Devolver stays at hand.
+    if (task == null) { if (person && BotScreen.lent) notice(context) else (context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).cancel(NOTICE_ID); return }
     main.post { label?.text = text(); takeButton?.text = if (person) "Devolver" else "Assumir" }
     notice(context)
   }
@@ -473,6 +474,8 @@ internal object PhoneControl {
 
   /** The screen as numbered elements; ids stay valid for tap/type/scroll until the next phone_screen. */
   private fun screen(service: MyBotsAccess, image: Boolean): JSONObject {
+    // Android may answer with the elements of before a scroll: read them again from the app.
+    if (Build.VERSION.SDK_INT >= 33) service.clearCache()
     val root = root(service)
     val packageName = root?.packageName?.toString().orEmpty()
     val result = JSONObject().put("package", packageName).put("app", if (packageName.isEmpty()) "" else appLabel(service, packageName))

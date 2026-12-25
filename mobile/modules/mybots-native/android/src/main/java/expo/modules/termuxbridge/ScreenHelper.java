@@ -104,7 +104,7 @@ public final class ScreenHelper {
         socket.setTcpNoDelay(true);
         if (serve(socket, version, secret)) wait = 500;
       } catch (Exception ignored) { }
-      SystemClock.sleep(wait); wait = Math.min(wait * 2, 30_000);
+      SystemClock.sleep(wait); wait = Math.min(wait * 2, 4000);
     }
     close(); System.exit(0);
   }

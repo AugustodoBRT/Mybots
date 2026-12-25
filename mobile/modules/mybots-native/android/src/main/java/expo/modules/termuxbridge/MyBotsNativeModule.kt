@@ -631,6 +631,7 @@ class MyBotsNativeModule : Module() {
     // Called whenever the app connects to the supervisor: starts the service if the person left it on.
     AsyncFunction("startKeepAlive") {
       val context = appContext.reactContext ?: throw IllegalStateException("O MyBots não está pronto.")
+      BotScreenPairing.restore(context.applicationContext)
       KeepAlive.start(context.applicationContext, "app")
     }
     AsyncFunction("openPowerSettings") { target: String ->
@@ -664,7 +665,17 @@ class MyBotsNativeModule : Module() {
         submit(context, operation, payload, promise)
       }
     }
+    AsyncFunction("botScreenStatus") { BotScreenPairing.status(botScreenContext()) }
+    AsyncFunction("botScreenPair") { BotScreenPairing.begin(botScreenContext()) }
+    AsyncFunction("botScreenStart") { BotScreenPairing.start(botScreenContext()) }
+    AsyncFunction("botScreenStop") { BotScreenPairing.stop(botScreenContext()) }
+    AsyncFunction("botScreenForget") { BotScreenPairing.stop(botScreenContext(), forget = true) }
+    AsyncFunction("botScreenOpen") { target: String -> BotScreenPairing.open(botScreenContext(), target) }
+
   }
+
+  private fun botScreenContext(): Context = appContext.reactContext?.applicationContext
+    ?: throw IllegalStateException("O MyBots não está pronto.")
 
   // Reads the shared content once (the intent's action is cleared so reopening the app does not repeat it).
   private fun receiveShare(intent: Intent) {

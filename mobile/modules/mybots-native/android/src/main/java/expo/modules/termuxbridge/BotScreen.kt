@@ -123,18 +123,25 @@ internal object BotScreen {
   fun start(context: Context) {
     if (Build.VERSION.SDK_INT < 34) throw IllegalStateException("A tela dos bots precisa do Android 14 ou mais novo.")
     synchronized(starting) {
+      val before = enabled(context)
       prefs(context).edit().putBoolean("enabled", true).commit()
       listen(context)
-      if (!running) {
-        // A helper left by a previous run of the app finds the port again by itself.
-        val until = System.currentTimeMillis() + 1500; while (!running && System.currentTimeMillis() < until) Thread.sleep(100)
-      }
-      if (!running) WirelessAdb.launch(context, command(context), (secret(context) + "\n").toByteArray(Charsets.UTF_8), 20_000) { running }
-      if (!running) throw IllegalStateException("O Android não deixou ligar a tela dos bots. Confira se a Depuração sem fio está ligada e tente de novo.")
-      if (context.checkSelfPermission(Manifest.permission.WRITE_SECURE_SETTINGS) != PackageManager.PERMISSION_GRANTED) try { ask("grant") } catch (_: Exception) {}
-      allowControl(context)
+      // A helper left by a previous run of the app finds the port again by itself (it tries every 4 s): the bots' apps stay open.
+      if (before) await(6000)
+      try { launch(context) } catch (error: Exception) { if (!before) prefs(context).edit().putBoolean("enabled", false).commit(); throw error }
     }
   }
+  private fun await(ms: Long): Boolean { val until = System.currentTimeMillis() + ms; while (!running && System.currentTimeMillis() < until) Thread.sleep(100); return running }
+
+  private fun launch(context: Context) {
+    if (!running) WirelessAdb.launch(context, command(context), (secret(context) + "\n").toByteArray(Charsets.UTF_8), 20_000) { running }
+    if (!running) throw IllegalStateException("O Android não deixou ligar a tela dos bots. Confira se a Depuração sem fio está ligada e tente de novo.")
+    if (context.checkSelfPermission(Manifest.permission.WRITE_SECURE_SETTINGS) != PackageManager.PERMISSION_GRANTED) try { ask("grant") } catch (_: Exception) {}
+    allowControl(context)
+  }
+
+  /** Opens the door for a helper that is already running. */
+  fun expect(context: Context) { if (enabled(context)) try { listen(context.applicationContext) } catch (_: Exception) {} }
 
   /** The bots see and touch through the accessibility service: turned on once, with this screen. If the person turns it off later, it stays off. */
   private fun allowControl(context: Context) {
@@ -148,13 +155,6 @@ internal object BotScreen {
     } catch (_: SecurityException) {}
   }
 
-  /** The app came back (opened, or the phone restarted): the screen returns by itself when it can, and says nothing when it cannot. */
-  fun resume(context: Context) {
-    val app = context.applicationContext
-    if (Build.VERSION.SDK_INT < 34 || !enabled(app) || running) return
-    Thread({ try { start(app) } catch (_: Exception) {} }, "mybots-screen-start").apply { isDaemon = true; start() }
-  }
-
   fun stop(context: Context) {
     prefs(context).edit().putBoolean("enabled", false).commit()
     try { ask("quit") } catch (_: Exception) {}
@@ -166,7 +166,9 @@ internal object BotScreen {
 
   /** Prepares the screen for a turn: true when the bot has one of its own now. */
   fun take(context: Context): Boolean {
-    if (!running) { resume(context); return false }
+    if (!enabled(context)) return false
+    // Just after the app came back the helper may still be on its way: a few seconds, never the person's screen by mistake.
+    if (!running) { BotScreenPairing.restore(context); if (!await(6000)) return false }
     main.removeCallbacks(close)
     return try {
       val metrics = context.resources.displayMetrics; val low = minOf(metrics.widthPixels, metrics.heightPixels); val high = maxOf(metrics.widthPixels, metrics.heightPixels)
@@ -180,7 +182,9 @@ internal object BotScreen {
 
   fun leave(now: Boolean = false) { main.removeCallbacks(close); if (running) main.postDelayed(close, if (now) 0 else KEEP_MS) }
 
+  @Volatile private var last = ""
   fun open(packageName: String, activity: String) {
+    last = packageName
     if (ask("open", JSONObject().put("package", packageName).put("activity", activity), 15).optString("opened") == "in_use")
       throw IllegalStateException("A pessoa está usando esse app agora. Faça outra parte do pedido ou espere e tente de novo; se for urgente, peça a ela com phone_ask_user.")
   }
@@ -190,8 +194,10 @@ internal object BotScreen {
   fun frame(maxWidth: Int, quality: Int): JSONObject? = try { ask("frame", JSONObject().put("maxWidth", maxWidth).put("quality", quality)).takeIf { it.has("image") } } catch (_: Exception) { null }
 
   /** "Assumir": the bot's app comes to the person's screen. "Devolver": it goes back. */
-  fun lend(toPerson: Boolean) {
-    if (display <= 0 || lent == toPerson) return
+  fun lend(context: Context, toPerson: Boolean) {
+    if (lent == toPerson) return
+    // The bot asked for help a while ago and its screen was already closed: the person gets the same app.
+    if (display <= 0) { if (toPerson && last.isNotEmpty()) try { context.packageManager.getLaunchIntentForPackage(last)?.let { context.startActivity(it.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) } } catch (_: Exception) {}; return }
     main.removeCallbacks(close)
     lent = try { if (ask("move", JSONObject().put("toPerson", toPerson)).optBoolean("moved")) toPerson else false } catch (_: Exception) { false }
   }

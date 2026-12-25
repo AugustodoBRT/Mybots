@@ -13,6 +13,7 @@ import { PHONE_PALETTES } from '../mobile/palettes.js';
 import { FACE_COLORS, botColor } from '../lib/mimo.mjs';
 import { createSupervisor } from '../supervisor/index.mjs';
 import { APP_VERSION } from '../mobile/changelog.js';
+import * as aiAccounts from '../mobile/ai-accounts.js';
 
 const require = createRequire(new URL('../mobile/package.json', import.meta.url));
 const React = require('react');
@@ -191,6 +192,7 @@ function createHarness({ themeName = 'dark', desktopMode = false, nativeVault = 
       './BottomSheet': { BottomSheet: rn.Modal },
       './UsageMeter': { UsageMeter: ({ used }) => React.createElement('span', null, `${used}% usado`) },
       '../desktop': desktopMod,
+      '../ai-accounts': aiAccounts,
       '../native': { nativeAvailable: nativeVault },
       '../state/useStore': { useStore: sel => sel({ data }) },
       '../state/store': { selectHome: s => s.data },
@@ -400,6 +402,7 @@ test('Meu bot renderiza estado vazio, bichinho animado com botStateInfo e todas 
     connections: { claude: { loggedIn: true }, codex: { loggedIn: true } },
     initiative: { morningOn: true, morning: '08:00', roundsOn: true, rounds: ['11:00', '15:00', '19:00'], diaryOn: true, diary: '21:30', quietOn: true, quiet: ['22:00', '07:00'] },
     style: ['Fala curto e sem rodeios'],
+    aiAccounts: { here: { accounts: { claude: [{ id: 'default', label: 'Conta principal', loggedIn: true }, { id: 'trabalho', label: 'Trabalho', loggedIn: true }] } } },
     computer: { paired: true, name: 'Computador de casa', state: 'online' },
     usage: { days: [{ date: '2026-12-10', input: 1000, cached: 500, output: 200, cost: 0.02 }], limits: { claude: { windows: [{ key: 'five_hour', used: 42, resetsAt: '2026-12-10T18:00:00Z' }] } }, bots: { c1: { today: { input: 1000, output: 200 }, week: { input: 1000, cached: 500, output: 200, turns: 2 }, cost: { today: 0.02, week: 0.02 } } } }
   };
@@ -467,6 +470,9 @@ test('Meu bot renderiza estado vazio, bichinho animado com botStateInfo e todas 
   assert.match(html, /Se o limite acabar/);
   assert.match(html, /Onde ele roda/);
   assert.match(html, /Computador de casa/);
+  // The accounts of the IA in use, which only the old profile offered.
+  assert.match(html, /Conta principal/); h.presses.Trabalho();
+  assert.ok(h.rpcCalls.some(item => JSON.stringify(item).includes('"aiAccount":"trabalho"')));
   h.presses['Voltar']();
 
   // Navigate to Memória -> shortcuts to Memória & Mapa dos documentos

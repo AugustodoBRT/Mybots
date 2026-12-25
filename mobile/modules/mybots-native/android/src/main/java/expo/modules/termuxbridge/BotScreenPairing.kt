@@ -29,9 +29,9 @@ import java.util.concurrent.TimeUnit
 
 internal object BotScreenPairing {
     private const val CHANNEL = "mybots_screen_pairing"
-    private const val NOTICE_ID = 6216
+    /** One notice from the first step to the result: Android groups several and hides the button that takes the code. */
+    const val NOTICE_ID = 6216
     private const val WAIT_CHANNEL = "mybots_screen_wait"
-    const val WAIT_NOTICE_ID = 6217
     private const val REPLY = "pairing-code"
     private const val SESSION = "pairing-session"
     private const val NO_CODE = "Não encontrei a janela do código. Volte ao MyBots e toque em Parear de novo."
@@ -92,16 +92,17 @@ internal object BotScreenPairing {
         val action = Notification.Action.Builder(android.graphics.drawable.Icon.createWithResource(context, android.R.drawable.ic_menu_edit), "Digitar código", reply)
             .addRemoteInput(RemoteInput.Builder(REPLY).setLabel("Código de 6 números").build())
             .setAllowGeneratedReplies(false).build()
-        manager(context).notify(active.id, NOTICE_ID, notification(context, text)
+        manager(context).notify(NOTICE_ID, notification(context, text)
             .setContentText("Toque em Digitar código (ou na setinha)")
-            .setOngoing(true).setTimeoutAfter((active.deadline - SystemClock.elapsedRealtime()).coerceAtLeast(1))
+            .setOngoing(true)
             .addAction(action).build())
     }
 
     fun waitNotice(context: Context): Notification {
         manager(context).createNotificationChannel(NotificationChannel(WAIT_CHANNEL, "Preparação da tela dos bots", NotificationManager.IMPORTANCE_LOW))
         return Notification.Builder(context, WAIT_CHANNEL).setSmallIcon(android.R.drawable.stat_notify_more)
-            .setContentTitle("Abra a janela do código").setContentText("Em Depuração sem fio, toque em Parear o dispositivo com um código.").setOngoing(true).setVisibility(Notification.VISIBILITY_PRIVATE).build()
+            .setContentTitle("Abra a janela do código").setContentText("Em Depuração sem fio, toque em Parear o dispositivo com um código.").setOngoing(true).setVisibility(Notification.VISIBILITY_PRIVATE)
+            .setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE).build()
     }
 
     fun begin(context: Context) {
@@ -121,7 +122,6 @@ internal object BotScreenPairing {
                 throw IllegalStateException("Não consegui preparar o pareamento. Volte ao MyBots e tente de novo.", error)
             }
             message = null
-            manager(app).cancel(NOTICE_ID)
             active.timeout = timer.schedule({ finish(app, active, NO_CODE, waitingOnly = true) }, WAIT_MS, TimeUnit.MILLISECONDS)
         }
     }
@@ -177,8 +177,7 @@ internal object BotScreenPairing {
             }
             active.submitted = true
             active.reply?.cancel()
-            manager(app).notify(active.id, NOTICE_ID, notification(app, "Pareando a tela dos bots…").setOngoing(true)
-                .setTimeoutAfter(30_000).build())
+            manager(app).notify(NOTICE_ID, notification(app, "Pareando a tela dos bots…").setOngoing(true).setOnlyAlertOnce(true).build())
             worker.execute {
                 try {
                     synchronized(screenLock) {
@@ -201,9 +200,7 @@ internal object BotScreenPairing {
         active.timeout?.cancel(false)
         active.search?.cancel(true)
         active.reply?.cancel()
-        // A tag of its own: Android keeps an answered notice on screen for a while and would show the old text in the next one.
-        manager(context).cancel(active.id, NOTICE_ID)
-        context.stopService(Intent(context, BotScreenPairingService::class.java))
+        BotScreenPairingService.stop(context)
     }
 
     private fun finish(context: Context, active: Session, text: String, waitingOnly: Boolean = false) {
@@ -302,12 +299,25 @@ class BotScreenPairingReceiver : BroadcastReceiver() {
 
 // The app is in the background while Android Settings shows the code.
 class BotScreenPairingService : Service() {
+    companion object {
+        @Volatile private var live: BotScreenPairingService? = null
+
+        /** Ends the search and leaves its notice on screen, for the result to take its place. */
+        fun stop(context: Context) {
+            live?.let { runCatching { it.stopForeground(STOP_FOREGROUND_DETACH) } }
+            context.stopService(Intent(context, BotScreenPairingService::class.java))
+        }
+    }
+
+    override fun onCreate() { super.onCreate(); live = this }
+    override fun onDestroy() { if (live === this) live = null; super.onDestroy() }
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         try {
             val notification = BotScreenPairing.waitNotice(this)
-            startForeground(BotScreenPairing.WAIT_NOTICE_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+            startForeground(BotScreenPairing.NOTICE_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
             if (!BotScreenPairing.search(this)) stopSelf(startId)
         } catch (_: Exception) {
             BotScreenPairing.serviceFailed(this)

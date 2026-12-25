@@ -12,9 +12,7 @@ const pairing = async op => { const answer = await ask({ parear: op }); if (answ
 
 /** As configurações do Android até a janela com os seis números. */
 async function code() {
-  // Ligadas pelo adb, as Opções do desenvolvedor só aparecem no Android 14 depois de abrir a tela inicial das configurações.
-  const opened = await until(async () => { const said = sh('am start -W -a android.settings.APPLICATION_DEVELOPMENT_SETTINGS --activity-clear-task 2>&1'); await wait(1500); return /DevelopmentSettingsActivity/.test(sh('dumpsys activity activities | grep -m1 topResumedActivity')) || (console.log(said), sh('am start -W -a android.settings.SETTINGS'), await wait(1500), false); }, 40);
-  if (!opened) throw new Error('as Opções do desenvolvedor não abriram');
+  sh('am start -W -a android.settings.APPLICATION_DEVELOPMENT_SETTINGS --activity-clear-task'); await wait(1500);
   for (let i = 0; i < 8 && !await look(/^Wireless debugging$/, 1); i++) sh('input swipe 540 1700 540 700 300');
   await tap(/^Wireless debugging$/); await tap(/^Pair device with pairing code$/);
   return (await until(() => nodes().find(node => /^\d{6}$/.test(node.text)), 10))?.text;
@@ -23,17 +21,23 @@ async function code() {
 async function type(digits) {
   sh('cmd statusbar expand-notifications');
   // Recolhido, o aviso esconde o botão: abre pela setinha dele, como a pessoa.
-  if (!await look(/^Digitar código$/i, 4)) { const all = nodes(); const title = all.find(node => /^Digite aqui o código/.test(node.text)); if (!title) throw new Error('o aviso do código não apareceu');
+  for (let i = 0; i < 3 && !await look(/^Digitar código$/i, 3); i++) { const all = nodes(); const title = all.find(node => /^Digite aqui o código/.test(node.text)); if (!title) throw new Error('o aviso do código não apareceu');
     const arrow = all.filter(node => /^Expand$/i.test(node.about)).sort((a, b) => Math.abs(a.y - title.y) - Math.abs(b.y - title.y))[0]; sh(`input tap ${arrow.x} ${arrow.y}`); await wait(800); }
   await tap(/^Digitar código$/i, 6); sh(`input text ${digits}`); await wait(800); picture(`p-digitou-${digits === '000000' ? 'errado' : 'certo'}`);
   const send = nodes().find(node => /remote_input_send/.test(node.id)); if (send) sh(`input tap ${send.x} ${send.y}`); else sh('input keyevent ENTER'); await wait(500);
 }
 
 try {
-  sh('am force-stop com.mybots.app; pkill -f "^com.mybots.app:tela"; pm revoke com.mybots.app android.permission.WRITE_SECURE_SETTINGS; settings put global development_settings_enabled 1; ime reset; svc wifi enable; cmd wifi connect-network AndroidWifi open');
+  sh('am force-stop com.mybots.app; pkill -f "^com.mybots.app:tela"; pm revoke com.mybots.app android.permission.WRITE_SECURE_SETTINGS; settings put global development_settings_enabled 0; ime reset; svc wifi enable; cmd wifi connect-network AndroidWifi open');
   await bridge();
   say(await until(async () => (await pairing('estado')).wifi, 30), 'o celular está no Wi-Fi');
-  sh('settings put global adb_wifi_enabled 1'); const allow = await look(/^Allow$/i, 6); if (allow) { picture('p-pergunta'); sh(`input tap ${allow.x} ${allow.y}`); }
+  // Passo 1, como a pessoa: sete toques no número da versão.
+  sh('am start -W -a android.settings.DEVICE_INFO_SETTINGS --activity-clear-task'); await wait(1500);
+  for (let i = 0; i < 8 && !await look(/^Build number$/, 1); i++) sh('input swipe 540 1700 540 700 300');
+  const build = await look(/^Build number$/, 5); if (build) sh(Array(7).fill(`input tap ${build.x} ${build.y}`).join('; '));
+  say(await until(async () => (await pairing('estado')).developer, 8), 'sete toques liberam as Opções do desenvolvedor');
+  // Passo 2: ligar a depuração sem fio e permitir sempre nesta rede.
+  sh('settings put global adb_wifi_enabled 1'); await tap(/^Always allow on this network$/, 8); picture('p-pergunta'); await tap(/^Allow$/i, 5);
   say(await until(async () => (await pairing('estado')).wireless, 10), 'a depuração sem fio liga');
   say(!(await pairing('estado')).paired, 'começa sem pareamento');
 

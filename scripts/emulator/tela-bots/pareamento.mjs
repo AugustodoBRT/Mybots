@@ -13,7 +13,7 @@ const pairing = async op => { const answer = await ask({ parear: op }); if (answ
 /** As configurações do Android até a janela com os seis números. */
 async function code() {
   // Ligadas pelo adb, as Opções do desenvolvedor só aparecem no Android 14 depois de abrir a tela inicial das configurações.
-  const opened = await until(async () => { const said = sh('am start -W -a android.settings.APPLICATION_DEVELOPMENT_SETTINGS --activity-clear-task 2>&1'); await wait(1500); return /Development/.test(sh('dumpsys activity activities | grep -m1 topResumedActivity')) || (console.log(said), sh('am start -W -a android.settings.SETTINGS'), await wait(1500), false); }, 40);
+  const opened = await until(async () => { const said = sh('am start -W -a android.settings.APPLICATION_DEVELOPMENT_SETTINGS --activity-clear-task 2>&1'); await wait(1500); return /DevelopmentSettingsActivity/.test(sh('dumpsys activity activities | grep -m1 topResumedActivity')) || (console.log(said), sh('am start -W -a android.settings.SETTINGS'), await wait(1500), false); }, 40);
   if (!opened) throw new Error('as Opções do desenvolvedor não abriram');
   for (let i = 0; i < 8 && !await look(/^Wireless debugging$/, 1); i++) sh('input swipe 540 1700 540 700 300');
   await tap(/^Wireless debugging$/); await tap(/^Pair device with pairing code$/);

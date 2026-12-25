@@ -43,8 +43,11 @@ place 'aba Conversa' '^Conversa$' bottom
 tap '^Mais opções' && { shot 04-mais-opcoes; "$ADB" shell input keyevent BACK; sleep 1; }
 tap '^Abrir o menu$' && { shot 05-menu; "$ADB" shell input keyevent BACK; sleep 1; }
 # The bot's panel (0.94.56): one sheet with Atividade, Aprovações and Perfil; back closes one layer at a time, and the keyboard leaves the field in sight.
-if tap '^Abrir perfil de ' && bounds '^Aprovações$' >/dev/null && shot 05-perfil && tap '^Nome e função' && tap '^O que ele faz$'; then
-  shot 05-perfil-teclado 3; "$ADB" shell input keyevent BACK; sleep 1; "$ADB" shell input keyevent BACK
+if tap '^Abrir perfil de ' && bounds '^Aprovações$' >/dev/null && shot 05-perfil && tap '^Nome e função' && tap '^Ex\.: Coordena os bots'; then
+  shot 05-perfil-teclado 3; "$ADB" shell dumpsys input_method | grep -q 'mInputShown=true' || { echo 'FALHA: o teclado não abriu no perfil'; failed=1; }
+  # The keyboard takes about the last 40% of the screen.
+  field=$(bounds '^Ex\.: Coordena os bots') && { set -- $field; low=$(($4 * 100 / height)); echo "campo do perfil vai até $low%"; [ $low -le 62 ] || { echo 'FALHA: o teclado cobre o campo do perfil'; failed=1; }; }
+  "$ADB" shell input keyevent BACK; sleep 1; "$ADB" shell input keyevent BACK
   bounds '^Aprovações$' >/dev/null || { echo 'FALHA: voltar da página não abriu o perfil'; failed=1; }
   "$ADB" shell input keyevent BACK; sleep 1; bounds '^Conversa$' >/dev/null || failed=1
 else echo 'FALHA: o painel do bot não abriu'; failed=1; fi

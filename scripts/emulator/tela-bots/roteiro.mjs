@@ -58,6 +58,12 @@ try {
   view = await phone('phoneScreen'); const texts = seen => (seen.valor?.elements || []).map(item => item.text).filter(Boolean).join(' | '); const before = texts(view); const rolled = await phone('phoneScroll', { direction: 'down' }); save('6-ajustes-rolou', rolled);
   view = await phone('phoneScreen'); say(!rolled.erro && texts(view) !== before, 'o bot rola a lista e lê o que apareceu', rolled.erro || (texts(view) === before ? `igual: ${before.slice(0, 200)}` : ''));
   const back = await phone('phoneBack'); say(!back.erro && read('pessoa').foco, 'voltar mexe só na tela do bot', back.erro || back.valor?.package);
+  // Xiaomi: o Android recusa teclas injetadas; o voltar usa o botão do próprio app.
+  await phone('phoneOpenApp', { app: 'Configurações' }); view = await phone('phoneScreen'); const main = texts(view);
+  const entry = (view.valor?.elements || []).find(item => /^(rede e internet|network|dispositivos conectados|connected devices)/i.test(item.text || '')); await phone('phoneTap', { id: entry?.id }); await wait(1200);
+  const inside = texts(await phone('phoneScreen')); await screen('semTeclas'); const up = await phone('phoneBack'); await wait(1200); const again = texts(await phone('phoneScreen'));
+  say(!up.erro && inside !== main && again !== inside && again.includes(entry?.text), 'sem teclas, voltar usa o botão do app', up.erro || (inside === main ? 'não entrou na página' : ''));
+  await phone('phoneOpenApp', { app: 'Teste alvo' }); say(/não deixa usar o botão voltar/.test((await phone('phoneBack')).erro), 'sem teclas e sem botão no app, explica o que fazer');
   say(/tela inicial/.test((await phone('phoneBack', { home: true })).erro), 'a tela inicial é recusada com explicação');
   say(/usando esse app agora/.test((await phone('phoneOpenApp', { app: 'Teste pessoa' })).erro) && read('pessoa').display === 0, 'o app que a pessoa está usando não é tirado dela');
   say(/ficam sempre com a pessoa/.test((await phone('phoneOpenApp', { app: 'com.mybots.app' })).erro), 'o próprio MyBots continua proibido');

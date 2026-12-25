@@ -393,7 +393,8 @@ export async function createSupervisor({ directory = join(homedir(), '.mybots'),
     if (kind === 'computer') { const { pdfRead, pdfCreate } = await import('../pc/pdf.mjs'); attachments.pdf = pdfRead; tools.pdfCreate = pdfCreate; }
     else attachments.pdf = args => browser.device('pdfRead', args);
     // The phone's other apps (Livre): Parar cancels the controlling turn; the app's own stop flag acts first.
-    const phone = new Phone(browser, { changed: broadcast, record: (kind, detail, botId, taskId) => { db.record(kind, detail, botId, taskId); broadcast('activity.new'); }, cancel: taskId => queue.cancel(taskId).catch(() => {}) }); tools.phone = phone; tools.cancelTask = taskId => queue.cancel(taskId).catch(() => {});
+    // The computer has no phone of its own: its bots use the paired one, over the link.
+    const phone = new Phone(kind === 'computer' ? { available: () => true, queue: item => link.toPhone(item) } : browser, { changed: broadcast, record: (kind, detail, botId, taskId) => { db.record(kind, detail, botId, taskId); broadcast('activity.new'); }, cancel: async taskId => taskId.startsWith('pc:') ? broadcast('phone.stopped', { turn: taskId.slice(3) }) : queue.cancel(taskId).catch(() => {}) }); tools.phone = phone; link.onPhone = (event, state) => phone.follow(event, state); tools.cancelTask = taskId => queue.cancel(taskId).catch(() => {});
     const peer = () => { try { return JSON.parse(db.get("SELECT value FROM metadata WHERE key='sync.peer'")?.value || 'null'); } catch { return null; } };
     // Conversation routines have a fixed executor. Older routines keep the bot's existing routing.
     const heard = other => other?.online && (!other.seenAt || (clock ? clock() : Date.now()) - Date.parse(other.seenAt) < 3 * 60000);
@@ -1186,6 +1187,7 @@ export async function createSupervisor({ directory = join(homedir(), '.mybots'),
         // The change log (see database.mjs): where this device's counter stands, and the changes after a given counter.
         case 'sync.status': return { ...db.syncState(), schema: SYNC_SCHEMA, reset: db.resetGeneration(), kind,
           ...(params.basic ? {} : { tables: Object.fromEntries(db.all('SELECT tbl, count(*) AS n FROM changes GROUP BY tbl').map(row => [row.tbl, row.n])) }) };
+        case 'sync.phone': if (kind === 'computer') throw new Error('Isto só pode ser feito no celular.'); return phone.lend(params.op, params.args || {}, id => db.requireBot(id));
         case 'sync.changes': return db.changesSince(params.after, params.limit, params.exclude);
         // Changes from the other device, applied (see Database.applyChanges); schedules of routines that just arrived are worked out here.
         case 'sync.apply': {

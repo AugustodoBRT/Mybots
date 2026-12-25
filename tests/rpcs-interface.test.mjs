@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { readFileSync, readdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import test from 'node:test';
-import { createUi } from '../pc/ui.mjs';
+import { APP_METHODS, createUi } from '../pc/ui.mjs';
 import { DESKTOP_METHODS, SYNC_METHODS } from '../supervisor/link.mjs';
 import { noteMethods } from '../supervisor/notes.mjs';
 import { memoryMethods } from '../supervisor/person-memory.mjs';
@@ -36,7 +36,6 @@ const phoneOnly = {
   'negotiation.save': 'Pode autorizar o bot a fechar negócios dentro do mandato.',
   'negotiation.cancel': 'Altera o mandato local de negociação.',
   'outbox.ack': 'Só o app que exibe a notificação do supervisor local confirma a entrega.',
-  'phone.control': 'Transfere o controle físico do Android pelo app local.',
   'secrets.unlock': 'Recebe a chave nativa do cofre do celular.'
 };
 
@@ -85,7 +84,7 @@ test('RPCs usados pelo app existem no supervisor ou na ponte e respeitam cada ca
   const remoteDenied = new Set(names(ui.match(/ws\.remote && \[([^\]]+)\]\.includes\(method\)/)?.[1] || ''));
   const desktop = new Set([...DESKTOP_METHODS, ...pcHandlers]);
   desktop.delete('passwords.sync');
-  const remote = new Set([...DESKTOP_METHODS, ...pcHandlers].filter(method => !remoteDenied.has(method)));
+  const remote = new Set([...DESKTOP_METHODS, ...APP_METHODS, ...pcHandlers].filter(method => !remoteDenied.has(method)));
   const calls = appCalls();
   assert.ok(remoteDenied.has('desktop.pair') && remoteDenied.has('desktop.source'), 'A janela e o acesso remoto têm permissões diferentes.');
   for (const method of ['routine.confirm', 'routine.preferences', 'routine.runs', 'notes.archive', 'notes.remove']) {
@@ -99,7 +98,7 @@ test('RPCs usados pelo app existem no supervisor ou na ponte e respeitam cada ca
     if (method === 'auth') continue; // Tratado na abertura do socket; o canal pareado comprova a identidade antes.
     if (!local.has(method) && !pcHandlers.has(method)) problems.push(`${at} ${method}: sem implementação`);
     if (!local.has(method) && !method.startsWith('desktop.')) problems.push(`${at} ${method}: falta no celular`);
-    if (!desktop.has(method) && !phoneOnly[method] && method !== 'passwords.sync') problems.push(`${at} ${method}: falta na janela do PC`);
+    if (!desktop.has(method) && !phoneOnly[method] && !APP_METHODS.includes(method) && method !== 'passwords.sync') problems.push(`${at} ${method}: falta na janela do PC`);
     if (!remote.has(method) && !phoneOnly[method] && !remoteDenied.has(method)) problems.push(`${at} ${method}: falta no app remoto`);
   }
   for (const method of Object.keys(phoneOnly)) {

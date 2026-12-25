@@ -425,8 +425,17 @@ export async function createNode({ directory = dataDirectory(), port = DEFAULT_P
           jobs.discard(ids).catch(error => log(`Não consegui limpar os trabalhos do reset: ${error.message}`));
           for (const id of ids) browser.discard?.(id)?.catch(error => log(`Não consegui limpar os downloads do reset: ${error.message}`));
         }
+        if (!ws.phone.local && ['phone.changed', 'phone.stopped'].includes(message.event)) localBridge.tell({ type: 'phone_state', event: message.event, data: message.data });
         if (!ws.phone.local && !(message.event === 'app.reset' && message.data?.replay)) ui.broadcast(message.event, message.data);
         if (worthSyncing(message.event)) sync?.kick();
+        return;
+      }
+      // A bot of this computer's own MyBots using the paired phone: the phone decides and answers (supervisor/phone.mjs, lend).
+      if (message.type === 'phone_command' && ws.phone.local && typeof message.rid === 'string') {
+        try {
+          if (!bridge.online()) throw new Error('O celular está fora de alcance agora. Ele precisa estar ligado, com internet e com o MyBots funcionando nele (Ajustes → Dispositivos → Usar neste celular).');
+          send({ type: 'pc_result', rid: message.rid, result: await bridge.call('sync.phone', { op: message.op, args: message.args }) });
+        } catch (error) { send({ type: 'pc_result', rid: message.rid, error: /^Isto só pode ser feito no celular/.test(error.message) ? 'O MyBots do celular precisa ser atualizado para isso funcionar pelo computador.' : error.message }); }
         return;
       }
       if (message.type === 'browser_view' && typeof message.botId === 'string') {

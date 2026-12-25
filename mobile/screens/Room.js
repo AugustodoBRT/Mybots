@@ -20,6 +20,8 @@ import { Actionable, MessageActionSheet, quoteOf } from '../components/MessageAc
 import { desktop, pwa, readingColumn } from '../desktop';
 // Files in one message (the supervisor's attachments LIMITS.files says the same).
 const MAX_FILES = 20;
+// The first unread message goes to the top of what can be seen (the phone's header covers a part): when everything new fits, the list stays at its end.
+const FIRST_UNREAD = desktop ? 1 : 0.78;
 
 function RoomView({ memoryVersion, savedDraft, savedFiles, draftKeys, onPin, onReact, onDeleteMessage, focusMessage, onVisibleMessages, room, data, onBack, onSend, onEdit, onCancel, onRespond, approvalBusy, onFile, fileBusy, phone, call, more, onEarlier, onDeliveryStep, hasChief }) {
   const openFile = useLiveCallback(onFile);
@@ -53,7 +55,7 @@ function RoomView({ memoryVersion, savedDraft, savedFiles, draftKeys, onPin, onR
       setInitialNum(Math.min(messages.length, index + 8));
       setListReset(n => n + 1);
     }
-    const timer = setTimeout(() => { scroll.current?.scrollToIndex?.({ index, animated: false, viewPosition: 0.5 }); }, index >= initialNum ? 180 : 100);
+    const timer = setTimeout(() => { scroll.current?.scrollToIndex?.({ index, animated: false, viewPosition: focusMessage?.quiet ? FIRST_UNREAD : 0.5 }); }, index >= initialNum ? 180 : 100);
     return () => clearTimeout(timer);
   }, [focusMessage?.id, focusMessage?.seq, messages.length, initialNum]);
   useEffect(() => { if (!highlightedId) return undefined; const clear = setTimeout(() => setHighlightedId(null), 3200); return () => clearTimeout(clear); }, [highlightedId]);
@@ -148,7 +150,7 @@ function RoomView({ memoryVersion, savedDraft, savedFiles, draftKeys, onPin, onR
       {...scrollProps} onScroll={desktop ? scrollProps.onScroll : topScroll.onScroll} scrollEventThrottle={desktop ? scrollProps.scrollEventThrottle : 16} {...visibility} removeClippedSubviews={false} maintainVisibleContentPosition={away ? { minIndexForVisible: 0 } : undefined}
       onScrollToIndexFailed={({ index, averageItemLength }) => {
         scroll.current?.scrollToOffset?.({ offset: Math.max(0, index * (averageItemLength || 100)), animated: false });
-        if (focusTries.current++ < 8) setTimeout(() => scroll.current?.scrollToIndex?.({ index, animated: false, viewPosition: 0.5 }), 120);
+        if (focusTries.current++ < 8) setTimeout(() => scroll.current?.scrollToIndex?.({ index, animated: false, viewPosition: focusMessage?.quiet ? FIRST_UNREAD : 0.5 }), 120);
       }}
       onEndReached={more ? () => onEarlier().catch(() => {}) : undefined} onEndReachedThreshold={0.25}
       ListFooterComponent={more ? <EarlierButton onPress={onEarlier} /> : null}

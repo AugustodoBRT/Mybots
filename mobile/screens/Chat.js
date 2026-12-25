@@ -28,6 +28,8 @@ import { Actionable, MessageActionSheet, quoteOf } from '../components/MessageAc
 import { Appear, FadePresence, haptic, withDays, useNewWhileAway, useFreshRows, useUnreadLine, useVisibleMessages } from '../components/Motion';
 // Files in one message (the supervisor's attachments LIMITS.files says the same).
 const MAX_FILES = 20;
+// The first unread message goes to the top of what can be seen (the phone's header covers a part): when everything new fits, the list stays at its end.
+const FIRST_UNREAD = desktop ? 1 : 0.78;
 
 // The computer's window attaches files from the browser (button or drop), up to 5 per message and of any size: the file
 // stays a Blob here and goes to the phone in parts when the message is sent (uploadWebFiles in App.js).
@@ -90,7 +92,7 @@ export function ChatView({ tourTip, onNewRoutine, onDeliveryStep, memoryVersion,
       setListReset(n => n + 1);
     }
     const timer = setTimeout(() => {
-      scroll.current?.scrollToIndex?.({ index, animated: false, viewPosition: 0.5 });
+      scroll.current?.scrollToIndex?.({ index, animated: false, viewPosition: focusMessage?.quiet ? FIRST_UNREAD : 0.5 });
     }, index >= initialNum ? 180 : 100);
     return () => clearTimeout(timer);
   }, [focusMessage?.id, focusMessage?.seq, shown.length, initialNum]);
@@ -239,7 +241,7 @@ export function ChatView({ tourTip, onNewRoutine, onDeliveryStep, memoryVersion,
       {...scrollProps} onScroll={desktop ? scrollProps.onScroll : topScroll.onScroll} scrollEventThrottle={desktop ? scrollProps.scrollEventThrottle : 16} {...visibility} removeClippedSubviews={false} maintainVisibleContentPosition={away ? { minIndexForVisible: 0 } : undefined}
       onScrollToIndexFailed={({ index, averageItemLength }) => {
         scroll.current?.scrollToOffset?.({ offset: Math.max(0, index * (averageItemLength || 100)), animated: false });
-        if (focusTries.current++ < 8) setTimeout(() => scroll.current?.scrollToIndex?.({ index, animated: false, viewPosition: 0.5 }), 120);
+        if (focusTries.current++ < 8) setTimeout(() => scroll.current?.scrollToIndex?.({ index, animated: false, viewPosition: focusMessage?.quiet ? FIRST_UNREAD : 0.5 }), 120);
       }}
       onEndReached={more ? () => onEarlier().catch(() => {}) : undefined} onEndReachedThreshold={0.25}
       ListFooterComponent={more ? <EarlierButton onPress={onEarlier} /> : null}

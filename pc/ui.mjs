@@ -17,6 +17,8 @@ import { openCommand } from './platform.mjs';
 export const DEFAULT_UI_PORT = 3232;
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css', '.json': 'application/json', '.ttf': 'font/ttf', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.webp': 'image/webp' };
 const OFFLINE = 'O celular está fora de alcance. Ele se conecta sozinho quando estiver ligado e com internet. Se preferir, use só este computador em Ajustes → Celular.';
+// Only for the phone app that uses this computer's MyBots: Assumir and Devolver, for who is holding the phone.
+export const APP_METHODS = ['phone.control'];
 const STARTING = 'O MyBots deste computador ainda está iniciando. Tente de novo em instantes.';
 
 /**
@@ -33,6 +35,7 @@ export function createUi({ port = DEFAULT_UI_PORT, statusDelay = 1500, root = fi
   // What a bot is doing on the paired phone. This computer has no phone of its own to control, so its window shows the phone's,
   // even when the rest of the window comes from the computer's own MyBots.
   let onPhone = null, asking = null;
+  const phoneBusy = state => Boolean(state?.controller || Object.keys(state?.help || {}).length);
   const showsPhone = ws => ws.source === 'local' && !ws.remote;
   const phoneNow = state => { onPhone = state; for (const ws of clients) if (ws.readyState === 1 && showsPhone(ws)) ws.send(JSON.stringify({ event: 'phone.changed', data: state || {} })); };
   // Where the window's data comes from: the paired phone (as before) or this computer's own supervisor. A person who
@@ -96,7 +99,7 @@ export function createUi({ port = DEFAULT_UI_PORT, statusDelay = 1500, root = fi
         if (!ws.session || ws.session.closed) throw new Error(STARTING);
         if (showsPhone(ws) && ['phone.status', 'phone.frame', 'phone.stop'].includes(method) && phone?.online()) return phone.call(method, params);
         // The same list the phone gives the window; the Livre level is chosen on the phone, with its warning.
-        if (!DESKTOP_METHODS.includes(method)) throw new Error('Isto só pode ser feito no celular.');
+        if (!DESKTOP_METHODS.includes(method) && !(ws.remote && APP_METHODS.includes(method))) throw new Error('Isto só pode ser feito no celular.');
         if (['bot.create', 'bot.update'].includes(method) && params?.access === 'free') throw new Error('O nível Livre só se escolhe no app do celular.');
         return ws.session.call(method, params);
       };
@@ -177,7 +180,7 @@ export function createUi({ port = DEFAULT_UI_PORT, statusDelay = 1500, root = fi
         else {
           if (method.startsWith('notes.') && params !== undefined && (!params || typeof params !== 'object' || Array.isArray(params))) throw new Error('Parâmetros de notas inválidos.');
           const result = await backend(method, params || {});
-          reply(id, { result: method === 'state.get' && result && typeof result === 'object' ? { ...result, ...(onPhone && showsPhone(ws) ? { phone: onPhone } : {}), source: ws.source, localAvailable: Boolean(own()) } : result });
+          reply(id, { result: method === 'state.get' && result && typeof result === 'object' ? { ...result, ...(onPhone && showsPhone(ws) && !phoneBusy(result.phone) ? { phone: onPhone } : {}), source: ws.source, localAvailable: Boolean(own()) } : result });
         }
       } catch (error) { reply(id, { error: error.message }); }
     });
@@ -206,7 +209,7 @@ export function createUi({ port = DEFAULT_UI_PORT, statusDelay = 1500, root = fi
       if (event === 'desktop.phone') {
         offlineSince = data.online ? null : Date.now(); clearTimeout(asking);
         // A bot may already be at work there when the phone connects; asked a moment later, once the link is ready on its side.
-        if (data.online) { asking = setTimeout(() => { if (phone.online()) phone.call('phone.status', {}).then(state => { if (state?.controller || Object.keys(state?.help || {}).length) phoneNow(state); }).catch(() => {}); }, statusDelay); asking.unref?.(); }
+        if (data.online) { asking = setTimeout(() => { if (phone.online()) phone.call('phone.status', {}).then(state => { if (phoneBusy(state)) phoneNow(state); }).catch(() => {}); }, statusDelay); asking.unref?.(); }
         else if (onPhone) phoneNow(null);
       }
       for (const ws of clients) if (ws.readyState === 1 && (ws.source !== 'local' || event.startsWith('desktop.'))) ws.send(JSON.stringify({ event, data }));
@@ -244,6 +247,7 @@ export function phoneBridge() {
     attach(ws) { socket = ws; },
     detach(ws) { if (socket !== ws) return; socket = null; for (const done of waiting.values()) done({ error: OFFLINE }); },
     online: () => socket?.readyState === 1,
+    tell(value) { if (socket?.readyState === 1) socket.send(JSON.stringify(value)); },
     answer(message) { waiting.get(message.rid)?.(message); },
     call(method, params) {
       return new Promise((resolve, reject) => {

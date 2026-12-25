@@ -22,9 +22,9 @@ export const DESKTOP_METHODS = [...noteMethods, ...memoryMethods, ...goalMethods
   'limits.refresh', 'account.connectors', 'routines.list', 'routine.confirm', 'routine.preferences', 'routine.runs', 'routine.update', 'routine.delete', 'routine.run', 'initiative.set', 'initiative.unwatch', 'feed.get', 'feed.instructions', 'feed.less', 'tour.show', 'style.set', 'diary.latest', 'item.complete', 'library.files', 'library.save_reply', 'file.read', 'file.resolve', 'file.uploadStart', 'file.uploadChunk', 'computer.retry', 'skill.run', 'skill.remove', 'browser.control',
   'agent.skills', 'browser.steps', 'browser.stepImage', 'browser.downloads', 'browser.download.open', 'browser.download.send', 'phone.status', 'phone.stop', 'phone.frame', 'browser.phoneFrame', 'browser.phoneInput', 'passwords.list', 'passwords.save', 'passwords.remove', 'passwords.import'];
 // What only the computer's own node may ask (the sync between the two supervisors); never the window.
-export const SYNC_METHODS = ['sync.status', 'sync.changes', 'sync.apply', 'sync.mark', 'sync.have', 'sync.file', 'sync.fileWrite', 'passwords.sync', 'passwords.export', 'passwords.merge'];
+export const SYNC_METHODS = ['sync.phone', 'sync.status', 'sync.changes', 'sync.apply', 'sync.mark', 'sync.have', 'sync.file', 'sync.fileWrite', 'passwords.sync', 'passwords.export', 'passwords.merge'];
 // Events the window needs to refresh; the phone's notice delivery (bot.notify) stays on the phone.
-const DESKTOP_EVENTS = ['app.reset', 'approval.request', 'notices.changed', 'feed.changed', 'tour.changed', 'goal.changed', 'routine.changed', 'memory.changed', 'notes.changed', 'task.progress', 'task.settled', 'chat.read', 'passwords.changed', 'message.draft', 'task.done', 'activity.new', 'connection.changed', 'browser.changed', 'message.added', 'message.updated', 'message.deleted', 'bot.updated', 'chat.reset', 'room.deleted', 'browser.step', 'browser.download', 'phone.changed'];
+const DESKTOP_EVENTS = ['phone.stopped', 'app.reset', 'approval.request', 'notices.changed', 'feed.changed', 'tour.changed', 'goal.changed', 'routine.changed', 'memory.changed', 'notes.changed', 'task.progress', 'task.settled', 'chat.read', 'passwords.changed', 'message.draft', 'task.done', 'activity.new', 'connection.changed', 'browser.changed', 'message.added', 'message.updated', 'message.deleted', 'bot.updated', 'chat.reset', 'room.deleted', 'browser.step', 'browser.download', 'phone.changed'];
 
 /** What the phone proves at each connection: it holds the secret the computer gave it at pairing. */
 export const proof = (secret, nonce) => createHmac('sha256', secret).update('mybots-link:' + nonce).digest('base64url');
@@ -57,7 +57,7 @@ export class Link {
     this.runs = new Map(); this.state = 'offline'; this.error = ''; this.attempt = 0; this.closed = false;
     this.commands = new Map(); this.statusWaiting = [];
     // The bots' Chrome live views the app is watching, and who controls each browser; both are sent again on reconnect.
-    this.watching = new Set(); this.viewOptions = new Map(); this.controls = {}; this.onFrame = () => {}; this.onJob = () => {};
+    this.watching = new Set(); this.viewOptions = new Map(); this.controls = {}; this.onFrame = () => {}; this.onJob = () => {}; this.onPhone = () => {};
   }
   /** Usage windows the computer read (Antigravity's): kept like the ones that come with a reply. */
   takeLimits(limits) {
@@ -282,6 +282,7 @@ export class Link {
       if (message.type === 'http') { send({ type: 'http_reply', rid: message.rid, ...await this.local(message) }); return; }
       if (message.type === 'rpc') { send({ type: 'rpc_reply', rid: message.rid, ...await this.desktop(message) }); return; }
       if (message.type === 'job_done' && typeof message.botId === 'string' && message.job && typeof message.job.id === 'string') { try { this.onJob({ botId: message.botId, job: { ...message.job, label: String(message.job.label || '').slice(0, 80), note: typeof message.job.note === 'string' ? message.job.note.slice(0, 200) : undefined }, tail: String(message.tail || '').slice(-3000) }); send({ type: 'job_ack', id: message.job.id }); } catch {} return; }
+      if (message.type === 'phone_state') { this.onPhone(message.event, message.data); return; }
       if (message.type === 'pc_result') { this.commands.get(message.rid)?.(message); return; }
       if (message.type === 'browser_frame' && typeof message.botId === 'string') { const { type, ...frame } = message; this.onFrame(frame); return; }
       const run = this.runs.get(message.id);
@@ -377,6 +378,17 @@ export class Link {
       const done = ({ result, error }) => { clearTimeout(timer); this.commands.delete(rid); error ? reject(new Error(error === 'offline' ? 'O computador está desconectado.' : error)) : resolve(result || {}); };
       this.commands.set(rid, done);
       if (!this.post({ type: 'ai_accounts', rid, op, ...params })) done({ error: 'offline' });
+    });
+  }
+  /** From the computer's own supervisor: a command for the paired phone's other apps, answered by the phone (see Phone.lend). */
+  toPhone({ op, args, signal }) {
+    return new Promise((resolve, reject) => {
+      const rid = randomUUID(), stop = () => done({ error: 'Parado.' });
+      const done = ({ result, error }) => { clearTimeout(timer); this.commands.delete(rid); signal?.removeEventListener('abort', stop); error ? reject(new Error(error)) : resolve(result || {}); };
+      const timer = setTimeout(() => done({ error: 'O celular demorou para responder.' }), 70000);
+      if (signal?.aborted) return stop();
+      this.commands.set(rid, done); signal?.addEventListener('abort', stop, { once: true });
+      if (!this.post({ type: 'phone_command', rid, op, args })) done({ error: 'O MyBots deste computador ainda está iniciando. Tente de novo em instantes.' });
     });
   }
   /** The computer's own update (its window's button): op is state, check or install. */

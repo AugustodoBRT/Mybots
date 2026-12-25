@@ -294,7 +294,7 @@ internal object PhoneControl {
         check(taskId)
         if (own && args.optBoolean("home")) throw IllegalStateException("A tela dos bots não tem tela inicial. Abra direto o app que precisa com phone_open_app.")
         // Android's own back button would act on the person's screen.
-        if (own) editorAction { BotScreen.key(KeyEvent.KEYCODE_BACK) }
+        if (own) backOnBots(service)
         else editorAction { service.performGlobalAction(if (args.optBoolean("home")) AccessibilityService.GLOBAL_ACTION_HOME else AccessibilityService.GLOBAL_ACTION_BACK) }
         pause(taskId, 600); after(service, JSONObject())
       }
@@ -540,6 +540,30 @@ internal object PhoneControl {
     return words.contains("MyBots") && SETTINGS_WORDS.containsMatchIn(words)
   }
 
+  /** A key on the bots' screen. False when this phone refuses it: some brands (Xiaomi) only accept keys with an extra developer option. */
+  private fun key(code: Int): Boolean {
+    if (BotScreen.keysRefused) return false
+    return try { editorAction { BotScreen.key(code) }; true }
+    catch (error: IllegalStateException) { if (error.message?.contains("INJECT_EVENTS") != true) throw error; BotScreen.keysRefused = true; false }
+  }
+  private val BACK_WORDS = Regex("(voltar|navegar para cima|retroceder|back|go back|navigate up|fechar|close)", RegexOption.IGNORE_CASE)
+  /** Android's back or, where the phone refuses the key, the app's own back button. */
+  private fun backOnBots(service: MyBotsAccess) {
+    if (key(KeyEvent.KEYCODE_BACK)) return
+    requireActionable(service)
+    val queue = ArrayDeque<AccessibilityNodeInfo>(); root(service)?.let { queue.add(it) }; var seen = 0
+    while (queue.isNotEmpty() && seen++ < 2000) {
+      val node = queue.removeFirst()
+      if (node.isVisibleToUser && listOf(node.contentDescription, node.text).any { it != null && BACK_WORDS.matches(it.trim()) }) {
+        var target: AccessibilityNodeInfo? = node
+        while (target != null && !target.isClickable) target = target.parent
+        if (target != null && editorAction { target.performAction(AccessibilityNodeInfo.ACTION_CLICK) }) return
+      }
+      for (index in 0 until node.childCount) node.getChild(index)?.let { queue.add(it) }
+    }
+    throw IllegalStateException("Este celular não deixa usar o botão voltar na tela dos bots, e esta página não tem um botão de voltar próprio. Siga pelos botões do app ou abra outro app; não é preciso fechar nada, a tela dos bots se fecha sozinha no fim.")
+  }
+
   private fun requireActionable(service: MyBotsAccess) {
     if (blocked(service, root(service))) throw IllegalStateException("Esta tela é sempre da pessoa: o MyBots, instalar apps e dar permissões não são feitos por bots, nem no nível Livre.")
   }
@@ -590,7 +614,7 @@ internal object PhoneControl {
     if (args.optBoolean("submit")) {
       check(taskId)
       val sent = Build.VERSION.SDK_INT >= 30 && editorAction { node.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id) }
-      if (!sent && own) editorAction { BotScreen.key(KeyEvent.KEYCODE_ENTER) }
+      if (!sent && own && !key(KeyEvent.KEYCODE_ENTER)) throw IllegalStateException("Escrevi o texto, mas este celular não deixa apertar Enter na tela dos bots. Toque no botão de buscar ou enviar do próprio app.")
     }
     pause(taskId, 500)
     return after(service, JSONObject().put("target", JSONObject().put("label", name)))

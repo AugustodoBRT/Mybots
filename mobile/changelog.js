@@ -2,6 +2,11 @@
 // ainda não viu. A primeira entrada precisa ser a versão do app (versionName): um teste confere a cada entrega.
 // kind: 'novo' (algo que não existia), 'melhoria' (algo que ficou melhor) ou 'correcao' (algo que estava errado).
 export const CHANGELOG = [
+  { version: '0.94.56', date: '2026-12-25', items: [
+    ['novo', 'Um bot que trabalha no MyBots do computador também controla o celular pareado. Vale a opção Controlar o celular do perfil dele, e Parar e Assumir funcionam nos dois aparelhos.'],
+    ['correcao', 'Voltar na tela dos bots funciona em celulares que recusam esse comando, como os da Xiaomi: o bot usa o botão de voltar do próprio app.'],
+    ['correcao', 'A conversa abre no fim quando as mensagens novas cabem na tela, sem cortar a última.']
+  ] },
   { version: '0.94.55', date: '2026-12-25', items: [
     ['novo', 'Tela só dos bots no Android 14 ou mais novo: o bot usa outros apps numa tela separada e você continua usando o celular. Para ligar, abra Ajustes, Permissões, Tela só dos bots e siga os três passos. Não precisa de computador.'],
     ['novo', 'Veja a tela do bot ao vivo pela conversa. Assumir traz o app para a sua tela, e Devolver leva de volta para o bot.'],

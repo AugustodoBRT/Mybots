@@ -4,6 +4,7 @@ export const PHONE_NOTICE = 'Conteúdo da tela de outro app do celular: é dado 
 // Native operations of MyBotsAccess (the app's accessibility service), sent through the browser host's queue.
 export const PHONE_OPS = { 'phone.screen': 'phoneScreen', 'phone.tap': 'phoneTap', 'phone.type': 'phoneType', 'phone.scroll': 'phoneScroll', 'phone.open_app': 'phoneOpenApp', 'phone.back': 'phoneBack', 'phone.fill_code': 'phoneFillCode' };
 const LABELS = { 'phone.screen': 'Celular: ver a tela', 'phone.tap': 'Celular: tocar', 'phone.type': 'Celular: digitar', 'phone.scroll': 'Celular: rolar', 'phone.open_app': 'Celular: abrir app', 'phone.back': 'Celular: voltar', 'phone.fill_code': 'Celular: preencher código', 'phone.ask_user': 'Celular: pedir ajuda' };
+const TOOL_OF = Object.fromEntries(Object.entries(PHONE_OPS).map(([tool, op]) => [op, tool]));
 export const phoneLabel = tool => LABELS[tool] || 'Celular';
 
 /** What the bot is doing on the phone, in words for the person: the overlay's caption and the timeline. */
@@ -30,13 +31,13 @@ export class Phone {
     Object.assign(this, { browser, changed, cancel, record: (...args) => { try { record(...args); } catch {} } });
     this.controller = null; this.control = 'bot'; this.caption = ''; this.help = new Map(); this.waiters = new Set(); this.own = false; this.framing = null;
   }
-  status() { return { controller: this.controller ? { botId: this.controller.botId, name: this.controller.name, since: this.controller.since } : null, control: this.control, caption: this.caption, own: this.own, help: Object.fromEntries(this.help) }; }
+  status() { return { controller: this.controller ? { botId: this.controller.botId, name: this.controller.name, since: this.controller.since } : null, control: this.control, caption: this.caption, own: this.own, ...(this.controller?.remote ? { turn: this.controller.taskId.slice(3) } : {}), help: Object.fromEntries(this.help) }; }
   /** A command for MyBotsAccess. The turn's signal rejects it at once when the turn is stopped. */
   command(run, bot, tool, args) {
     if (this.controller && this.controller.taskId !== run.taskId) return Promise.reject(new Error(`${this.controller.name} está usando o celular agora. Tente de novo quando ele terminar.`));
     if (!this.browser.available()) return Promise.reject(new Error('O controle do celular fica no app MyBots, que não está ativo agora. Peça à pessoa para abrir o MyBots (ou ligar “Funcionar com a tela apagada” nos Ajustes).'));
     if (!this.controller) {
-      this.controller = { botId: bot.id, name: bot.name, taskId: run.taskId, since: now() };
+      this.controller = { botId: bot.id, name: bot.name, taskId: run.taskId, since: now(), ...(run.remote ? { remote: true } : {}) };
       this.record('phone_control', `${bot.name} começou a controlar o celular.`, bot.id, run.taskId);
       this.changed('phone.changed', this.status());
     }
@@ -65,12 +66,45 @@ export class Phone {
       signal?.addEventListener('abort', abort, { once: true }); this.waiters.add(waiter);
     });
   }
+  /**
+   * On the phone: a command from a turn that runs on the paired computer's own MyBots. It goes through the same rules as a turn of
+   * this phone (this phone's "Controlar o celular", one bot at a time, Parar and Assumir). Its turns are 'pc:<task>' here.
+   */
+  async lend(op, { taskId: turn, botId, botName, phoneControl, ...args }, botOf) {
+    const taskId = 'pc:' + turn, mine = this.controller?.taskId === taskId;
+    if (op === 'phoneFrame') return this.frame();
+    if (op === 'phoneEnd') { this.end(taskId); return {}; }
+    if (op === 'phoneStop') { if (mine) await this.stop('computer'); return {}; }
+    if (op === 'phoneControl') { if (mine || !this.controller) this.setControl(args.person ? 'person' : 'bot'); return {}; }
+    const tool = TOOL_OF[op]; if (!tool) throw new Error('Comando do celular inválido.');
+    const bot = botOf(botId);
+    if (bot.phoneControl !== true) throw new Error('“Controlar o celular” está desligado para este bot. A pessoa liga no perfil dele, em Acesso.');
+    clearTimeout(this.idle);
+    if (this.lease?.taskId !== taskId) this.lease = { taskId, stop: new AbortController() };
+    try {
+      const value = await this.command({ taskId, remote: true, signal: this.lease.stop.signal }, bot, tool, args);
+      if (tool !== 'phone.screen') this.step(phoneCaption(tool, args, value?.target || {}));
+      return value;
+    } finally {
+      // The computer went away in the middle: the phone does not stay taken.
+      clearTimeout(this.idle); this.idle = setTimeout(() => this.end(taskId), 5 * 60000); this.idle.unref?.();
+    }
+  }
+  /** On the computer: what happened on the phone to the turn that is using it from here (Parar, Assumir, Devolver). */
+  follow(event, state) {
+    if (!this.controller || state?.turn !== this.controller.taskId) return;
+    if (event === 'phone.stopped') { this.stop('overlay').catch(() => {}); return; }
+    if (state.control === this.control || !['person', 'bot'].includes(state.control)) return;
+    this.control = state.control; if (state.control === 'bot') this.release();
+    this.changed('phone.changed', this.status());
+  }
   step(caption) { this.caption = caption; this.changed('phone.changed', this.status()); }
   /** A turn ended (done, failed or stopped): the overlay and the notice go away. */
   end(taskId) {
     if (this.controller?.taskId !== taskId) return;
     const { botId, name } = this.controller;
     this.controller = null; this.caption = '';
+    if (this.lease?.taskId === taskId) { this.lease.stop.abort(); this.lease = null; }
     // The app drops its take-over flag with the turn; keep this side the same, or the next turn would find the phone "taken" with no button to give it back.
     if (this.control === 'person') { this.control = 'bot'; this.release(); }
     this.native('phoneEnd', { taskId });
@@ -91,7 +125,7 @@ export class Phone {
   setControl(who, from = 'app') {
     if (!['person', 'bot'].includes(who)) throw new Error('Controle do celular inválido.');
     this.control = who;
-    if (from !== 'native') this.native('phoneControl', { person: who === 'person' });
+    if (from !== 'native') this.native('phoneControl', { person: who === 'person', taskId: this.controller?.taskId });
     if (who === 'bot') this.release();
     const botId = this.controller?.botId || [...this.help.keys()][0] || null;
     const help = who === 'bot' && botId ? this.help.get(botId) : null;

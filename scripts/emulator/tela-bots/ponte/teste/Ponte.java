@@ -49,6 +49,7 @@ public class Ponte extends Instrumentation {
     Object tela = objeto("BotScreen");
     switch (p.getString("tela")) {
       case "comando": c.getSharedPreferences("mybots_screen", 0).edit().putBoolean("enabled", true).commit(); return new JSONObject().put("comando", chama(tela, "command", so, c)).put("segredo", chama(tela, "secret", so, c));
+      case "semTeclas": chama(tela, "setKeysRefused", new Class<?>[]{boolean.class}, true); return true;
       case "liga": chama(tela, "start", so, c); return true;
       case "volta": chama(tela, "expect", so, c); return true;
       case "desliga": chama(tela, "stop", so, c); return true;

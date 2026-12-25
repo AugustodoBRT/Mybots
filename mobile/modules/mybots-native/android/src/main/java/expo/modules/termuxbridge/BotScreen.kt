@@ -42,6 +42,8 @@ internal object BotScreen {
   @Volatile var height = 0; private set
   /** The bot's app is on the person's screen now ("Assumir"). */
   @Volatile var lent = false; private set
+  /** This phone refused a key on the bots' screen; tried again at the next turn, in case the person turned the option on. */
+  @Volatile var keysRefused = false
   private val ids = AtomicInteger()
   private val main = Handler(Looper.getMainLooper())
   private val starting = Any()
@@ -167,6 +169,7 @@ internal object BotScreen {
   /** Prepares the screen for a turn: true when the bot has one of its own now. */
   fun take(context: Context): Boolean {
     if (!enabled(context)) return false
+    keysRefused = false
     // Just after the app came back the helper may still be on its way: a few seconds, never the person's screen by mistake.
     if (!running) { BotScreenPairing.restore(context); if (!await(6000)) return false }
     main.removeCallbacks(close)

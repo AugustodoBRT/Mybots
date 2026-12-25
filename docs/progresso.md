@@ -2709,3 +2709,10 @@ Desenho, regras e limites em `docs/planos/tela-dos-bots.md`.
 - Com "Controlar o celular" desligado, o bot recebia silêncio e sugeria adb; agora sabe dizer onde ligar (`phoneGuidance(false)`).
 - Visor "Ver a tela do bot" vazio no Xiaomi do dono: `AppState` 'blur' dispara quando um `Modal` abre no Android (janela própria), e o visor parava ali. Não usar 'blur' para pausar algo que vive dentro de um `Modal`.
 - Janela do PC com os dados do próprio PC: `phone.*` e o cartão "está usando o celular" vêm do celular pareado (`pc/ui.mjs`, `onPhone`). O app remoto continua vendo só o PC.
+
+## 0.94.56 (25/12/2026): celular controlado pelo MyBots do computador
+
+- O bot do PC não alcançava o celular ("não está ativo agora"). Caminho novo: supervisor do PC (`link.toPhone`) → nó (`phone_command`) → celular (`sync.phone` → `Phone.lend`). O celular decide: permissão do bot nele, um bot por vez, Parar e Assumir. O PC acompanha por `phone.changed`/`phone.stopped` (`Phone.follow`). Sem comando por 5 minutos, o celular fica livre.
+- Exige os dois na 0.94.56. Celular antigo responde pedindo atualização.
+- HyperOS recusa teclas do shell (`INJECT_EVENTS`) sem "Depuração USB (Configurações de segurança)": o Voltar passa a tocar no botão de voltar do app (`backOnBots`).
+- A primeira não lida ficava no meio da tela e cortava a última mensagem; agora vai para o topo do que se vê (`FIRST_UNREAD`).

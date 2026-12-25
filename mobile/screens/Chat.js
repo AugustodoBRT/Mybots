@@ -68,7 +68,10 @@ export function ChatView({ tourTip, onNewRoutine, onDeliveryStep, memoryVersion,
   // What arrives while the screen is open slides in; what was already there just shows.
   const fresh = useFreshRows(shown, bot.messageCount, messageKey);
   const loadingMessages = Boolean(bot.messageCount) && !bot.messages.length;
-  const showHero = Boolean(bot.isChief) && !loadingMessages && !more && !messages.length && !liveId && !sending && !saving && !data.active?.includes(bot.id) && !(data.approvals || []).some(item => item.botId === bot.id);
+  const phoneStatus = data.phone;
+  const phoneCard = phoneStatus?.controller?.botId === bot.id || phoneStatus?.help?.[bot.id] || (!phoneStatus?.own && phoneStatus?.control === 'person');
+  // The greeting covers the whole chat: never over the card of the phone in use.
+  const showHero = Boolean(bot.isChief) && !phoneCard && !loadingMessages && !more && !messages.length && !liveId && !sending && !saving && !data.active?.includes(bot.id) && !(data.approvals || []).some(item => item.botId === bot.id);
   const { scroll, toEnd, away, props: scrollProps } = useStickyScroll();
   const topScroll = usePhoneScroll(scrollProps.onScroll);
   const [topInset, setTopInset] = useState(TOP_SPACE);
@@ -204,8 +207,6 @@ export function ChatView({ tourTip, onNewRoutine, onDeliveryStep, memoryVersion,
     { key: 'commands', label: 'Comandos', sub: 'Atalhos com /, como /nova', icon: 'term', onPress: () => prefill('/') },
     ...(bot.isChief ? [{ key: 'team', label: 'Chamar outro bot', sub: 'Para ajudar nesta conversa', icon: 'users', onPress: () => prefill('Chame outro bot da equipe para ') }] : [])];
   const hue = HUE_OF(bot);
-  const phoneStatus = data.phone;
-  const phoneCard = phoneStatus?.controller?.botId === bot.id || phoneStatus?.help?.[bot.id] || (!phoneStatus?.own && phoneStatus?.control === 'person');
   const panel = desktop ? null : phoneView ? <PhoneBrowserLive bot={bot} assumed={assumed} call={browserCall} onControl={onBrowserControl} onClose={() => setBrowserOpen(false)} />
     : showBrowser ? <BotBrowserPanel key={browserKey} bot={bot} browser={data.browser} pc={pcBrowser} call={browserCall} onControl={onBrowserControl} onClose={() => setBrowserOpen(false)} side={side} onFile={onFile} color={hue} /> : null;
   const toggleBrowser = () => assumed ? setBrowserKey(key => key + 1) : setBrowserOpen(value => !value);

@@ -749,7 +749,8 @@ internal object PhoneControl {
         }
         override fun onFailure(errorCode: Int) { code.set(errorCode); done.countDown() }
       })
-      done.await(4, TimeUnit.SECONDS)
+      // Android 16 sometimes loses the picture and never answers: that one is asked for again.
+      val answered = done.await(2, TimeUnit.SECONDS)
       val bitmap = shot.get()
       if (bitmap != null) {
         val canvas = Canvas(bitmap)
@@ -772,7 +773,7 @@ internal object PhoneControl {
         return JSONObject().put("image", Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)).put("width", scaled.width).put("height", scaled.height)
       }
       // Android allows a screenshot about every third of a second.
-      if (code.get() == AccessibilityService.ERROR_TAKE_SCREENSHOT_INTERVAL_TIME_SHORT) Thread.sleep(400) else return null
+      if (code.get() == AccessibilityService.ERROR_TAKE_SCREENSHOT_INTERVAL_TIME_SHORT) Thread.sleep(400) else if (answered) return null
     }
     return null
   }

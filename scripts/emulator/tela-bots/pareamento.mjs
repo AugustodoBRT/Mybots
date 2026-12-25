@@ -2,7 +2,7 @@
 // depuração sem fio do Android, lê o código na tela e o digita na notificação do MyBots.
 import { ask, bridge, finish, picture, say, screen, sh, until, wait } from './base.mjs';
 
-const nodes = () => [...sh('uiautomator dump /sdcard/t.xml >/dev/null 2>&1; cat /sdcard/t.xml').matchAll(/<node [^>]*>/g)].map(([node]) => {
+const nodes = () => [...sh('rm -f /sdcard/t.xml; uiautomator dump /sdcard/t.xml >/dev/null 2>&1; cat /sdcard/t.xml').matchAll(/<node [^>]*>/g)].map(([node]) => {
   const get = key => node.match(new RegExp(` ${key}="([^"]*)"`))?.[1] || ''; const box = get('bounds').match(/\d+/g)?.map(Number) || [0, 0, 0, 0];
   return { text: get('text'), about: get('content-desc'), id: get('resource-id'), kind: get('class'), x: (box[0] + box[2]) / 2, y: (box[1] + box[3]) / 2, seen: box[3] > box[1] };
 });
@@ -33,11 +33,11 @@ try {
   say(await until(async () => (await pairing('estado')).wifi, 30), 'o celular está no Wi-Fi');
   // Passo 1, como a pessoa: sete toques no número da versão.
   sh('am start -W -a android.settings.DEVICE_INFO_SETTINGS --activity-clear-task'); await wait(1500);
-  for (let i = 0; i < 8 && !await look(/^Build number$/, 1); i++) sh('input swipe 540 1700 540 700 300');
-  const build = await look(/^Build number$/, 5); if (build) sh(Array(7).fill(`input tap ${build.x} ${build.y}`).join('; '));
-  say(await until(async () => (await pairing('estado')).developer, 8), 'sete toques liberam as Opções do desenvolvedor');
+  // Esta página mostra o tempo ligado, que muda a cada segundo, e o uiautomator só lê tela parada: o número da versão é a última linha.
+  for (let i = 0; i < 5; i++) sh('input swipe 540 1700 540 500 200'); await wait(1500); picture('p-versao'); sh(Array(8).fill('input tap 300 2170').join('; '));
+  say(await until(async () => (await pairing('estado')).developer, 8), 'sete toques liberam as Opções do desenvolvedor'); sh('input keyevent HOME'); await wait(1000);
   // Passo 2: ligar a depuração sem fio e permitir sempre nesta rede.
-  sh('settings put global adb_wifi_enabled 1'); await tap(/^Always allow on this network$/, 8); picture('p-pergunta'); await tap(/^Allow$/i, 5);
+  sh('settings put global adb_wifi_enabled 1'); await tap(/^Always allow/, 10); picture('p-pergunta'); await tap(/^Allow$/i, 5);
   say(await until(async () => (await pairing('estado')).wireless, 10), 'a depuração sem fio liga');
   say(!(await pairing('estado')).paired, 'começa sem pareamento');
 

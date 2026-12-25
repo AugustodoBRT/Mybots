@@ -86,7 +86,7 @@ export default function BotScreenSetup() {
   if (!status?.supported && !error) return null;
   const notice = error || (!status?.running && status?.message !== 'Pronto! Pode voltar ao MyBots.' ? status?.message : null);
   return <>
-    <Row first flat icon="phone" title="Tela só dos bots" onPress={() => { setVisible(true); void refresh(); }} />
+    <Row first flat icon="phone" title="Tela só dos bots" sub={status?.running ? 'Ligada' : 'O bot usa outros apps sem ocupar a sua tela'} onPress={() => { setVisible(true); void refresh(); }} />
     <BottomSheet visible={visible} onClose={() => setVisible(false)}>
       <View style={{ gap: 14, paddingBottom: 12 }}>
         <View style={{ flexDirection: 'row', gap: 12, alignItems: 'center' }}>

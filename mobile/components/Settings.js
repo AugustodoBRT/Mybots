@@ -262,7 +262,7 @@ export function SettingsSheet({ visible, inline, onClose, a }) {
     ...(phone || native?.ai ? [{ key: 'ai', icon: 'spark', title: 'IAs e contas', summary: aiSummary(data?.aiAccounts), keywords: ['claude', 'codex', 'antigravity', 'opencode', 'assinatura', 'login', 'instaladas', 'atualizar'] }] : []),
     { key: 'connectors', icon: 'apps', title: 'Conectores', summary: 'Serviços e contas que os bots podem usar', keywords: ['gmail', 'agenda google', 'drive', 'e-mail', 'login'] },
     { key: 'browser', icon: 'globe', title: 'Navegador', summary: 'Contas Google e acesso aos sites', keywords: ['chrome', 'gmail', 'google', 'downloads'] },
-    { key: 'permissions', icon: 'shield', title: 'Permissões', summary: 'Acesso dos bots, tabelas e limites', keywords: ['github', 'tela', 'comandos', 'orçamento', 'gastos'] },
+    { key: 'permissions', icon: 'shield', title: 'Permissões', summary: 'Acesso dos bots, tabelas e limites', keywords: ['github', 'tela', 'tela dos bots', 'controlar o celular', 'comandos', 'orçamento', 'gastos'] },
     ...(nativeAvailable || desktop ? [{
       key: 'secrets',
       icon: 'key',

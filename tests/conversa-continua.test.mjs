@@ -504,7 +504,7 @@ test('o aviso de bot que terminou fica na hora em que terminou e sobe com a conv
   const bot = { ...bots[0], messageCount: 3, messages: [say('pedido', 'user', 1), say('passei', 'assistant', 3), say('resumo', 'assistant', 5)] };
   render(chatMod.ChatView, { bot, draft: '', setDraft() {}, sending: false, saving: false, mode: 'phone', more: true, onSend: async () => true, onTeamBot() {},
     data: { bots, models: [], connections: {}, presence: {}, active: [], approvals: [], tasks: [], activity: [], browser: {} } });
-  assert.deepEqual(rendered.flatLists.at(-1).data.filter(row => row.role !== 'day').map(row => row.id), ['resumo', 'team:r2', 'passei', 'pedido']);
+  assert.deepEqual([...rendered.flatLists.at(-1).data].filter(row => row.role !== 'day').map(row => row.id), ['resumo', 'team:r2', 'passei', 'pedido']);
   const again = finishedTeam({ data: { ...homeData, delegations: [{ ...delegations[0], step: 'Lendo' }, ...delegations.slice(1)] } });
   assert.equal(again, finishedTeam({ data: homeData }), 'um passo de quem trabalha não redesenha a conversa');
 });

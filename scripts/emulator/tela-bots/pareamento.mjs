@@ -1,6 +1,6 @@
-// Uso: node pareamento.mjs <pasta com os APKs> <saída>, depois de roteiro.mjs. Liga a tela dos bots como a pessoa liga, sem computador: abre a
+// Uso: node pareamento.mjs <pasta com os APKs> <saída>. Liga a tela dos bots como a pessoa liga, sem computador: abre a
 // depuração sem fio do Android, lê o código na tela e o digita na notificação do MyBots.
-import { ask, bridge, finish, picture, say, screen, sh, until, wait } from './base.mjs';
+import { ask, bridge, finish, install, picture, say, screen, sh, until, wait } from './base.mjs';
 
 const nodes = () => [...sh('rm -f /sdcard/t.xml; uiautomator dump /sdcard/t.xml >/dev/null 2>&1; cat /sdcard/t.xml').matchAll(/<node [^>]*>/g)].map(([node]) => {
   const get = key => node.match(new RegExp(` ${key}="([^"]*)"`))?.[1] || ''; const box = get('bounds').match(/\d+/g)?.map(Number) || [0, 0, 0, 0];
@@ -27,6 +27,7 @@ async function type(digits) {
   const send = nodes().find(node => /remote_input_send/.test(node.id)); if (send) sh(`input tap ${send.x} ${send.y}`); else sh('input keyevent ENTER'); await wait(500);
 }
 
+install();
 try {
   sh('am force-stop com.mybots.app; pkill -f "^com.mybots.app:tela"; pm revoke com.mybots.app android.permission.WRITE_SECURE_SETTINGS; settings put global development_settings_enabled 0; ime reset; svc wifi enable; cmd wifi connect-network AndroidWifi open');
   await bridge();

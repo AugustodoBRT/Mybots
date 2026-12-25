@@ -3,7 +3,7 @@
 import { spawn } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { adb, apks, ask, bridge, finish, out, picture, say, screen, sh, until, wait } from './base.mjs';
+import { adb, ask, bridge, finish, install, out, picture, say, screen, sh, until, wait } from './base.mjs';
 
 let task = 'tarefa-1';
 const phone = (op, args = {}) => ask({ celular: { op, args: { taskId: task, botId: 'b', botName: 'Pipo', phoneControl: true, ...args } } });
@@ -19,7 +19,7 @@ async function helper() {
   await until(async () => (await screen('estado')).ligada, 25); shell.stdin.end('\n'); await screen('liga');
 }
 
-for (const name of ['mybots', 'pessoa', 'alvo', 'ponte']) adb('install', '-r', '-g', join(apks, `${name}.apk`));
+install();
 sh('settings put secure show_ime_with_hard_keyboard 1; settings put system screen_off_timeout 1800000; settings put global stay_on_while_plugged_in 0');
 await until(() => { sh('ime enable teste.pessoa/teste.Teclado; ime set teste.pessoa/teste.Teclado'); return sh('settings get secure default_input_method') === 'teste.pessoa/teste.Teclado'; }, 40);
 adb('logcat', '-c');

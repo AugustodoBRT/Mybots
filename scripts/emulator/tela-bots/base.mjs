@@ -19,6 +19,7 @@ export const ask = body => new Promise((resolve, reject) => {
   socket.on('close', () => { try { resolve(JSON.parse(text)); } catch { reject(new Error('ponte fechada')); } });
 });
 export const screen = async op => { const answer = await ask({ tela: op }); if (answer.erro) throw new Error(answer.erro); return answer.valor; };
+export const install = () => { for (const name of ['mybots', 'pessoa', 'alvo', 'ponte']) adb('install', '-r', '-g', join(apks, `${name}.apk`)); };
 export async function bridge() {
   spawn('adb', ['shell', 'am instrument -w teste.ponte/teste.Ponte'], { stdio: 'ignore' });
   adb('forward', 'tcp:43301', 'tcp:43301');

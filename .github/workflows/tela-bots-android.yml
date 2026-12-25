@@ -44,7 +44,7 @@ jobs:
     env: { ANDROID_AVD_HOME: '${{ github.workspace }}/.avd' }
     strategy:
       fail-fast: false
-      matrix: { api: ['34', '35', '36'] }
+      matrix: { api: ['34', '35', '36'], roteiro: [roteiro, pareamento] }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -66,10 +66,7 @@ jobs:
           timeout 240 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done' || { tail -40 emulator.log; exit 1; }
           for i in $(seq 40); do adb shell 'settings get global device_provisioned; ime list -s; pm path android' 2>&1 | grep -qE "find service|rror|xception" && n=0 || n=$((n+1)); [ "$n" -ge 4 ] && break; sleep 3; done
       - name: Teste
-        run: node scripts/emulator/tela-bots/roteiro.mjs apks saida
-      - name: Pareamento sem computador
-        if: success() || failure()
-        run: node scripts/emulator/tela-bots/pareamento.mjs apks saida
+        run: node scripts/emulator/tela-bots/${{ matrix.roteiro }}.mjs apks saida
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: 'tela-bots-${{ matrix.api }}', path: saida/, retention-days: 7 }
+        with: { name: 'tela-bots-${{ matrix.api }}-${{ matrix.roteiro }}', path: saida/, retention-days: 7 }

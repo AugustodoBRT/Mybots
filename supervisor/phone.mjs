@@ -73,12 +73,15 @@ export class Phone {
   async lend(op, { taskId: turn, botId, botName, phoneControl, ...args }, botOf) {
     const taskId = 'pc:' + turn, mine = this.controller?.taskId === taskId;
     if (op === 'phoneFrame') return this.frame();
-    if (op === 'phoneEnd') { this.end(taskId); return {}; }
+    if (op === 'phoneEnd') { this.over = taskId; this.end(taskId); return {}; }
     if (op === 'phoneStop') { if (mine) await this.stop('computer'); return {}; }
     if (op === 'phoneControl') { if (mine || !this.controller) this.setControl(args.person ? 'person' : 'bot'); return {}; }
     const tool = TOOL_OF[op]; if (!tool) throw new Error('Comando do celular inválido.');
     const bot = botOf(botId);
     if (bot.phoneControl !== true) throw new Error('“Controlar o celular” está desligado para este bot. A pessoa liga no perfil dele, em Acesso.');
+    // A late command of a turn already stopped or done; and the computer uses one turn at a time, so a new one means the last is over.
+    if (this.over === taskId) throw new Error('Parado.');
+    if (this.controller?.remote && !mine) this.end(this.controller.taskId);
     clearTimeout(this.idle);
     if (this.lease?.taskId !== taskId) this.lease = { taskId, stop: new AbortController() };
     try {
@@ -86,9 +89,12 @@ export class Phone {
       if (tool !== 'phone.screen') this.step(phoneCaption(tool, args, value?.target || {}));
       return value;
     } finally {
-      // The computer went away in the middle: the phone does not stay taken.
-      clearTimeout(this.idle); this.idle = setTimeout(() => this.end(taskId), 5 * 60000); this.idle.unref?.();
+      this.expire(taskId);
     }
+  }
+  /** The computer went away in the middle: the phone does not stay taken. A person who took over keeps it. */
+  expire(taskId) {
+    clearTimeout(this.idle); this.idle = setTimeout(() => this.control === 'person' ? this.expire(taskId) : this.end(taskId), 5 * 60000); this.idle.unref?.();
   }
   /** On the computer: what happened on the phone to the turn that is using it from here (Parar, Assumir, Devolver). */
   follow(event, state) {
@@ -116,6 +122,7 @@ export class Phone {
     const current = this.controller;
     this.native('phoneStop', { taskId: current?.taskId || null });
     if (!current) return { stopped: false };
+    if (current.remote) this.over = current.taskId;
     this.record('phone_stopped', `Você parou ${current.name} no celular${source === 'overlay' ? ' (pelo botão na tela)' : source === 'notice' ? ' (pela notificação)' : ''}.`, current.botId, current.taskId);
     this.end(current.taskId);
     await this.cancel(current.taskId);

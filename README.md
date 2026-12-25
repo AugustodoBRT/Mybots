@@ -49,7 +49,7 @@ Ele usa a conta de IA que você já tem: Claude, ChatGPT ou Gemini.
 
 <br /><br />
 
-<sub>Telas da versão 0.94.55, com dados de demonstração.</sub>
+<sub>Telas da versão 0.94.56, com dados de demonstração.</sub>
 
 </div>
 
@@ -76,7 +76,7 @@ Ele usa a conta de IA que você já tem: Claude, ChatGPT ou Gemini.
 **Mãos na massa**
 
 - **Navegador próprio.** O bot entra nos sites com a conta que você escolher, e você assiste ao vivo. Se travar num CAPTCHA ou login, toque em **Assumir** e depois devolva.
-- **Controlar o celular.** Com a opção ligada no perfil do bot, ele abre e usa os outros apps do Android.
+- **Controlar o celular.** Com a opção ligada no perfil do bot, ele abre e usa os outros apps do Android. O bot que trabalha no computador também controla o celular pareado.
 - **Tela só dos bots.** O bot usa os apps numa tela separada enquanto você continua usando o celular. Dá para assistir pela conversa, no celular ou no PC, e parar quando quiser.
 - **Trabalhos longos em segundo plano.** Um download ou uma compilação continua rodando, e o bot volta quando termina.
 - **Negociar e pagar com limites.** Você define teto, prazo e canais da negociação, e quanto cada bot pode gastar na Carteira. O app recusa o que passar disso, e **Congelar carteira** bloqueia tudo.

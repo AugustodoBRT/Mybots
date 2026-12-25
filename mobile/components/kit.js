@@ -1,4 +1,4 @@
-import { Children, useContext, useLayoutEffect } from 'react';
+import { Children, createContext, useContext, useLayoutEffect } from 'react';
 import { Animated, View, Text, Pressable, ScrollView } from 'react-native';
 import { C, F, Icon, themed } from '../theme';
 import { TOP } from '../styles';
@@ -53,9 +53,12 @@ export function RoundButton({ icon, label, onPress, on, dot, count = 0, children
   </Action>;
 }
 
+/** Inside a sheet (a ref for its scrolling page): the pages' top bar needs no room for the phone's status bar. */
+export const InSheet = createContext(null);
+
 /** The top of a page: a round button on the left (menu or back), the title in the middle, an optional one on the right. */
 export function TopBar({ title, sub, left, right, prominent = false }) {
-  const tab = useContext(PhoneTab);
+  const tab = useContext(PhoneTab), sheet = useContext(InSheet);
   useEdgeBack(left?.props?.icon === 'back' ? left.props.onPress : undefined);
   const floating = !desktop && tab?.title === title && left?.props?.icon === 'menu';
   const setInset = tab?.setInset;
@@ -71,7 +74,7 @@ export function TopBar({ title, sub, left, right, prominent = false }) {
       scroll={tab.scroll} onInset={setInset} left={left.props} actions={[...buttons, ...tab.actions]} />;
   }
   const shownLeft = desktop && left?.props?.icon === 'menu' ? null : left;
-  const rail = <View style={s.top}>
+  const rail = <View style={[s.top, sheet && { paddingTop: 4 }]}>
     {shownLeft || <View style={{ width: desktop ? 46 : 56 }} />}
     <View style={{ flex: 1 }}>
       {!prominent || desktop ? <Text accessibilityRole="header" style={s.title}>{title}</Text> : null}
@@ -162,11 +165,11 @@ export function Toggle({ value, label, accessibilityLabel, disabled, onValueChan
 }
 
 export function Page({ children, tabs = true, style }) {
-  const tab = useContext(PhoneTab);
+  const tab = useContext(PhoneTab), sheet = useContext(InSheet);
   const inset = tab?.inset;
   if (inset) return <Animated.ScrollView style={{ flex: 1, backgroundColor: C.bg }} onScroll={tab.scroll.onScroll}
     scrollEventThrottle={tab.scroll.scrollEventThrottle} contentContainerStyle={[s.pageInner, style, { paddingTop: inset, paddingBottom: 30 }]} keyboardShouldPersistTaps="handled">
     <PageTitle>{tab.title}</PageTitle>{children}
   </Animated.ScrollView>;
-  return <ScrollView style={{ flex: 1, backgroundColor: C.bg }} contentContainerStyle={[s.pageInner, { paddingBottom: tabs ? 24 : 30 }, style]} keyboardShouldPersistTaps="handled">{children}</ScrollView>;
+  return <ScrollView ref={sheet || undefined} style={{ flex: 1, backgroundColor: C.bg }} contentContainerStyle={[s.pageInner, { paddingBottom: tabs ? 24 : 30 }, style]} keyboardShouldPersistTaps="handled">{children}</ScrollView>;
 }

@@ -9,6 +9,7 @@ import { RichText } from '../RichMessage';
 import { FACE_COLORS, botColor } from '../../lib/mimo.mjs';
 import { C, F, Icon, themed } from '../theme';
 import { desktop } from '../desktop';
+import { accountChoices, DEFAULT_ACCOUNT } from '../ai-accounts';
 
 const s = themed(() => ({
   screen: { flex: 1, backgroundColor: C.bg },
@@ -16,7 +17,7 @@ const s = themed(() => ({
   tabs: { flexDirection: 'row', gap: 4, backgroundColor: C.surface, borderRadius: 22, padding: 4, marginBottom: 14 },
   tab: { flex: 1, minHeight: 44, alignItems: 'center', justifyContent: 'center', paddingVertical: 8, paddingHorizontal: 4, borderRadius: 18 },
   tabOn: { backgroundColor: C.surface2 },
-  tabText: { color: C.muted, fontFamily: F.s, fontSize: 13.5 },
+  tabText: { color: C.muted, fontFamily: F.s, fontSize: desktop ? 12.5 : 13.5 },
   tabTextOn: { color: C.text },
   swatchGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 12, paddingVertical: 4 },
   swatchItem: { alignItems: 'center', gap: 4, width: 72 },
@@ -59,8 +60,8 @@ const AI_CARDS = [
 ];
 
 /** Maquete 38: Visual (cores e nome do bot). */
-export function VisualView({ chief, active, call, reload, onBack }) {
-  const [tab, setTab] = useState('look');
+export function VisualView({ chief, active, call, reload, onBack, initialTab = 'look' }) {
+  const [tab, setTab] = useState(initialTab);
   const [name, setName] = useState(chief.name || '');
   const [instructions, setInstructions] = useState(chief.instructions || '');
   const [colorHex, setColorHex] = useState(botColor(chief));
@@ -87,7 +88,7 @@ export function VisualView({ chief, active, call, reload, onBack }) {
   };
 
   return <View style={s.screen}>
-    <TopBar title="Visual" left={<RoundButton icon="back" label="Voltar" onPress={onBack} />}
+    <TopBar title={tab === 'name' ? 'Nome e função' : 'Visual'} left={<RoundButton icon="back" label="Voltar" onPress={onBack} />}
       right={<Pill title={saving ? 'Salvando…' : 'Salvar'} disabled={saving || active || !name.trim()} onPress={save} style={{ minHeight: 44, paddingHorizontal: 16 }} />} />
     <Page tabs={false}>
       <View style={s.preview}>
@@ -164,8 +165,8 @@ export function StyleView({ chief, styleLines = [], active, call, reload, onStyl
       <Heading>Jeito e limites de {chief.name}</Heading>
       <TextInput accessibilityLabel="Jeito e limites do bot" value={soul} onChangeText={setSoul} maxLength={2000} multiline
         placeholder="Ex.: Fale direto, sem rodeios, e sempre confirme antes de assumir um compromisso." placeholderTextColor={C.faint} style={[s.input, s.multiline]} />
-      <Heading>O seu jeito</Heading>
-      {styleLines.length ? <Card>
+      {styleLines ? <Heading>O seu jeito</Heading> : null}
+      {!styleLines ? null : styleLines.length ? <Card>
         {styleLines.map((line, idx) => <View key={line} style={[s.styleRow, idx > 0 && s.rule]}>
           <Text style={[s.diaryBody, { flex: 1 }]}>{line}</Text>
           {onStyleSave ? <Pressable accessibilityRole="button" accessibilityLabel={`Apagar: ${line}`} disabled={busyIdx !== null} onPress={() => removeLine(idx)} style={s.removeBtn}>
@@ -192,6 +193,7 @@ export function BrainView({ chief, data, active, call, reload, onBack }) {
   const efforts = currentModel?.efforts || [];
   const otherModels = models.filter(m => providerOf(m) !== currentProvider);
   const fallbackOn = Boolean(chief.fallback?.model);
+  const accounts = accountChoices(data.aiAccounts, currentProvider, chief.home);
 
   const pcName = data.computer?.name || (data.nodes || []).find(n => n.id === data.computer?.id)?.name || 'Computador';
   const hasPc = Boolean(data.computer?.paired || (data.nodes || []).length || desktop || data.deviceKind === 'computer');
@@ -207,7 +209,8 @@ export function BrainView({ chief, data, active, call, reload, onBack }) {
   const pickProvider = key => {
     const first = models.find(m => providerOf(m) === key && m.isDefault) || models.find(m => providerOf(m) === key);
     if (!first || key === currentProvider) return;
-    update({ provider: key, model: first.model, reasoningEffort: first.defaultEffort ?? null });
+    // Accounts belong to one IA: another IA starts on its own default account.
+    update({ provider: key, aiAccount: '', model: first.model, reasoningEffort: first.defaultEffort ?? null });
   };
 
   const toggleFallback = on => {
@@ -241,6 +244,14 @@ export function BrainView({ chief, data, active, call, reload, onBack }) {
         })}
       </Card>
 
+      {accounts.length > 1 ? <>
+        <Heading>Conta</Heading>
+        <View style={s.chips}>
+          {accounts.map(item => { const value = item.id === DEFAULT_ACCOUNT ? '' : item.id, on = value === (chief.aiAccount || '');
+            return <Chip key={item.id} title={item.loggedIn ? item.label : `${item.label} (sem login)`} icon={on ? 'check' : undefined} onPress={() => { if (!on) update({ aiAccount: value }); }} />; })}
+        </View>
+      </> : null}
+
       {providerModels.length ? <>
         <Heading>Modelo</Heading>
         <View style={s.chips}>
@@ -266,6 +277,11 @@ export function BrainView({ chief, data, active, call, reload, onBack }) {
         end: <Toggle accessibilityLabel="Usar modelo reserva se o limite acabar" value={fallbackOn} disabled={busy || active || !otherModels.length}
           onValueChange={toggleFallback} />
       }]} />
+      {fallbackOn && otherModels.length > 1 ? <View style={s.chips}>
+        {otherModels.map(m => { const on = m.model === chief.fallback.model && providerOf(m) === chief.fallback.provider;
+          return <Chip key={`${providerOf(m)}|${m.model}`} title={m.displayName} icon={on ? 'check' : undefined}
+            onPress={() => { if (!on) update({ fallback: { provider: providerOf(m), model: m.model, reasoningEffort: m.defaultEffort ?? null } }); }} />; })}
+      </View> : null}
 
       <Heading>Onde ele roda</Heading>
       <Card>

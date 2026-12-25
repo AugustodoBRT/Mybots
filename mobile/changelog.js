@@ -4,6 +4,7 @@
 export const CHANGELOG = [
   { version: '0.94.56', date: '2026-12-25', items: [
     ['novo', 'Um bot que trabalha no MyBots do computador também controla o celular pareado. Vale a opção Controlar o celular do perfil dele, e Parar e Assumir funcionam nos dois aparelhos.'],
+    ['melhoria', 'O painel e o perfil do bot viraram um só, no computador e no celular: Atividade, Aprovações e Perfil, com o personagem dele no topo e cada ajuste em sua página.'],
     ['correcao', 'Voltar na tela dos bots funciona em celulares que recusam esse comando, como os da Xiaomi: o bot usa o botão de voltar do próprio app.'],
     ['correcao', 'A conversa abre no fim quando as mensagens novas cabem na tela, sem cortar a última.']
   ] },

@@ -227,11 +227,13 @@ function Welcome({ onCreateChief, data, error, onRespond, approvalBusy, onCreate
  * The computer's window: a narrow bar of icons, the list of conversations (one line each), the open conversation in the middle
  * with tabs on top, and a side panel that stays closed until asked. Ctrl+K searches, Ctrl+N creates a bot, Esc closes.
  */
-export function DesktopShell({ team, onTeam, onCreateChief, data: fallback, starting, error, selected, roomId, onOpen, onRoom, onHome, onCreate, onNewRoom, onNewSideChat, onSideMenu, onProfile, onMaintenance, onSearch, onRespond, approvalBusy, onComplete, onConnection, call, page = null, onPage, pages = {}, filePanel, fileOpen, onFileClose, profilePanel, profileOpen, fileKey, onProfileClose, onBrowserControl, onSend, onFile, children }) {
+export function DesktopShell({ team, onTeam, onCreateChief, data: fallback, starting, error, selected, roomId, onOpen, onRoom, onHome, onCreate, onNewRoom, onNewSideChat, onSideMenu, onProfile, onMaintenance, onSearch, onRespond, approvalBusy, onComplete, onConnection, call, page = null, onPage, pages = {}, filePanel, fileOpen, onFileClose, profilePanel, profileOpen, profileId, profileSection, onProfileBack, fileKey, onProfileClose, onBrowserControl, onSend, onFile, children }) {
   const data = useStore(selectHome) || fallback;
   const { width } = useWindowDimensions(); const [collapsed, setCollapsed] = useState(false); const compact = collapsed;
   const [listWidth, setListWidth] = useState(272); const [palette, setPalette] = useState(false); const [help, setHelp] = useState(false); const [report, setReport] = useState(false);
   const [menu, setMenu] = useState(null);
+  // A bot whose profile was opened without its conversation (the list's menu, Rotinas): the panel stays on it until closed.
+  const [guestId, setGuestId] = useState(null);
   // The right bot panel (Muse web style): collapsible, defaults open in a conversation; can switch temporarily to browser, profile or file.
   const [side, setSide] = useState({ open: true, view: 'bot' }); const [wide, setWide] = useState(false); const [full, setFull] = useState(false);
   const [rooms, setRooms] = useState(true); const [tabs, setTabs] = useState([]);
@@ -254,6 +256,8 @@ export function DesktopShell({ team, onTeam, onCreateChief, data: fallback, star
   const go = target => (target ? (target.kind === 'room' ? onRoom(target.id) : onOpen(target.id)) : onHome?.());
   const closeTab = tab => { const rest = tabs.filter(item => !(item.kind === tab.kind && item.id === tab.id)); setTabs(rest); if (current && current.kind === tab.kind && current.id === tab.id) go(rest[rest.length - 1] || null); };
   const chiefRef = useRef(false);
+  useEffect(() => { if (profileId) setGuestId(profileId); }, [profileId]);
+  useEffect(() => { setGuestId(null); }, [page, team]);
   useEffect(() => {
     if (profileOpen) setSide(old => ({ ...old, open: true, view: 'profile' }));
     else setSide(old => (old.view === 'profile' ? { ...old, view: 'bot' } : old));
@@ -263,9 +267,9 @@ export function DesktopShell({ team, onTeam, onCreateChief, data: fallback, star
   useEffect(() => {
     if (lastKey.current === currentKey) return;
     lastKey.current = currentKey;
-    if (profileOpen) onProfileClose?.();
+    if (profileOpen && profileId !== current?.id) onProfileClose?.();
     if (fileOpen) onFileClose?.();
-    setFull(false);
+    setFull(false); setGuestId(null);
     setSide(old => ({ ...old, view: 'bot' }));
   }, [currentKey]);
   useEffect(() => {
@@ -295,9 +299,9 @@ export function DesktopShell({ team, onTeam, onCreateChief, data: fallback, star
         else if (report) setReport(false);
         else if (full) setFull(false);
         else if (fileOpen) { onFileClose?.(); setSide(old => ({ ...old, view: 'bot' })); }
-        else if (profileOpen) { onProfileClose?.(); setSide(old => ({ ...old, view: 'bot' })); }
+        else if (profileOpen) onProfileBack?.();
         else if (side.view === 'browser') setSide(old => ({ ...old, view: 'bot' }));
-        else if (side.open) setSide(old => ({ ...old, open: false }));
+        else if (side.open) closePanel();
       }
     };
     globalThis.addEventListener?.('keydown', shortcuts, true);
@@ -306,18 +310,20 @@ export function DesktopShell({ team, onTeam, onCreateChief, data: fallback, star
       globalThis.removeEventListener?.('keydown', shortcuts, true);
       globalThis.removeEventListener?.('keydown', escape);
     };
-  }, [onCreate, onSearch, onPage, onHome, onFileClose, onProfileClose, full, palette, menu, help, report, fileOpen, profileOpen, side.open, side.view, page]);
+  }, [onCreate, onSearch, onPage, onHome, onFileClose, onProfileClose, onProfileBack, team, full, palette, menu, help, report, fileOpen, profileOpen, side.open, side.view, page]);
   const divider = useMemo(() => { let start = 272; return PanResponder.create({ onStartShouldSetPanResponder: () => true, onPanResponderGrant: () => { start = listWidthRef.current; },
     onPanResponderMove: (_, gesture) => setListWidth(Math.max(210, Math.min(340, start + gesture.dx))) }); }, []);
   const listWidthRef = useRef(272); listWidthRef.current = listWidth;
   const bot = selected ? bots.find(item => item.id === selected) : null; const chiefHome = Boolean(bot?.isChief); const room = roomId ? allRooms.find(item => item.id === roomId) : null;
   const panelBot = bot || (room?.side ? bots.find(item => room.botIds?.includes(item.id)) : null);
-  const panelRoom = room?.side ? null : room;
+  const guest = bots.find(item => item.id === (profileId || guestId)); const shownBot = guest || panelBot;
+  const panelRoom = room?.side || guest ? null : room;
   const phoneOnline = data.supervisorConnected !== false; const waiting = (data.approvals || []).length + (data.decisions || []).length;
   const bellCount = countBell(data);
   const working = (data.active || []).filter(id => !offline(data, id));
   const busy = working.filter(id => !(data.approvals || []).some(item => item.botId === id)).length;   // a bot waiting for the person is not working
   const openPage = key => onPage(key);
+  const closePanel = () => { setGuestId(null); if (profileOpen) onProfileClose?.(); if (current && !page && !team) setSide(old => ({ ...old, open: false })); };
   const chief = bots.find(item => item.isChief) || null; const hasChief = Boolean(chief); chiefRef.current = hasChief;
   const mainRail = [
     ['chat', 'Conversa', () => { onPage(null); if (team) onHome?.(); }, !page && !team, 0],
@@ -361,7 +367,7 @@ export function DesktopShell({ team, onTeam, onCreateChief, data: fallback, star
   };
   useEffect(() => { ensureActiveTabVisible(activeTabKey); }, [activeTabKey, liveTabs.length]);
   const effectiveListWidth = compact ? 60 : Math.min(listWidth, Math.max(200, Math.round(width * 0.24)));
-  const revealOpen = side.open && (Boolean(fileOpen && filePanel) || Boolean(profileOpen && profilePanel) || (Boolean(current) && !team && !page));
+  const revealOpen = side.open && (Boolean(fileOpen && filePanel) || Boolean(guest) || (Boolean(current) && !team && !page));
   const panelWidth = wide && side.view === 'browser' ? Math.min(760, Math.max(400, Math.round(width * 0.45))) : Math.min(320, Math.max(260, width - 80));
   return <View style={s.desk}>
     <View style={s.rail}>
@@ -531,14 +537,6 @@ export function DesktopShell({ team, onTeam, onCreateChief, data: fallback, star
     <DesktopReveal open={revealOpen} width={panelWidth}>
       <SideFrame>
         {fileOpen && filePanel ? filePanel
-          : profileOpen && profilePanel ? <View style={{ flex: 1 }}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, paddingTop: 10 }}>
-              <IconButton icon="back" label="Voltar ao painel do bot" onPress={() => onProfileClose?.()} size={32} />
-              <Text style={[s.name, { flex: 1 }]}>Perfil do bot</Text>
-              <IconButton icon="close" label="Recolher painel do bot" onPress={() => { onProfileClose?.(); setSide(old => ({ ...old, open: false })); }} size={32} />
-            </View>
-            {profilePanel}
-          </View>
           : side.view === 'browser' ? <View style={{ flex: 1 }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, paddingTop: 10 }}>
               <IconButton icon="back" label="Voltar ao painel do bot" onPress={() => setSide(old => ({ ...old, view: 'bot' }))} size={32} />
@@ -552,7 +550,8 @@ export function DesktopShell({ team, onTeam, onCreateChief, data: fallback, star
               : <>{data.browser?.control?.[panelBot.id] === 'person' ? <View style={{ padding: 12 }}><ReturnCard bot={panelBot} onReturn={() => onBrowserControl(panelBot.id, 'bot')} /></View> : null}
                 <BrowserCards key={panelBot.id} bot={panelBot} call={call} onOpen={() => setFull(true)} /></>}
           </View>
-          : <DesktopBotPanel bot={panelBot} room={panelRoom} data={data} call={call} onClose={() => setSide(old => ({ ...old, open: false }))} onProfile={target => onProfile?.(target)} onBrowser={() => setSide(old => ({ ...old, view: 'browser' }))} onPage={openPage} onRespond={onRespond} approvalBusy={approvalBusy} onRoom={targetId => { onPage(null); onRoom?.(targetId); }} onOpen={targetId => { onPage(null); onOpen?.(targetId); }} />}
+          : <DesktopBotPanel key={shownBot?.id || panelRoom?.id} bot={shownBot} room={panelRoom} data={data} call={call} profile={profileOpen ? profilePanel : null} section={profileSection} onClose={closePanel} onProfile={target => onProfile?.(target)} onProfileClose={onProfileClose}
+            onBrowser={!shownBot || shownBot.id !== panelBot?.id ? undefined : () => { onProfileClose?.(); setSide(old => ({ ...old, view: 'browser' })); }} onPage={openPage} onRespond={onRespond} approvalBusy={approvalBusy} onRoom={targetId => { onPage(null); onRoom?.(targetId); }} onOpen={targetId => { onPage(null); onOpen?.(targetId); }} />}
       </SideFrame>
     </DesktopReveal>
     {full && (panelBot || native) ? <BrowserFull bot={panelBot} data={data} call={call} onControl={who => onBrowserControl(panelBot?.id, who)} onFile={onFile} onClose={() => setFull(false)} onSend={onSend} /> : null}

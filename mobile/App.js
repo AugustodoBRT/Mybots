@@ -15,7 +15,7 @@ import { useFonts, PlusJakartaSans_400Regular, PlusJakartaSans_500Medium, PlusJa
 import { useColorScheme, View, BackHandler, Linking, AppState, Alert, useWindowDimensions, StatusBar, Text, Pressable, ScrollView, ActivityIndicator, InteractionManager } from 'react-native';
 import { styles } from './styles';
 import { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
-import { nativeMessage, formatRunLog, shareText, DesktopNetwork, Avatar, PrimaryButton, DesktopPair, RoomSheet, ModelSettings, FallbackSettings, SheetHeader, PersonName, ThemeChoice, ScreenOff, ComputerPanel, WidgetRow, PhoneAccess, PhoneControlAccess, WalletPanel, UpdateCard, ApprovalCard, ShareSheet, ShareTargets, RunLogModal } from './components/shared';
+import { nativeMessage, formatRunLog, shareText, DesktopNetwork, Avatar, PrimaryButton, DesktopPair, RoomSheet, SheetHeader, PersonName, ThemeChoice, ScreenOff, ComputerPanel, WidgetRow, PhoneAccess, PhoneControlAccess, WalletPanel, UpdateCard, ApprovalCard, ShareSheet, ShareTargets, RunLogModal } from './components/shared';
 import { Splash } from './components/Splash';
 import { decisionHandler, routineHandler } from './components/Message';
 import { mergeNextStepDraft, nextStepDraft, nextStepFile } from './next-step';
@@ -55,7 +55,8 @@ import { ScreenFade } from './components/ScreenFade';
 import { connectCharacters, syncDrawing } from './characters';
 import { PhoneTabFrame } from './components/PhoneTop';
 import { botStateInfo } from './mascot-state';
-import BotProfile from './BotProfile';
+import BotProfile, { BotSheet } from './BotProfile';
+import { DesktopBotPanel } from './components/DesktopBotPanel';
 import { FilePreview } from './components/FilePreview';
 import { WhatsNew } from './components/WhatsNew';
 import { EmbeddedConnect } from './components/EmbeddedConnect';
@@ -826,11 +827,6 @@ function AppMain() {
     catch (error) { Alert.alert('Não consegui registrar a decisão', nativeMessage(error)); }
     finally { setApprovalBusy(null); }
   };
-  const saveProfile = async payload => {
-    if (!profileId) return createBot(payload);
-    await supervisor.current.call('bot.update', { botId: profileId, ...payload }); await loadSupervisorState();
-    setProfileId(null);
-  };
   const openLogs = runLog ? () => { setLogsCopied(false); setLogsVisible(true); } : null;
   const { width: windowWidth } = useWindowDimensions();
   // React Native's Alert does nothing on the web: on the computer the same confirmations open as a small dialog.
@@ -1263,31 +1259,39 @@ function AppMain() {
     'activity-usage': myBotPage('usage'),
     settings: <SettingsSheet inline onClose={() => { setDeskReturn(null); setDeskPage(null); }} a={settingsContext} />
   } : {};
-  const profileSheet = data ? <BotProfile chiefName={data.bots.find(item => item.isChief)?.name} inline={Boolean(desktop)} initialTab={profileTab} visible={Boolean(profileId)} bot={data.bots.find(item => item.id === profileId)} models={data.models || []} defaultSelection={data.defaultSelection}
-      phone={mode === 'phone'} active={data.active?.includes(profileId)} ModelSettings={ModelSettings} connections={data.connections} aiAccounts={data.aiAccounts} grants={shownProfile?.grants || []} nodes={data.nodes || []}
-      chiefStyle={data.style} onChiefStyle={() => { setProfileId(null); setDeskPage('library-style'); }}
+  const profileBot = profileId ? data?.bots.find(item => item.id === profileId) : null;
+  const closeProfile = () => { setCreateVisible(false); setProfileId(null); };
+  const profileBack = () => { if (profileTab) setProfileTab(null); else closeProfile(); };
+  const updateProfile = async (method, params) => { await supervisor.current.call(method, { botId: profileId, ...params }); await profileChanged(); };
+  const botProfile = profileBot ? <BotProfile key={profileId} bot={profileBot} data={data} section={profileTab} onSection={setProfileTab} call={callNotes} reload={profileChanged}
+      phone={mode === 'phone'} active={data.active?.includes(profileId)} grants={shownProfile?.grants || []}
+      onStyleSave={async lines => { await supervisor.current.call('style.set', { lines }); await loadSupervisorState(); }}
+      onChief={isChief => updateProfile('bot.update', { isChief })}
       memoryPaused={shownProfile?.memoryPaused} memories={shownProfile?.memories || []} items={(data.pendingItems || []).filter(item => item.botId === profileId)}
       routines={(data.routines || []).filter(item => item.botId === profileId)}
       negotiations={data.negotiations || []} onNegotiation={async (method, params) => { await supervisor.current.call(method, params); await loadSupervisorState(); }}
       googleAccounts={data.googleAccounts || []}
       onGoogleAccount={async googleAccount => { await supervisor.current.setGoogleAccount(profileId, googleAccount); await profileChanged(); }}
       onGoogleLogin={account => googleLogin(profileId, account)}
-      onPhoneControl={async on => { await supervisor.current.call('bot.phoneControl', { botId: profileId, on }); await profileChanged(); }}
-      onGithub={async on => { await supervisor.current.call('grants.set', { botId: profileId, tool: 'github', allowed: on }); await profileChanged(); }}
-      onDesktop={async on => { await supervisor.current.call('grants.set', { botId: profileId, tool: 'desktop', allowed: on }); await profileChanged(); }}
+      onPhoneControl={on => updateProfile('bot.phoneControl', { on })}
+      onGithub={allowed => updateProfile('grants.set', { tool: 'github', allowed })}
+      onDesktop={allowed => updateProfile('grants.set', { tool: 'desktop', allowed })}
       loadAgentSkills={() => supervisor.current.call('agent.skills', {})}
-      onAgentSkills={async skills => { await supervisor.current.call('bot.update', { botId: profileId, skills }); await profileChanged(); }}
-      onFallback={async fallback => { await supervisor.current.call('bot.update', { botId: profileId, fallback }); await profileChanged(); }} FallbackSettings={FallbackSettings}
+      onAgentSkills={skills => updateProfile('bot.update', { skills })}
       skills={shownProfile?.skills || []}
       onSkill={async (method, id) => {
         if (method === 'skill.remove') await new Promise((resolve, reject) => Alert.alert('Remover a habilidade?', 'O programa e a rotina dele saem deste celular.', [{ text: 'Cancelar', style: 'cancel', onPress: () => reject(new Error('')) }, { text: 'Remover', style: 'destructive', onPress: resolve }]));
         await supervisor.current.call(method, method === 'skill.run' ? { id, botId: profileId } : { id }); await profileChanged();
       }}
       onRoutine={async (method, id, params = {}) => { await supervisor.current.call(method, { id, ...params }); await loadSupervisorState(); }}
-      onClose={() => { setCreateVisible(false); setProfileId(null); }} onSave={saveProfile}
       PhoneControl={!desktop && nativeAvailable && backend !== 'pc' ? PhoneControlAccess : null}
       onComplete={async id => { await supervisor.current.call('item.complete', { id }); await loadSupervisorState(); }}
-      onDelete={() => deleteBot(data.bots.find(item => item.id === profileId))} /> : null;
+      onDelete={() => deleteBot(profileBot)} /> : null;
+  // One panel for everything about a bot: the window's right bar on the computer, a sheet on the phone.
+  const profileSheet = desktop ? botProfile : <BotSheet visible={Boolean(profileBot)} onClose={closeProfile} onBack={profileBack}>
+    {profileBot ? <DesktopBotPanel key={profileId} bot={profileBot} data={data} call={callNotes} profile={botProfile} section={profileTab} initialTab="profile" onClose={closeProfile} onRespond={respondApproval} approvalBusy={approvalBusy}
+      onPage={nextPage => { closeProfile(); openSubPage(nextPage); }} onOpen={openDesktopBot} onRoom={id => { closeProfile(); openDesktopRoom(id); }} /> : null}
+  </BotSheet>;
   const phoneRoutineDetail = deskPage === 'routines' && routineId;
   const phoneRoutine = deskPage === 'routines' && <RoutinesScreen {...routineProps} onClose={closeRoutines} />;
   const phoneBack = maintenanceVisible ? () => setMaintenanceVisible(false) : phoneRoutineDetail ? () => setRoutineId(null) : deskPage ? closeDeskPage : room?.side ? () => openMainChatOf(room)
@@ -1310,7 +1314,7 @@ function AppMain() {
           onCheckConnection={checkConnection}
           onSetupPair={!desktop && backend !== 'pc' ? () => { supervisor.current.close(); backendRef.current = null; setBackend(null); setData(null); setSetup(true); } : null}
           onFinished={() => { setDeskPage(null); setDraft(''); navigate({ kind: 'home' }); }} />
-      : desktop ? <DesktopShell key={data.reset || 'initial'} fileKey={fileSheet} onFile={openConversationFile} profileOpen={Boolean(profileId)} profilePanel={profileSheet} onProfileClose={() => { setCreateVisible(false); setProfileId(null); }} onBrowserControl={async (botId, who) => { await supervisor.current.call('browser.control', { botId, who }); await loadSupervisorState(); }} onSend={send} fileOpen={!inLibrary && Boolean(fileSheet)} onFileClose={() => { setFileSheet(null); setFileNote(''); }}
+      : desktop ? <DesktopShell key={data.reset || 'initial'} fileKey={fileSheet} onFile={openConversationFile} profileOpen={Boolean(profileBot)} profileId={profileBot ? profileId : null} profileSection={profileTab} profilePanel={profileSheet} onProfileClose={closeProfile} onProfileBack={profileBack} onBrowserControl={async (botId, who) => { await supervisor.current.call('browser.control', { botId, who }); await loadSupervisorState(); }} onSend={send} fileOpen={!inLibrary && Boolean(fileSheet)} onFileClose={() => { setFileSheet(null); setFileNote(''); }}
           filePanel={fileSheet ? <FilePreview file={fileSheet} call={(method, params) => supervisor.current.call(method, params)} onClose={() => { setFileSheet(null); setFileNote(''); }} onAction={fileAct} busy={fileBusy} note={fileNote} /> : null} page={deskPage} onPage={nextPage => { if (nextPage === 'me') setMeVisit(value => value + 1); setRoutineId(null); setDeskReturn(null); setDeskPage(nextPage); }} pages={deskPages} data={data} starting={starting} error={shownError} selected={room ? null : selected} roomId={roomId} onConnection={checkConnection}
           onOpen={openDesktopBot} onRoom={openDesktopRoom} team={team} onTeam={openTeam} onCreateChief={canCreateChief ? startChief : null} onHome={goHome} onSearch={openSearch} onCreate={() => setCreateVisible(true)} onNewRoom={() => setRoomSheet({})} onNewSideChat={target => setSideCreateBot(target)} onSideMenu={target => setSideMenuRoom(target)}
           onProfile={(target, tab) => { setProfileTab(tab || null); setProfileId(target.id); }} onMaintenance={() => setMaintenanceVisible(true)} onWallet={nativeAvailable && !desktop && backend !== 'pc' ? () => setWalletVisible(true) : undefined} onRespond={respondApproval} approvalBusy={approvalBusy} onComplete={completeItem} call={callNotes}>

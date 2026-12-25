@@ -64,7 +64,7 @@ const addUsage = (app, botId, daysAgo, input, cached, output, model = 'gpt-6.1-s
   await page.getByRole('tab', { name: /Atlas/ }).waitFor();
   await page.getByLabel('Painel do bot').first().waitFor();
   await page.getByLabel('Recolher painel do bot').waitFor();
-  for (const tab of ['Atividade', 'Aprovações', 'Identidade']) await page.getByRole('tab', { name: tab, exact: true }).waitFor();
+  for (const tab of ['Atividade', 'Aprovações', 'Perfil']) await page.getByRole('tab', { name: tab, exact: true }).waitFor();
   await page.getByText(/^(conectado|trabalhando|esperando você|dormindo|esperando o computador)$/).first().waitFor();
   await page.getByLabel('Recolher painel do bot').click();
   await page.waitForFunction(() => !document.querySelector('[aria-label="Recolher painel do bot"]'));
@@ -92,13 +92,16 @@ const addUsage = (app, botId, daysAgo, input, cached, output, model = 'gpt-6.1-s
   // One button reopens the bot's panel; its tabs show what he did, what waits for the person and who he is; Esc closes it.
   const openPanel = async () => { if (!await page.getByLabel('Recolher painel do bot').count()) await page.getByLabel('Painel do bot').first().click(); await page.getByLabel('Recolher painel do bot').waitFor(); };
   await openPanel();
-  await page.getByRole('tab', { name: 'Identidade', exact: true }).click(); await seen('O que ele faz'); await seen('Jeito e limites');
+  await page.getByRole('tab', { name: 'Perfil', exact: true }).click(); await seen('Nome e função'); await seen('Jeito de ser');
   await page.getByRole('tab', { name: 'Aprovações', exact: true }).click();
   await page.getByRole('tab', { name: 'Atividade', exact: true }).click();
   await page.getByLabel('Abrir navegador do bot').click(); await seen(/Abrindo o navegador|computador está desconectado/);
   await page.keyboard.press('Escape');
-  await openPanel(); await page.getByLabel(/^Editar perfil de Atlas$/).click(); await page.getByLabel('Nome do bot').waitFor();
-  // Esc closes one layer at a time: the profile first, then the panel.
+  await openPanel(); await page.getByRole('tab', { name: 'Perfil', exact: true }).click(); await page.getByRole('button', { name: /^Nome e função/ }).click(); await page.getByLabel('Nome do bot').waitFor();
+  await page.getByLabel('O que ele faz').fill('Organiza os estudos.'); await page.getByRole('button', { name: 'Salvar', exact: true }).click();
+  await page.getByRole('button', { name: 'Nome e função. Organiza os estudos.' }).click(); await page.getByLabel('Nome do bot').waitFor();
+  // Esc closes one layer at a time: the open page, then the profile, then the panel.
+  await page.keyboard.press('Escape'); await seen('Jeito de ser');
   await page.keyboard.press('Escape'); await page.getByLabel('Recolher painel do bot').waitFor();
   await page.keyboard.press('Escape');
   await page.waitForFunction(() => !document.querySelector('[aria-label="Recolher painel do bot"]'));

@@ -299,7 +299,7 @@ test('painel do bot abre e fecha e mostra o estado escrito certo (trabalhando, e
   assert.match(openHtml, /Painel do bot/);
   assert.match(openHtml, />conectado</);
   assert.match(openHtml, /Feed de atividade do bot/);
-  for (const tab of ['Atividade', 'Aprovações', 'Identidade']) {
+  for (const tab of ['Atividade', 'Aprovações', 'Perfil']) {
     assert.match(openHtml, new RegExp(`role="tab" aria-label="${tab}"`));
   }
 
@@ -321,7 +321,7 @@ test('painel do bot abre e fecha e mostra o estado escrito certo (trabalhando, e
   assert.ok(ShellSrc);
 });
 
-test('DesktopBotPanel com React stateful: recolhe e reabre o painel e alterna Atividade, Aprovações e Identidade', () => {
+test('DesktopBotPanel com React stateful: recolhe e reabre o painel e alterna Atividade, Aprovações e Perfil', () => {
   const ReactDOMServer = require('react-dom/server');
   const now = new Date().toISOString();
   const data = {
@@ -341,11 +341,7 @@ test('DesktopBotPanel com React stateful: recolhe e reabre o painel e alterna At
   const { load } = loadWithTheme('light', data);
   const { DesktopBotPanel } = load('components/DesktopBotPanel.js');
 
-  // Verify Aprovações and Identidade sections exist in source & render cleanly
   const src = readFileSync(new URL('../mobile/components/DesktopBotPanel.js', import.meta.url), 'utf8');
-  assert.match(src, /O que ele faz/);
-  assert.match(src, /O seu jeito/);
-  assert.match(src, /Memória/);
   assert.match(src, /ApprovalHistory/);
 
   // Also test stateful DesktopShell open -> close via source & render assertions

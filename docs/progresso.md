@@ -2716,3 +2716,4 @@ Desenho, regras e limites em `docs/planos/tela-dos-bots.md`.
 - Exige os dois na 0.94.56. Celular antigo responde pedindo atualização.
 - HyperOS recusa teclas do shell (`INJECT_EVENTS`) sem "Depuração USB (Configurações de segurança)": o Voltar passa a tocar no botão de voltar do app (`backOnBots`).
 - A primeira não lida ficava no meio da tela e cortava a última mensagem; agora vai para o topo do que se vê (`FIRST_UNREAD`).
+- Painel do bot e perfil do bot eram duas telas; agora é uma só (`DesktopBotPanel`, com `BotProfile` na aba Perfil), na barra do PC e numa folha no celular. As páginas Nome, Visual, Jeito e Cérebro são as mesmas de Meu bot (`MyBotViews`), que ganharam a conta da IA e a escolha do modelo reserva. O perfil antigo montava o rosto pelo formulário, sem o personagem desenhado.
